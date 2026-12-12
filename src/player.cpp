@@ -249,6 +249,7 @@ void neverWantedChanged() {
         PLAYER::SET_MAX_WANTED_LEVEL(0);
         records::clearAll();
         heat::clearHeat(true);  // the police search (red stars, partner and other icons) ends too
+        heat::clearCctv(true);  // and the CCTV icon
     } else {
         PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL(p, FALSE);
         PLAYER::SET_MAX_WANTED_LEVEL(g_savedMaxWanted > 0 ? std::min(g_savedMaxWanted, 5) : 5);  // a 6 left by a 6-star chase: back to 5
@@ -1049,12 +1050,13 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
         .toggle("Police Ignore You", &S.policeIgnore, "Police won't react to you.", changed(&State::policeIgnore))
         .rememberUnder("player")  // on the Player page before 0.11.0: its remembered value comes back here
         .action("Clear Wanted Level", "Clears your stars, what the police remember of you (crime records, law standing, outfit "
-                "and appearance heat, police reports) and the police search after a chase (the red heat stars and its icons, "
-                "partner included), and puts the usual 5-star cap back after 6 stars. The heat part takes a few seconds the first "
-                "time (Kerosene looks for the police records in memory).", [] {
+                "and appearance heat, police reports), the police search after a chase (the red heat stars and its icons, "
+                "partner included) and the CCTV icon, and puts the usual 5-star cap back after 6 stars. The heat part takes a few "
+                "seconds the first time (Kerosene looks for the police records in memory).", [] {
             sixCapOff();
             records::clearAll();
             heat::clearHeat(true);
+            heat::clearCctv(true);
             if (g_lockWanted) g_lockedWanted = 0;
             util::notify("Wanted level and heat cleared");
         })
@@ -1084,9 +1086,14 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
         .action("Clear Heat", "Ends the police search that follows a chase (the red stars under the minimap) at once: the game "
                 "says \"Heat cleared\". The first time takes a few seconds: Kerosene looks for the police records in memory.",
                 [] { heat::clearHeat(); })
-        .action("Clear Identification", "Makes the police forget what they know about you: the clothing, appearance and "
-                "vehicle icons go while the search goes on (the three switches below go off). The weapon icon isn't stored: "
+        .action("Clear Identification", "Makes the police forget what they know about you: the clothing, appearance, vehicle "
+                "and CCTV icons go while the search goes on (the three switches below go off). The weapon icon isn't stored: "
                 "it shows while you hold a weapon in the area.", [] { heat::clearIdentification(); })
+        .info("Seen by CCTV", "Whether a security camera has you on record right now (what the CCTV icon under the minimap "
+              "shows): Seen or No. \"?\" on another game build.", heat::cctvText).exp()
+        .action("Clear CCTV", "Deletes what the security cameras have of you, so the CCTV icon goes, the way the game does when "
+                "a crime ends. A camera that sees you again starts a new recording. Experimental: found from two Heat "
+                "Snapshots and the game's code, not confirmed in game yet.", [] { heat::clearCctv(); }).exp()
         .toggle("Clothing Icon", heat::outfitIcon(), "Off: the police forget your shirt and trousers, and the clothing icon goes. "
                 "On: they're given back. For this heat only: a new heat starts with every icon on.", [] { heat::iconsChanged(); })
         .toggle("Appearance Icon", heat::faceIcon(), "Off: the police forget your hair, face, hat and glasses, and the appearance "
@@ -1096,7 +1103,7 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
         .toggle("Partner Icon", heat::partnerIcon(), "Off: clears the flag the police records had set while the partner (couple) "
                 "icon showed, so the icon should go. On: it's given back. Experimental: found by comparing two Heat Snapshots, not "
                 "confirmed yet. For this heat only.", [] { heat::iconsChanged(); }).exp()
-        // Research (heat.cpp): where the CCTV and cloud CCTV icons are kept isn't known yet.
+        // Research (heat.cpp): where the cloud CCTV icon is kept isn't known yet.
         .list("Snapshot: On Screen Now", heat::snapshotLabel(), {"No CCTV / Cloud / Partner Icon", "CCTV Icon", "Cloud CCTV Icon",
               "Partner Icon", "Several of Them", "Other"}, "What the heat icons under the minimap show right now, for the next "
               "Heat Snapshot's file name.").exp().noSave()
@@ -1186,6 +1193,7 @@ void tick(double now) {
         if (now >= g_nextHeatCheck) {  // the police's records came back: clear them the full way again
             g_nextHeatCheck = now + 2.0;
             if (records::left(p)) records::clearAll();
+            if (heat::cctvSeen() == 1) heat::clearCctv(true);  // a camera saw you: its footage goes too
         }
     }
     if (S.noRagdoll) {

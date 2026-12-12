@@ -252,6 +252,9 @@ bool* partnerIcon();         // EXP: the partner (couple) flag, record +0x127 (f
 void iconsChanged();
 void snapshot();             // research: the police records and the crime state, saved in Kerosene's heat-snapshots folder
 int* snapshotLabel();        // what's on screen for the next snapshot (no-icon, cctv, cloud-cctv, partner, several, other)
+int cctvSeen();              // EXP: 1 while a security camera has the player (the CCTV icon), 0 not, -1 can't tell
+bool clearCctv(bool quiet = false);  // EXP: drops the player's camera tracker with the game's own routine (CCTV icon off)
+std::string cctvText();      // "Seen", "No", "?"
 void tick(double now);
 #if !(defined(_WIN32) && defined(_MSC_VER))
 void setTestMemory(const void* p, size_t n);  // simulator only: the memory the search goes through

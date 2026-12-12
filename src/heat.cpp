@@ -340,6 +340,7 @@ void clearHeat(bool quiet) {
 
 void clearIdentification() {
     g_outfitIcon = g_faceIcon = g_carIcon = false;
+    clearCctv(true);  // the CCTV icon (Windows only, below)
     icons("Clearing your identification");
 }
 
@@ -362,9 +363,8 @@ void tick(double now) {  // UI fiber: once a second, drops the records the game 
     forgetGone();
 }
 
-// ---- Heat Snapshot: research for the CCTV, cloud CCTV and partner (couple) icons ------------------------------------
-// Where the game keeps the CCTV icons is unknown: a CCTV icon has shown with no police record at all (snapshot
-// 003-cctv, 2026-12-12), so it isn't in the records above. A snapshot writes every police record found (the bytes around
+// ---- Heat Snapshot: research for the cloud CCTV and partner (couple) icons ------------------------------------------
+// A CCTV icon has shown with no police record at all (snapshot 003-cctv, 2026-12-12); 009 / 010 found it (CCTV, below). A snapshot writes every police record found (the bytes around
 // it, and the memory each pointer-like value in it points to) and the player's crime state (KillianG/gta6-mod-sdk's
 // lookup 0x04F68B80, MIT, signature-checked; +0xCC8C..: what the heat zones know of you) to
 // Kerosene\heat-snapshots\NNN-label.txt: one taken with an icon on screen and one without show which bytes drive it.
@@ -476,10 +476,97 @@ void snapshot() {
     start("Saving a heat snapshot", [label] { writeSnapshot(label); });
 }
 int* snapshotLabel() { return &g_snapLabel; }
+
+// ---- CCTV (EXP, from snapshots 009-cctv / 010-no-icon, 2026-12-12) ------------------------------------------------
+// The CCTV icon isn't kept with the police records or in the crime state: the two snapshots differ only in the copy the
+// HUD reads at crime state +0xCC8C, bit 0x04. The game's publish routine (0x03BB4E00, KillianG) fills that bit from
+// 0x0095C500(ped): true while the ped has a tracker in the police system's camera registry with a watcher flagged 0x20 (a
+// camera). A camera that sees you makes the tracker (0x01AEF9A0); the game drops it with 0x01CCD830(ped) when a crime state
+// ends. Every user of the registry looks the tracker up under the registry's lock and lets go after, so dropping it with
+// the game's own routine is what the game does itself. A camera that sees you again makes a new one. Build 1.0.2.1 only:
+// both routines are signature-checked first. UI fiber.
+namespace {
+constexpr uintptr_t kCctvSeenRva = 0x0095C500, kCctvDropRva = 0x01CCD830;
+const uint8_t kCctvSeenSig[24] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC,
+                                  0x28, 0x8B, 0x05, 0x25, 0xE8, 0xBB, 0x06, 0x48, 0x89, 0xCE, 0x49, 0xBF};
+const uint8_t kCctvDropSig[24] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83,
+                                  0xEC, 0x30, 0x48, 0x89, 0xC8, 0x48, 0x8B, 0x0D, 0xD0, 0x90, 0xEE, 0x08};
+
+uintptr_t gameFn(uintptr_t rva, const uint8_t* sig, size_t n) {  // 0 when the code there isn't the one expected
+    __try {
+        const uintptr_t base = reinterpret_cast<uintptr_t>(getGameBase());
+        if (!base || memcmp(reinterpret_cast<const void*>(base + rva), sig, n) != 0) return 0;
+        return base + rva;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+
+uintptr_t playerPed() {  // the player's ped: the crime state's +0x08, low four bits are tags (KillianG)
+    const uintptr_t cs = crimeState();
+    if (!cs) return 0;
+    __try {
+        return *reinterpret_cast<const uintptr_t*>(cs + 8) & ~uintptr_t(0xF);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+
+int callSeen(uintptr_t fn, uintptr_t ped) {
+    __try {
+        return reinterpret_cast<bool (*)(uintptr_t)>(fn)(ped) ? 1 : 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+}
+
+bool callDrop(uintptr_t fn, uintptr_t ped) {
+    __try {
+        reinterpret_cast<void (*)(uintptr_t)>(fn)(ped);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+}  // namespace
+
+int cctvSeen() {
+    const uintptr_t fn = gameFn(kCctvSeenRva, kCctvSeenSig, sizeof kCctvSeenSig);
+    const uintptr_t ped = fn ? playerPed() : 0;
+    return ped ? callSeen(fn, ped) : -1;
+}
+
+bool clearCctv(bool quiet) {
+    const uintptr_t seen = gameFn(kCctvSeenRva, kCctvSeenSig, sizeof kCctvSeenSig);
+    const uintptr_t drop = gameFn(kCctvDropRva, kCctvDropSig, sizeof kCctvDropSig);
+    const uintptr_t ped = seen && drop ? playerPed() : 0;
+    if (!ped) {
+        if (!quiet) util::notify("CCTV: not available here (game build 1.0.2.1 only, or no player)");
+        return false;
+    }
+    const int before = callSeen(seen, ped);
+    const bool ok = callDrop(drop, ped);
+    const int after = callSeen(seen, ped);
+    util::log("heat: cctv tracker dropped (%s; seen before %d, after %d)", ok ? "ok" : "failed", before, after);
+    if (!quiet) {
+        if (!ok) util::notify("CCTV: couldn't be cleared");
+        else if (after == 1) util::notify("CCTV cleared, but a camera still sees you");
+        else util::notify(before == 1 ? "CCTV cleared" : "No CCTV to clear");
+    }
+    return ok;
+}
+
+std::string cctvText() {
+    const int s = cctvSeen();
+    return s < 0 ? std::string("?") : s ? std::string("Seen") : std::string("No");
+}
 #else
 namespace { int g_snapLabel = 0; }
 void snapshot() {}
 int* snapshotLabel() { return &g_snapLabel; }
+int cctvSeen() { return -1; }
+bool clearCctv(bool) { return false; }
+std::string cctvText() { return "?"; }
 #endif
 
 #if !(defined(_WIN32) && defined(_MSC_VER))
