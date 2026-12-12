@@ -409,6 +409,7 @@ int buildMission() {
                 "Not possible yet: no mission, checkpoint or script-flow native has been identified in GTA VI 1.0.2.1. "
                 "Force Mission Fail is the working route.", {}).na()
         .action("Skip to Next Checkpoint", "Not possible yet: no checkpoint native in this build.", {}).na();
+    extras::missionRows(ui::get(id));  // Auto-Skip When You Fail
     return id;
 }
 

@@ -801,6 +801,7 @@ int buildMenu() {
         .real("Explosion Size", &g_explosionSize, 0.1f, 10.f, 0.1f, "%.1fx", "Explosion scale.")
         .toggle("Explosion Sound", &g_explosionSound, "Audible explosions.")
         .toggle("One-Hit Kills", &g_oneHit, "Any ped you shoot dies at once.");
+    extras::weaponRows(ui::get(gun));  // Weapons Anywhere
     return id;
 }
 

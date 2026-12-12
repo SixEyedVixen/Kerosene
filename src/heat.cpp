@@ -14,6 +14,8 @@
 //                  away (a live check: a weapon in your hands in the area)
 //   record +0x70   the vehicle model the police saw, and a hash after it (empty on foot)
 //   record +0xC0   a count, twice (6 / 6, 7 / 7, 9 / 9)
+//   record +0x124  its top byte (+0x127): 1 while the partner (couple) icon showed, 0 once it went, in all 8 records of
+//                  one heat (two Heat Snapshots, 2026-12-11). Partner Icon (EXP) clears it; not confirmed in game yet
 //   record +0xD0   the heat tier, one of six hashes (1 DCE6E966 ... 6 9326A70C, the criminal-status tiers worldsmith by
 //                  worldsmithh lists), and 0x6B1418B5 after it
 //
@@ -37,6 +39,8 @@
 #include "kerosene.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -49,6 +53,8 @@ constexpr size_t kPairOff = 0xC0, kTierOff = 0xD0, kRecordSize = 0xD8;
 constexpr size_t kFaceFrom = 0x10, kFaceTo = 0x30;      // hair, face, hat, glasses: the appearance icon
 constexpr size_t kOutfitFrom = 0x30, kOutfitTo = 0x3C;  // shirt, trousers: the clothing icon
 constexpr size_t kCarFrom = 0x70, kCarTo = 0x78;        // the vehicle model the police saw, and a hash after it
+constexpr size_t kPartnerOff = 0x124;                   // dword; its top byte (+0x127) is the partner (couple) flag (EXP)
+constexpr uint32_t kPartnerMask = 0xFF000000u;
 #if defined(_WIN32) && defined(_MSC_VER)
 constexpr uintptr_t kScanFrom = 0x10000, kScanTo = 0x200000000ull;  // below 8 GB: where every record seen was
 #else
@@ -193,9 +199,11 @@ struct Part {
 struct Rec {
     uintptr_t at;
     Part face{kFaceFrom, kFaceTo, {}, false}, outfit{kOutfitFrom, kOutfitTo, {}, false}, car{kCarFrom, kCarTo, {}, false};
+    uint32_t partnerSaved = 0;  // the partner flag's byte as it was (only that byte is touched)
+    bool partnerHidden = false;
 };
 std::vector<Rec> g_recs;
-bool g_outfitIcon = true, g_faceIcon = true, g_carIcon = true;
+bool g_outfitIcon = true, g_faceIcon = true, g_carIcon = true, g_partnerIcon = true;
 bool g_busy = false, g_iconsPending = false;
 double g_nextCheck = 0;
 
@@ -204,7 +212,7 @@ double g_nextCheck = 0;
 void forgetGone(bool heatEnded = true) {
     if (g_recs.empty()) return;
     g_recs.erase(std::remove_if(g_recs.begin(), g_recs.end(), [](const Rec& r) { return level(r.at) == 0; }), g_recs.end());
-    if (g_recs.empty() && heatEnded) g_outfitIcon = g_faceIcon = g_carIcon = true;
+    if (g_recs.empty() && heatEnded) g_outfitIcon = g_faceIcon = g_carIcon = g_partnerIcon = true;
 }
 
 void hide(uintptr_t r, Part& p) {
@@ -223,6 +231,21 @@ void show(uintptr_t r, Part& p) {
     p.hidden = false;
 }
 
+// The partner flag: only its byte is cleared and given back; the rest of the dword is left as the game has it.
+void hidePartner(Rec& r) {
+    if (r.partnerHidden) return;
+    uint32_t cur = 0;
+    if (!peek(r.at + kPartnerOff, &cur, 4)) return;
+    r.partnerSaved = (cur & kPartnerMask) && swap32(r.at + kPartnerOff, cur, cur & ~kPartnerMask) ? cur & kPartnerMask : 0;
+    r.partnerHidden = true;
+}
+void showPartner(Rec& r) {
+    if (!r.partnerHidden) return;
+    uint32_t cur = 0;
+    if (r.partnerSaved && peek(r.at + kPartnerOff, &cur, 4) && !(cur & kPartnerMask)) swap32(r.at + kPartnerOff, cur, cur | r.partnerSaved);
+    r.partnerHidden = false;
+}
+
 // Makes every known record match the switches. Each record is checked again first: one whose heat ended is dropped,
 // never written (the game may have reused its memory).
 void applyIcons() {
@@ -232,6 +255,7 @@ void applyIcons() {
         if (g_faceIcon) show(r.at, r.face); else hide(r.at, r.face);
         if (g_outfitIcon) show(r.at, r.outfit); else hide(r.at, r.outfit);
         if (g_carIcon) show(r.at, r.car); else hide(r.at, r.car);
+        if (g_partnerIcon) showPartner(r); else hidePartner(r);
     }
 }
 
@@ -243,14 +267,14 @@ void notifyIcons() {
                  i18n::tr(onOff(g_outfitIcon)).c_str(), i18n::tr(onOff(g_faceIcon)).c_str(), i18n::tr(onOff(g_carIcon)).c_str(), n);
 }
 
-bool supported() {
+bool supported(bool quiet = false) {
     if (getGameVersion() == KEROSENE_GAME_BUILD) return true;
-    util::notify("Heat: needs game build 1.0.2.1");
+    if (!quiet) util::notify("Heat: needs game build 1.0.2.1");
     return false;
 }
 
-bool start(const char* label, std::function<void()> fn) {
-    if (g_busy) { util::notify("Heat: still looking for the police records, a moment"); return false; }
+bool start(const char* label, std::function<void()> fn, bool quiet = false) {
+    if (g_busy) { if (!quiet) util::notify("Heat: still looking for the police records, a moment"); return false; }
     g_busy = true;
     if (!jobs::post(label, [fn] {
             fn();
@@ -269,7 +293,7 @@ bool start(const char* label, std::function<void()> fn) {
 
 // The switches to the records: at once when they're known, otherwise after a search.
 void icons(const char* label) {
-    if (!supported()) { g_outfitIcon = g_faceIcon = g_carIcon = true; return; }
+    if (!supported()) { g_outfitIcon = g_faceIcon = g_carIcon = g_partnerIcon = true; return; }
     if (g_busy) { g_iconsPending = true; return; }  // applied when the search ends
     forgetGone(false);
     if (!g_recs.empty()) {
@@ -282,7 +306,7 @@ void icons(const char* label) {
         const int n = find(found, kMaxRecords);
         for (int i = 0; i < n; ++i) g_recs.push_back(Rec{found[i]});
         if (g_recs.empty()) {
-            g_outfitIcon = g_faceIcon = g_carIcon = true;
+            g_outfitIcon = g_faceIcon = g_carIcon = g_partnerIcon = true;
             g_iconsPending = false;
             util::notify("No heat: the icons only show while the police are searching");
             return;
@@ -294,9 +318,9 @@ void icons(const char* label) {
 }
 }  // namespace
 
-void clearHeat() {
-    if (!supported()) return;
-    start("Clearing the heat", [] {
+void clearHeat(bool quiet) {
+    if (!supported(quiet)) return;
+    start("Clearing the heat", [quiet] {
         int cleared = 0, top = 0;
         auto clear = [&](uintptr_t r) {
             uint32_t tier = 0;
@@ -308,9 +332,10 @@ void clearHeat() {
         for (int i = 0; i < n; ++i) clear(found[i]);
         forgetGone();
         util::log("heat: %d record(s) cleared (highest heat level %d)", cleared, top);
+        if (quiet) return;
         if (cleared) util::notify(cleared == 1 ? "Heat cleared (%d police record, heat level %d)" : "Heat cleared (%d police records, heat level %d)", cleared, top);
         else util::notify("No heat to clear");
-    });
+    }, quiet);
 }
 
 void clearIdentification() {
@@ -328,6 +353,7 @@ std::string levelText() {
 bool* outfitIcon() { return &g_outfitIcon; }
 bool* faceIcon() { return &g_faceIcon; }
 bool* carIcon() { return &g_carIcon; }
+bool* partnerIcon() { return &g_partnerIcon; }
 void iconsChanged() { icons("Looking for the police records"); }
 
 void tick(double now) {  // UI fiber: once a second, drops the records the game has ended
@@ -335,6 +361,126 @@ void tick(double now) {  // UI fiber: once a second, drops the records the game 
     g_nextCheck = now + 1.0;
     forgetGone();
 }
+
+// ---- Heat Snapshot: research for the CCTV, cloud CCTV and partner (couple) icons ------------------------------------
+// Where the game keeps the CCTV icons is unknown: a CCTV icon has shown with no police record at all (snapshot
+// 003-cctv, 2026-12-12), so it isn't in the records above. A snapshot writes every police record found (the bytes around
+// it, and the memory each pointer-like value in it points to) and the player's crime state (KillianG/gta6-mod-sdk's
+// lookup 0x04F68B80, MIT, signature-checked; +0xCC8C..: what the heat zones know of you) to
+// Kerosene\heat-snapshots\NNN-label.txt: one taken with an icon on screen and one without show which bytes drive it.
+// Reads only (guarded). Game build 1.0.2.1 only.
+#if defined(_WIN32) && defined(_MSC_VER)
+namespace {
+const char* const kSnapLabels[] = {"no-icon", "cctv", "cloud-cctv", "partner", "several", "other"};
+int g_snapLabel = 0;
+int g_snapCount = 0;
+constexpr uintptr_t kCrimeStateRva = 0x04F68B80, kLocalPlayerRva = 0x0AB56E38, kPedHandleOff = 0x9C;
+constexpr size_t kCrimeStateSize = 0xCD00;
+const uint8_t kCrimeStateSig[12] = {0x89, 0xC8, 0x25, 0x00, 0x00, 0x3E, 0x00, 0x3D, 0x00, 0x00, 0x06, 0x00};
+
+uintptr_t crimeState() {  // the player's crime state, 0 if it can't be had (no C++ objects: SEH)
+    __try {
+        const uintptr_t base = reinterpret_cast<uintptr_t>(getGameBase());
+        if (!base || memcmp(reinterpret_cast<const void*>(base + kCrimeStateRva), kCrimeStateSig, sizeof kCrimeStateSig) != 0) return 0;
+        const uintptr_t player = *reinterpret_cast<const uintptr_t*>(base + kLocalPlayerRva);
+        if (!player) return 0;
+        const uint32_t handle = *reinterpret_cast<const uint32_t*>(player + kPedHandleOff);
+        return reinterpret_cast<uintptr_t (*)(uint32_t)>(base + kCrimeStateRva)(handle);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+
+void hexRows(FILE* f, uintptr_t from, size_t n, uintptr_t mark) {
+    uint8_t b[0x400];
+    for (size_t done = 0; done < n; done += sizeof b) {
+        const size_t len = std::min(sizeof b, n - done);
+        const uintptr_t at = from + done;
+        if (!peek(at, b, len)) { fprintf(f, "  (unreadable %016llX)\n", (unsigned long long)at); continue; }
+        for (size_t row = 0; row < len; row += 16) {
+            const long long rel = (long long)(at + row) - (long long)mark;
+            fprintf(f, "  %016llX %c%04llX:", (unsigned long long)(at + row), rel < 0 ? '-' : '+', (unsigned long long)(rel < 0 ? -rel : rel));
+            for (size_t k = 0; k < 16 && row + k + 4 <= len; k += 4) {
+                uint32_t d;
+                memcpy(&d, b + row + k, 4);
+                fprintf(f, " %08X", d);
+            }
+            fputc('\n', f);
+        }
+    }
+}
+
+bool pointerLike(uint64_t v) { return v >= 0x10000 && v < 0x7FFFFFFF0000ull && (v & 7) == 0; }
+
+void writeSnapshot(int label) {  // worker fiber
+    uintptr_t recs[kMaxRecords];
+    const int n = find(recs, kMaxRecords);
+    const std::wstring dir = util::dataDir() + L"heat-snapshots";
+    CreateDirectoryW(dir.c_str(), nullptr);
+    for (int tries = 0; tries < 1000; ++tries) {  // the next number not used yet (earlier sessions' snapshots are kept)
+        ++g_snapCount;
+        bool taken = false;
+        for (const char* l : kSnapLabels) {
+            const std::wstring p = dir + L"\\" + util::toWide(util::fmt("%03d-%s.txt", g_snapCount, l));
+            if (GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES) { taken = true; break; }
+        }
+        if (!taken) break;
+    }
+    const std::string name = util::fmt("%03d-%s.txt", g_snapCount, kSnapLabels[label]);
+    FILE* f = _wfopen((dir + L"\\" + util::toWide(name)).c_str(), L"w");
+    if (!f) return util::notify("Heat Snapshot: couldn't write %s", name.c_str());
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    const Ped me = game::me();
+    const Ped other = PLAYER::VI_GET_SECONDARY_PLAYER_PED();
+    float apart = -1.f;
+    if (game::exists(other)) {
+        const Vector3 a = ENTITY::GET_ENTITY_COORDS(me, FALSE), b = ENTITY::GET_ENTITY_COORDS(other, FALSE);
+        apart = std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+    }
+    const std::string partner = apart < 0 ? std::string("not around") : util::fmt("%.1f m away", apart);
+    fprintf(f, "Kerosene heat snapshot %s, %04d-%02d-%02d %02d:%02d:%02d\n", kSnapLabels[label], t.wYear, t.wMonth, t.wDay,
+            t.wHour, t.wMinute, t.wSecond);
+    fprintf(f, "wanted level %d, in a vehicle %s, partner %s\n", PLAYER::GET_PLAYER_WANTED_LEVEL(me),
+            game::vehicle().a ? "yes" : "no", partner.c_str());
+    fprintf(f, "police records with a heat tier: %d\n", n);
+    for (int i = 0; i < n; ++i) {
+        uint32_t tier = 0;
+        isRecord(recs[i], &tier);
+        fprintf(f, "\n== record %d at %016llX, heat level %d\n", i, (unsigned long long)recs[i], tierOf(tier));
+        hexRows(f, recs[i] - 0x40, 0x180, recs[i]);  // 0x40 before it (the allocator header), the record, and after it
+        uint64_t q[kRecordSize / 8] = {};
+        if (!peek(recs[i], q, sizeof q)) continue;
+        for (size_t k = 0; k < kRecordSize / 8; ++k) {
+            if (!pointerLike(q[k])) continue;
+            fprintf(f, " -> record +%02zX points to %016llX\n", k * 8, (unsigned long long)q[k]);
+            hexRows(f, uintptr_t(q[k]), 0x100, uintptr_t(q[k]));
+        }
+    }
+    const uintptr_t cs = crimeState();
+    if (cs) {
+        fprintf(f, "\n== crime state at %016llX (0x%zX bytes)\n", (unsigned long long)cs, kCrimeStateSize);
+        hexRows(f, cs, kCrimeStateSize, cs);
+    } else {
+        fprintf(f, "\n== crime state: not found (not build 1.0.2.1, or no player)\n");
+    }
+    fclose(f);
+    util::log("heat: snapshot %s, %d record(s), crime state %s", name.c_str(), n, cs ? "saved" : "not found");
+    util::notify("Heat Snapshot saved: Kerosene\\heat-snapshots\\%s (%d police record(s))", name.c_str(), n);
+}
+}  // namespace
+
+void snapshot() {
+    if (!supported()) return;
+    const int label = std::max(0, std::min(g_snapLabel, int(sizeof kSnapLabels / sizeof *kSnapLabels) - 1));
+    start("Saving a heat snapshot", [label] { writeSnapshot(label); });
+}
+int* snapshotLabel() { return &g_snapLabel; }
+#else
+namespace { int g_snapLabel = 0; }
+void snapshot() {}
+int* snapshotLabel() { return &g_snapLabel; }
+#endif
 
 #if !(defined(_WIN32) && defined(_MSC_VER))
 void setTestMemory(const void* p, size_t n) {  // simulator only: the memory the search goes through

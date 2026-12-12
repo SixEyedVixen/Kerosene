@@ -230,14 +230,28 @@ Setup decode(const std::string& text);
 // Heat (heat.cpp, 0.11.0, from Gamen0ut's #62): the police search after a chase, in the police records in memory. The
 // first option looks for the records on the worker fiber (a few seconds); the ones found are kept while they hold a
 // heat, so the icon switches after it act at once. Game build 1.0.2.1 only. UI fiber.
+// Criminal status, weapons anywhere, clean / filthy and auto-skip (extras.cpp). Each group of rows is placed in the menu
+// it belongs to; state and ticking live in extras.cpp.
+namespace extras {
+void reset();                    // every one of these options off (Turn Everything Off, Unload)
+bool criminalStatusLocked();     // Lock Criminal Status on a tier above None
+void policeRows(ui::Menu& m);    // Player > Wanted Level: Criminal Status, Set / Lock Criminal Status
+void weaponRows(ui::Menu& m);    // Weapons: Weapons Anywhere
+void vehicleRows(ui::Menu& m);   // Vehicle Options: Always Clean, Make It Filthy
+void missionRows(ui::Menu& m);   // Mission: Auto-Skip When You Fail
+void tick(double now);
+}  // namespace extras
 namespace heat {
-void clearHeat();            // the red stars: every record's heat level to 0 ("Heat cleared")
+void clearHeat(bool quiet = false);  // the red stars: every record's heat level to 0 ("Heat cleared"); quiet: no notifications
 void clearIdentification();  // the clothing, appearance and vehicle icons off
 std::string levelText();     // the highest heat level in the records found ("-" none, "..." while looking)
 bool* outfitIcon();          // the icon switches: off erases that part of the description (saved), on writes it back
 bool* faceIcon();
 bool* carIcon();
+bool* partnerIcon();         // EXP: the partner (couple) flag, record +0x127 (from two snapshots, not confirmed)
 void iconsChanged();
+void snapshot();             // research: the police records and the crime state, saved in Kerosene's heat-snapshots folder
+int* snapshotLabel();        // what's on screen for the next snapshot (no-icon, cctv, cloud-cctv, partner, several, other)
 void tick(double now);
 #if !(defined(_WIN32) && defined(_MSC_VER))
 void setTestMemory(const void* p, size_t n);  // simulator only: the memory the search goes through

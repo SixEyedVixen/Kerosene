@@ -441,6 +441,7 @@ int buildMenu() {
             visuals::reset();
             npc::reset();
             vautodrive::reset();
+            extras::reset();
             bodyshape::off();
             addons::shutdown();
             ui::close();
@@ -500,6 +501,7 @@ int buildMenu() {
             visuals::reset();
             npc::reset();
             vautodrive::reset();
+            extras::reset();
             util::notify("All Kerosene effects off");
             addons::event(KEROSENE_EVENT_EFFECTS_OFF);
         })
@@ -633,6 +635,10 @@ int buildMenu() {
               "own per-frame readings.")
         .info("Regeneration and Armour", "Fast Health Regeneration and Armour Vest: SixEyedVixen (github.com/SixEyedVixen), pull "
               "request #68; the armour profile as worldsmith by worldsmithh sets it.")
+        .info("Wanted, Police and More", "The full wanted and heat clear behind Clear Wanted Level and Never Wanted, Criminal "
+              "Status, Weapons Anywhere, Always Clean, Make It Filthy and Auto-Skip When You Fail follow the methods of worldsmith "
+              "by worldsmithh (GPL-3.0-or-later); Remove Cash, Remove BuckMe, Partner Icon and Heat Snapshot: SixEyedVixen. The "
+              "crime state lookup in Heat Snapshot is KillianG's (gta6-mod-sdk, MIT). See THIRD-PARTY.txt.")
         .info("Grip", "A downforce for the vehicle you drive, 1x to 5x: Gamen0ut, pull request #71, tuned in game.")
         .info("Vehicle Jump", "The vehicle you drive hops on a key, the same height on a bike or a truck: Gamen0ut, pull request #72.")
         .info("Police Siren", "A police siren on any car or motorbike, run with the horn, and the research behind it: Gamen0ut, "

@@ -914,6 +914,7 @@ int buildOptions() {
             TASK::CLEAR_PED_TASKS_IMMEDIATELY(game::me(), FALSE, FALSE);
             util::notify(game::deleteEntity(v) ? "Vehicle deleted" : "Couldn't delete the vehicle");
         });
+    extras::vehicleRows(ui::get(id));  // Always Clean, Make It Filthy
     ui::get(perfM)
         .list("Engine Power", &g_power, powers, "Engine power multiplier, held every frame while you drive.", [] {
             Vehicle v = game::vehicle();

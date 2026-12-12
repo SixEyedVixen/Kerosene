@@ -135,6 +135,18 @@ GTA VI Landmarks Data (CC BY 4.0)
   Changes: reformatted for Kerosene, regions and categories added, only places with a position kept.
   License: https://creativecommons.org/licenses/by/4.0/
 
+Wanted, police and more - worldsmith by worldsmithh (GPL-3.0-or-later)
+  The method behind these rows (core/src/wanted.rs, toggles.rs, mission.rs): the full wanted and heat clear behind
+  Clear Wanted Level and Never Wanted, Criminal Status (Player > Wanted Level), Weapons Anywhere (Weapons), Always
+  Clean and Make It Filthy (Vehicle), Auto-Skip When You Fail (Mission). The native ids, their arguments and the order
+  of the calls are worldsmith's findings; Kerosene's code (src/extras.cpp, src/player.cpp) is its own.
+  https://github.com/worldsmithh/WorldSmithTrainerVI
+
+Heat Snapshot's crime state lookup (MIT) - KillianG/gta6-mod-sdk (src/game/wanted.cpp)
+  The player's crime state through the game's lookup at 0x04F68B80 (with its 12-byte signature), the local player
+  info at 0x0AB56E38 and its ped handle at +0x9C, for game build 1.0.2.1. Read only, for research; Kerosene's code
+  (src/heat.cpp) is its own. https://github.com/KillianG/gta6-mod-sdk
+
 Armour Vest - worldsmith by worldsmithh (GPL-3.0-or-later)
   The Armour Vest (0.11.0, from SixEyedVixen's pull request #68) sets the player's armour profile the way worldsmith
   does: the unnamed native 0x3A50383585BB93AA with joaat("standard_player_armour"), after the Wardrobe's Body Armor
