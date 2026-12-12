@@ -21,6 +21,7 @@
 // request #15).
 #include "core.h"
 #include "engine.h"
+#include "more_chaos.h"
 
 namespace bodyguards {
 namespace {
@@ -406,6 +407,10 @@ void scanFoes(double now) {
     if (g_assist && wd::playerShooting()) {
         const Handle t = wd::aimedEntity();
         if (ent::isPed(t) && t != m && !isGuard(t) && !pd::isDown(t) && !yours.inGroup(t)) markFoe(t, now);
+    }
+    {  // Guards Attack What You Aim At (more_chaos.cpp): no shot needed
+        Handle t;
+        if (more_chaos::guardAimTarget(&t) && ent::isPed(t) && t != m && !isGuard(t) && !pd::isDown(t) && !yours.inGroup(t)) markFoe(t, now);
     }
     std::vector<Handle> side{m}, hurt;
     for (const Guard& g : g_guards)
@@ -850,8 +855,9 @@ int buildMenu() {
                 int n = 0;
                 for (Guard& g : g_guards) if (g.deadAt == 0 && ent::exists(g.ped)) { fight(g, t, now, true); ++n; }
                 util::notify(n ? "Guards attacking" : "You have no bodyguards");
-            })
-            .action("Follow Me", "Call off every fight and fall in behind you. They still defend you if attacked again.", [] {
+            });
+        more_chaos::guardRows(m);
+        m.action("Follow Me", "Call off every fight and fall in behind you. They still defend you if attacked again.", [] {
                 g_hold = false;
                 g_foes.clear();
                 for (Guard& g : g_guards) {

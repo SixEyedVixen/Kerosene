@@ -572,6 +572,7 @@ void spawnNow(uint64_t key, const std::string& label0, const std::string& setup)
     }
     if (!oldGone) release();
     if (seat && game::vehicle() == v && speed > 2.f) VEHICLE::SET_VEHICLE_FORWARD_SPEED(v, speed, FALSE);
+    more_vehicle::onSpawned(v, more_vehicle::isAircraft(key));  // alarm off; an aircraft in the air
     util::log("spawn \"%s\": made at (%.1f, %.1f, %.1f) heading %.2f, ground %s %.1f, %d earlier removed%s, %s", label.c_str(),
               spot.pos.x, spot.pos.y, spot.pos.z, spot.heading, spot.level ? "found at" : "assumed at", spot.ground, removed,
               inOld && !oldGone ? " (the one you were in stayed: you're still in it)" : "",
@@ -821,6 +822,7 @@ int buildSpawner() {
                     "model and its version (a police car's police preset: lightbar, sirens, livery) are saved under Captured "
                     "(vehicles_captured.txt) with a name you give it, so you can "
                     "spawn it the same way any time."), [] { captureCurrent(); });
+        more_vehicle::spawnerRows(m);
         auto& cats = models::categories(models::VEHICLES);
         for (size_t c = 0; c < cats.size(); ++c) {
             int n = visibleCount(cats[c]);
@@ -915,6 +917,8 @@ int buildOptions() {
             util::notify(game::deleteEntity(v) ? "Vehicle deleted" : "Couldn't delete the vehicle");
         });
     extras::vehicleRows(ui::get(id));  // Always Clean, Make It Filthy
+    more_vehicle::rows(ui::get(id));
+    more_world::vehicleRows(ui::get(id));  // Radio: Next Track
     ui::get(perfM)
         .list("Engine Power", &g_power, powers, "Engine power multiplier, held every frame while you drive.", [] {
             Vehicle v = game::vehicle();
@@ -948,6 +952,7 @@ int buildOptions() {
             Vehicle v = needVehicle();
             if (v.valid()) VEHICLE::SET_VEHICLE_FORWARD_SPEED(v, 0.f, FALSE);
         });
+    more_vehicle::performanceRows(ui::get(perfM));
     ui::get(jumpM)
         .action("Vehicle Jump", "The vehicle you drive hops straight up to Vehicle Jump Height, keeping its speed: the same height on "
                 "a bike or a truck. From the ground, for the driver, once a second; not on boats, aircraft or trailers. Pick a "
@@ -980,6 +985,7 @@ int buildOptions() {
             Vehicle v = needVehicle();
             if (v.valid()) for (int t = 0; t < 8; ++t) VEHICLE::SET_VEHICLE_TYRE_FIXED(v, t);
         });
+    more_vehicle::protectionRows(ui::get(protM));
     ui::get(fuelM)
         .action("Refuel", "Fills the tank of the vehicle you're in. Value: the fuel in it now, as the game counts it.", [] {
             Vehicle v = needVehicle();

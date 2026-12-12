@@ -756,6 +756,7 @@ int buildMenu() {
             const Weapon* k = find(w);
             return k ? k->name : (w == kUnarmed ? std::string("Unarmed") : util::fmt("0x%08X", w));
         });
+    more_tpweap::weaponRows(ui::get(id));
 
     ui::get(giveM).rebuild = [](ui::Menu& m) {
         validate();
@@ -794,6 +795,7 @@ int buildMenu() {
             if (!g_noReload) WEAPON::SET_PED_INFINITE_AMMO_CLIP(game::me(), FALSE);
         })
         .action("Remove All Ammo", "Empties every weapon.", [] { WEAPON::_REMOVE_ALL_PED_AMMO(game::me()); });
+    more_tpweap::ammoRows(ui::get(ammo));
 
     ui::get(gun)
         .list("Impact Effect", &g_impact, kImpactNames, "What happens where your shots land.")
@@ -802,6 +804,7 @@ int buildMenu() {
         .toggle("Explosion Sound", &g_explosionSound, "Audible explosions.")
         .toggle("One-Hit Kills", &g_oneHit, "Any ped you shoot dies at once.");
     extras::weaponRows(ui::get(gun));  // Weapons Anywhere
+    more_tpweap::gunModeRows(ui::get(gun));
     return id;
 }
 

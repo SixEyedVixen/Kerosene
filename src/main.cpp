@@ -149,6 +149,11 @@ void uiMain() {
             relation::tick(now);
             heat::tick(now);
             extras::tick(now);
+            more_player::tick(now);
+            more_vehicle::tick(now);
+            more_world::tick(now);
+            more_tpweap::tick(now);
+            more_chaos::tick(now);
             remember::tick(now);
             updates::tick(now);
             weapons::tick(now);

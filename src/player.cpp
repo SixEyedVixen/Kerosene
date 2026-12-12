@@ -998,6 +998,7 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
         .val(focusText)
         .toggle("Invisible", &S.invisible, "Hides your character.", changed(&State::invisible))
         .toggle("Everyone Ignores You", &S.everyoneIgnore, "No ped reacts to you.", changed(&State::everyoneIgnore));
+    more_player::rows(ui::get(abilitiesM));
     // ---- Movement ----
     noclip::toggleRow(ui::get(movementM));
     ui::get(movementM)
@@ -1015,6 +1016,7 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
         .markNew("0.11.0")
         .toggle("Freeze Player", &S.freeze, "Locks your character in place.", changed(&State::freeze))
         .noSave();  // never frozen by itself at a game start (Remember Options)
+    more_player::movementRows(ui::get(movementM));
     // ---- First Person ----
     firstperson::rows(ui::get(firstPersonM));
     // ---- Jason & Lucia ----
@@ -1040,6 +1042,7 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
             game::teleport(o, game::offset(game::me(), 0, 2.5f, 0));
             util::notify("Brought the other character");
         });
+    more_player::storyRows(ui::get(storyM));
     // ---- Cash & Bank page ----
     // ---- Wanted Level page (0.10.1, Gamen0ut, pull request #58) ----
     ui::get(wantedM)

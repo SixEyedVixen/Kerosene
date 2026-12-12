@@ -735,3 +735,10 @@ bool giveItem(const Ped& p, uint32_t item, int count, std::string* why);
 bool giveItemRaw(const Ped& p, uint32_t item, uint64_t c3, uint64_t c4, uint64_t c5, std::string* why);              // waits: worker fiber only
 int slot();
 }
+
+// More options (0.11.0 fork): features from worldsmith, GotTwoApples, VImenu, palmline and menyoo-dx12, re-implemented.
+#include "more_player.h"
+#include "more_vehicle.h"
+#include "more_world.h"
+#include "more_tpweap.h"
+#include "more_chaos.h"

@@ -344,6 +344,10 @@ int buildWorld(int timeM) {
                 "your game, and the game can only bring the fog back for the entire map at once, places you explored yourself "
                 "included.",
                 [] { revealMap(); });
+    more_chaos::rows(ui::get(id));
+    more_world::rows(ui::get(id));
+    more_world::populationRows(ui::get(popM));
+    more_world::clearRows(ui::get(clearM));
     return id;
 }
 
@@ -382,6 +386,7 @@ int buildTime() {
         .action("Midnight 00:00", "", [] { g_hour = 0; g_minute = 0; CLOCK::SET_CLOCK_TIME(0, 0, 0, FALSE); })
         .toggle("Freeze Clock", &g_clockFrozen, "Stops time from passing.", [] { CLOCK::PAUSE_CLOCK(g_clockFrozen ? TRUE : FALSE, FALSE); })
         .noSave();
+    more_world::timeRows(ui::get(id));
     weather::addItems(id);
     return id;
 }
@@ -410,6 +415,7 @@ int buildMission() {
                 "Force Mission Fail is the working route.", {}).na()
         .action("Skip to Next Checkpoint", "Not possible yet: no checkpoint native in this build.", {}).na();
     extras::missionRows(ui::get(id));  // Auto-Skip When You Fail
+    more_world::missionRows(ui::get(id));  // Skip Cutscenes
     return id;
 }
 

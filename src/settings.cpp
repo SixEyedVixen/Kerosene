@@ -442,6 +442,11 @@ int buildMenu() {
             npc::reset();
             vautodrive::reset();
             extras::reset();
+            more_player::reset();
+            more_vehicle::reset();
+            more_world::reset();
+            more_tpweap::reset();
+            more_chaos::reset();
             bodyshape::off();
             addons::shutdown();
             ui::close();
@@ -502,6 +507,11 @@ int buildMenu() {
             npc::reset();
             vautodrive::reset();
             extras::reset();
+            more_player::reset();
+            more_vehicle::reset();
+            more_world::reset();
+            more_tpweap::reset();
+            more_chaos::reset();
             util::notify("All Kerosene effects off");
             addons::event(KEROSENE_EVENT_EFFECTS_OFF);
         })
@@ -639,6 +649,10 @@ int buildMenu() {
               "Status, Weapons Anywhere, Always Clean, Make It Filthy and Auto-Skip When You Fail follow the methods of worldsmith "
               "by worldsmithh (GPL-3.0-or-later); Remove Cash, Remove BuckMe, Partner Icon and Heat Snapshot: SixEyedVixen. The "
               "crime state lookup in Heat Snapshot is KillianG's (gta6-mod-sdk, MIT). See THIRD-PARTY.txt.")
+        .info("More Options", "The rows from more_player, more_vehicle, more_world, more_tpweap and more_chaos follow the "
+              "methods of worldsmith by worldsmithh (GPL-3.0-or-later); Based on GotTwoApples by TideOPL and contributors: "
+              "https://github.com/TideOPL/GotTwoApples; VImenu by PEVsufferer; palmline by Raxu14; menyoo-dx12 by joeplenty. "
+              "Kerosene's code is its own. See THIRD-PARTY.txt.")
         .info("Grip", "A downforce for the vehicle you drive, 1x to 5x: Gamen0ut, pull request #71, tuned in game.")
         .info("Vehicle Jump", "The vehicle you drive hops on a key, the same height on a bike or a truck: Gamen0ut, pull request #72.")
         .info("Police Siren", "A police siren on any car or motorbike, run with the horn, and the research behind it: Gamen0ut, "

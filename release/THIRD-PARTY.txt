@@ -142,6 +142,29 @@ Wanted, police and more - worldsmith by worldsmithh (GPL-3.0-or-later)
   of the calls are worldsmith's findings; Kerosene's code (src/extras.cpp, src/player.cpp) is its own.
   https://github.com/worldsmithh/WorldSmithTrainerVI
 
+More options (src/more_player.cpp, more_vehicle.cpp, more_world.cpp, more_tpweap.cpp, more_chaos.cpp)
+  Methods only: the native ids, their arguments and the order of the calls are these projects' findings; Kerosene's
+  code is its own.
+  - worldsmith by worldsmithh (GPL-3.0-or-later): damage proofs, no fall damage, never drown, seatbelt, damage
+    multiplier, super strength, fly, see-through, hide me, wetness, switch to Jason / Lucia, vehicle controls, neon,
+    sirens, no dents or fires, get into / bring the nearest vehicle, flying car, aircraft in the air, hide the HUD,
+    skip cutscenes, clock speed and date, no trains / boats, aggressive traffic, waves and flood, screen looks, radio
+    next track, teleport to the mission objective / nearest road, nudges, weapon wear, nuke / airstrike / vehicle
+    cannon rounds, kill everyone nearby, nuke the waypoint, hostile and armed NPCs, anyone can die, spawn enemies.
+    https://github.com/worldsmithh/WorldSmithTrainerVI
+  - Based on GotTwoApples by TideOPL and contributors: https://github.com/TideOPL/GotTwoApples (GPL-3.0-or-later):
+    ped behaviour flag numbers, neon on all four sides, vehicle opacity, door break, auto-teleport to the waypoint,
+    shockwave, black hole, anti-gravity traffic, launch nearby cars and peds, explode nearby vehicles, meteor shower,
+    jump around, nearby peds surrender, clock presets.
+  - VImenu by PEVsufferer (GPL-3.0): anti-gravity, God Mode extras, sprint multiplier, targeting mode, clean up, instant
+    brake, settling the car on the ground, the vehicle density cap, the game's own area clear, remove all weapons,
+    infinite ammo for all weapons. https://github.com/PEVsufferer/VImenu
+  - palmline by Raxu14 (GPL-3.0-or-later, a fork of worldsmith by worldsmithh): low gravity, vehicle opacity, freeze car,
+    launch the car, cruise control, spawned cars alarm off, cutscene skip timing, no camera shake, freeze gun, launch
+    gun, guards attack what you aim at. https://github.com/Raxu14/palmline
+  - menyoo-dx12 by joeplenty (MIT parts): the player can't be knocked off a vehicle, for Seatbelt.
+    https://github.com/joeplenty/menyoo-dx12
+
 Heat Snapshot's crime state lookup (MIT) - KillianG/gta6-mod-sdk (src/game/wanted.cpp)
   The player's crime state through the game's lookup at 0x04F68B80 (with its 12-byte signature), the local player
   info at 0x0AB56E38 and its ped handle at +0x9C, for game build 1.0.2.1. Read only, for research; Kerosene's code
