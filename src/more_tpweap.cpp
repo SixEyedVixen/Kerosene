@@ -183,6 +183,7 @@ void autoWaypoint(double now) {
     g_wpHave = true;
     g_wp = w;
     if (freecam::active()) return;
+    if (vautodrive::active()) return;  // Auto Drive drives to a new waypoint itself (autodrive.cpp): no jump mid-drive
     const Entity e = game::mover();
     if (!game::exists(e) || flatDist(game::coords(e), w) < 20.f) return;
     landAt(w, "the waypoint");
@@ -398,6 +399,10 @@ void fireCannon() {
 }
 
 void onShot(double now) {
+    if ((g_gun == kNuke || g_gun == kAirstrike) && weapons::impactMode() == 3) {  // the Teleport Gun would land you in the blast
+        g_gunNext = now + 0.5;
+        return util::toast("Turn the Teleport Gun (Impact Effect) off to use this");
+    }
     const Ped me = game::me();
     const Vector3 mine = game::coords(me);
     Vector3 at{};
@@ -523,6 +528,8 @@ void rows(ui::Menu& m) {
     ammoRows(m);
     gunModeRows(m);
 }
+
+bool autoWaypointOn() { return g_autoWp; }
 
 void tick(double now) {
     const bool any = g_autoWp || g_noWear || g_wearPed.valid() || g_infAll || g_infPed.valid() || g_gun != kOff || !g_frozen.empty();

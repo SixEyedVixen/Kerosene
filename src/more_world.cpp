@@ -439,6 +439,7 @@ void timeRows(ui::Menu& m) {
            "How long one game hour takes in real time: a 4-minute day up to real time. Game's own gives the game its "
            "normal speed back. Freeze Clock still stops the clock.",
            [] { g_clockDirty = true; })
+        .noSave()  // the clock always starts as the game has it (Remember Options, as Freeze Clock and Game Speed)
         .exp()
         .info("Game Hour Now", "How long a game hour lasts now, as the game reads it.",
               [] {

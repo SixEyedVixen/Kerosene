@@ -152,6 +152,8 @@ void killNear() {
 // method: worldsmith by worldsmithh, world.rs nuke: the ground at the waypoint (at least 150 m away), explosion type 55
 // at scale 10 in the centre and at 8 points 15 m around it.
 void nukeWaypoint() {
+    if (more_tpweap::autoWaypointOn())
+        return util::notify("Turn off Auto-Teleport to Waypoint first: it takes you to every waypoint you place");
     if (!HUD::IS_WAYPOINT_ACTIVE()) return util::notify("Set a waypoint on the map first");
     Vector3 at = MAP::_GET_WAYPOINT_COORDS();
     const Vector3 here = myPos();
@@ -291,6 +293,9 @@ void jumpAround(double now) {
     g_nextJump = now + 0.5;
     const Vehicle v = game::vehicle();
     if (!v.valid() || !game::exists(v)) return;
+    // Freeze In Place, Hold Brake or the Flying Car holds it (the lift moves even a frozen car, and the brake kills the
+    // fall: it climbed 0.45 m a hop for ever), or Noclip flies it: left alone.
+    if (more_vehicle::holding(v) || noclip::active()) return;
     Vector3 p = game::coords(v);
     p.z += 0.45f;
     ENTITY::SET_ENTITY_COORDS_NO_OFFSET(v, p, FALSE, FALSE, FALSE, -1.0f);

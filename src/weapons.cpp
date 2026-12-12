@@ -682,6 +682,8 @@ void onShotImpl() {
 
 }  // namespace
 
+int impactMode() { return g_impact; }
+
 void testImpact(int mode) {
     int keep = g_impact;
     g_impact = mode;

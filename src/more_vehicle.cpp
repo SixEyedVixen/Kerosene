@@ -249,9 +249,20 @@ void cruiseStop(const char* why) {
     g_cruiseV = Vehicle{};
     if (why) util::notify("%s", why);
 }
+int aircraftKind(uint64_t key);
+// A helicopter or plane: kept for the vehicle last asked about (asked every frame while Cruise Control drives).
+bool aircraftNow(const Vehicle& v) {
+    static Vehicle s_v;
+    static bool s_air = false;
+    if (v != s_v) { s_v = v; s_air = aircraftKind(game::modelOf(v)) != 0; }
+    return s_air;
+}
 void cruiseStep(const Vehicle& v) {
     if (g_cruiseHold < 0.f && (!v.valid() || !game::driverSeat())) return cruiseStop("Cruise Control: drive a vehicle first");
     if (!v.valid() || !game::driverSeat() || (g_cruiseV.valid() && v != g_cruiseV)) return cruiseStop("Cruise Control off: you left the driver's seat");
+    // A car off the ground (Vehicle Jump, Launch, a crest, Anti-Gravity): its speed counts the climb and the fall, which
+    // mustn't become the speed held, and a forward push would flatten the arc. Held again once it lands.
+    if (ENTITY::IS_ENTITY_IN_AIR(v) && !aircraftNow(v)) return;
     const float speed = ENTITY::GET_ENTITY_SPEED(v);
     if (g_cruiseHold < 0.f) {
         if (speed < 3.f) return cruiseStop("Cruise Control: drive faster first");
@@ -362,6 +373,11 @@ bool anyOn() {
 
 bool isAircraft(uint64_t key) { return aircraftKind(key) != 0; }
 
+bool holding(const Vehicle& v) {
+    if (!v.valid()) return false;
+    return (g_freeze && g_frozen == v) || (g_brake && v == game::vehicle()) || (g_flight.on && g_flight.v == v);
+}
+
 void onSpawned(const Vehicle& v, bool aircraft) {
     if (!alive(v)) return;
     if (g_noAlarm) VEHICLE::SET_VEHICLE_ALARM(v, FALSE);
@@ -385,9 +401,16 @@ void tick(double now) {
         if (g_freeze && slow) freezeStep(v);
     }
 
-    if (g_fly) flyStep(v, now);
+    // Freeze In Place wins over the Flying Car: a frozen car isn't flown (it was turned and banked where it hung).
+    const bool frozenHere = g_freeze && v.valid() && g_frozen == v;
+    if (g_fly && !frozenHere) flyStep(v, now);
+    else if (frozenHere) g_flight.on = false;
     const bool flying = g_flight.on;
-    if (g_cruise && !flying) cruiseStep(v);
+    if (g_cruise && !flying) {
+        // Auto Drive slows for turns, lights and traffic: Cruise Control pushing back up to its speed would fight it.
+        if (vautodrive::active()) cruiseStop("Cruise Control off: Auto Drive is driving");
+        else cruiseStep(v);
+    }
     if (g_brake && !flying && v.valid()) VEHICLE::SET_VEHICLE_FORWARD_SPEED(v, 0.f, FALSE);
 }
 

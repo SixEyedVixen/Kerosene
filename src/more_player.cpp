@@ -288,8 +288,10 @@ float stick(SHORT v) {
     const float f = float(v) / 32767.f;
     return std::fabs(f) < 0.2f ? 0.f : f;
 }
+// Not under Freeze Player either: W turned the frozen character to the camera every frame.
 bool flyCan(const Ped& p) {
-    return g_fly && p.valid() && !noclip::active() && PED::IS_PED_ON_FOOT(p) && !PED::IS_PED_DEAD_OR_DYING(p, TRUE);
+    return g_fly && p.valid() && !noclip::active() && !player::state().freeze && PED::IS_PED_ON_FOOT(p) &&
+           !PED::IS_PED_DEAD_OR_DYING(p, TRUE);
 }
 void flyRelease() {
     if (alive(g_flyPed)) {
@@ -463,6 +465,8 @@ void sync(const Ped& p, bool slow) {
 }
 }  // namespace
 
+bool flying() { return g_flyHeld; }
+
 void tick(double now) {
     if (!busy()) return;
     const Ped p = game::me();
@@ -546,9 +550,11 @@ void movementRows(ui::Menu& m) {
     m.toggle("Fly", &g_fly, "Fly on foot: W / S along where the camera looks, A / D sideways, Space up, Ctrl down, Shift for "
              "three times the speed (pad: left stick, triggers, left stick click). With no key held you hover. Not in a "
              "vehicle or in Noclip.", soon).exp()
+        .noSave()  // never flying by itself at a game start (Remember Options), as Noclip and Freeze Player
         .real("Fly Speed", &g_flySpeed, 4.f, 40.f, 2.f, "%.0f m/s", "How fast Fly moves you, in metres a second (Shift: three times that).").exp()
         .toggle("Anti-Gravity", &g_antiGrav, "You float, and so does the vehicle you're in: gravity is off for you and it only, "
                 "not the world.", soon).exp()
+        .noSave()  // a jump at a game start would carry you off into the sky
         .toggle("Low Gravity", &g_lowGrav, "On foot you fall about a third as fast, so jumps go higher and further. Only you, "
                 "not the world.", soon).exp()
         .real("Sprint Multiplier", &g_sprint, 1.f, 4.f, 0.25f, "%.2fx", "The game's own move-speed multiplier for the player, "

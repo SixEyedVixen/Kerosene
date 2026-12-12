@@ -537,6 +537,7 @@ bool giveTo(const Ped& p, uint32_t weapon);        // worker fiber: one weapon o
 void tick(double now);
 std::string inventory(const Ped& p);
 void testImpact(int mode);
+int impactMode();  // Impact Effect: 0 off, 1 explosive, 2 incendiary, 3 teleport gun, 4 delete gun, 5 force gun
 std::string giveWithFit(uint32_t weapon, int mode);  // lab wfit: one give with an explicit landing mode (0 keep, 1 swap, 2 store)
 std::string loadoutState();                         // lab loadout: what you carry, by kind and carry class
 std::string carryState(const std::string& arg);     // lab carry [on|off]

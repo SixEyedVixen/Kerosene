@@ -626,7 +626,8 @@ void letGo(const Ped& p) {
 void recoverStuckFall(const Ped& p, double now) {
     if (!PED::IS_PED_ON_FOOT(p) || ENTITY::IS_ENTITY_DEAD(p) || S.freeze || noclip::active() ||
         ENTITY::IS_ENTITY_IN_WATER(p) || PED::IS_PED_SWIMMING(p) || PED::IS_PED_DIVING(p) ||
-        PED::IS_PED_CLIMBING(p) || PED::IS_PED_VAULTING(p) || PED::IS_PED_IN_PARACHUTE_FREE_FALL(p) || teleport::busy()) {
+        PED::IS_PED_CLIMBING(p) || PED::IS_PED_VAULTING(p) || PED::IS_PED_IN_PARACHUTE_FREE_FALL(p) || teleport::busy() ||
+        more_player::flying()) {  // Fly hovers in the air on purpose
         resetFallTrack();  // teleport::busy: a teleport holds you in the air while the ground loads, then drops you
         return;
     }
@@ -749,7 +750,8 @@ void jumpEnd() {
 
 // Something else has the ped mid-jump: Noclip, Freeze Player, a vehicle, a teleport, or it's down.
 bool jumpTakenOver(const Ped& p) {
-    return noclip::active() || S.freeze || teleport::busy() || !PED::IS_PED_ON_FOOT(p) || PED::IS_PED_DEAD_OR_DYING(p, TRUE);
+    return noclip::active() || S.freeze || teleport::busy() || more_player::flying() || !PED::IS_PED_ON_FOOT(p) ||
+           PED::IS_PED_DEAD_OR_DYING(p, TRUE);  // more_player::flying: Fly holds you in the air (no touchdown)
 }
 
 // A jump leaving the ground: the way you're heading, and the protection on.

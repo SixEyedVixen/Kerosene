@@ -10,6 +10,9 @@ void performanceRows(ui::Menu& m);  // Vehicle > Performance, after Stop: Cruise
 void protectionRows(ui::Menu& m);   // Vehicle > Protection & Repair, after Fix Tyres: No Dents or Fires
 void spawnerRows(ui::Menu& m);      // Vehicle Spawner (its rebuild), after No Key Needed: Spawn Aircraft In The Air, Alarm Off
 bool isAircraft(uint64_t key);      // a helicopter or plane model (Kerosene's list categories, and the aircraft filed elsewhere)
+// Freeze In Place, Hold Brake or the Flying Car has this vehicle now: other features shouldn't throw it about (Chaos'
+// Jump Around lifted a frozen or braked car 0.45 m twice a second, so it climbed for ever).
+bool holding(const Vehicle& v);
 // The spawner, on the worker fiber, once the new vehicle is made (and you're seated when Spawn Inside is on): alarm off,
 // and an aircraft put in the air with you in it (may WAIT a few frames).
 void onSpawned(const Vehicle& v, bool aircraft);

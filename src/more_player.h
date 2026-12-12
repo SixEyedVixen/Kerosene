@@ -10,4 +10,7 @@ void movementRows(ui::Menu& m);  // Player > Movement (after Freeze Player): Fly
 void storyRows(ui::Menu& m);     // Player > Jason & Lucia (after Bring Other Protagonist): Switch to Jason / Lucia
 void tick(double now);           // script fiber, every frame: nothing while every option is off
 void reset();                    // every option off and what they changed given back (Turn Everything Off, Unload)
+// Fly holds you in the air now (gravity off, velocity set every frame). For player.cpp: Super Jump and No Ragdoll's
+// stuck-fall recovery should leave you alone while it does.
+bool flying();
 }  // namespace more_player
