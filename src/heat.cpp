@@ -480,17 +480,21 @@ int* snapshotLabel() { return &g_snapLabel; }
 // ---- CCTV (EXP, from snapshots 009-cctv / 010-no-icon, 2026-12-12) ------------------------------------------------
 // The CCTV icon isn't kept with the police records or in the crime state: the two snapshots differ only in the copy the
 // HUD reads at crime state +0xCC8C, bit 0x04. The game's publish routine (0x03BB4E00, KillianG) fills that bit from
-// 0x0095C500(ped): true while the ped has a tracker in the police system's camera registry with a watcher flagged 0x20 (a
-// camera). A camera that sees you makes the tracker (0x01AEF9A0); the game drops it with 0x01CCD830(ped) when a crime state
-// ends. Every user of the registry looks the tracker up under the registry's lock and lets go after, so dropping it with
-// the game's own routine is what the game does itself. A camera that sees you again makes a new one. Build 1.0.2.1 only:
-// both routines are signature-checked first. UI fiber.
+// 0x0095C500(ped): true while the ped's tracker in the police system's perception registry (lock 0x0751AD38) lists a
+// watcher flagged 0x20 (a camera). The tracker is made once, with the ped's crime state; the game's own in-session clear
+// (the crime-state clear at 0x05828C98) empties it with 0x01ABEA90(ped, 1): its watcher lists and maps emptied under the
+// registry's lock, and every watcher told to forget the ped. Clear CCTV makes that same call, so a camera that sees you
+// later records you again. (0x01CCD830 frees the tracker for good: only for a crime state that's being destroyed.)
+// Build 1.0.2.1 only: both routines are signature-checked first, and the ped is checked against the player's handle
+// before either is called (both take the registry's lock: a fault inside would leave it held). A fault switches CCTV
+// off for the session. UI fiber.
 namespace {
-constexpr uintptr_t kCctvSeenRva = 0x0095C500, kCctvDropRva = 0x01CCD830;
+constexpr uintptr_t kCctvSeenRva = 0x0095C500, kCctvResetRva = 0x01ABEA90;
 const uint8_t kCctvSeenSig[24] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC,
                                   0x28, 0x8B, 0x05, 0x25, 0xE8, 0xBB, 0x06, 0x48, 0x89, 0xCE, 0x49, 0xBF};
-const uint8_t kCctvDropSig[24] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83,
-                                  0xEC, 0x30, 0x48, 0x89, 0xC8, 0x48, 0x8B, 0x0D, 0xD0, 0x90, 0xEE, 0x08};
+const uint8_t kCctvResetSig[24] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48,
+                                   0x83, 0xEC, 0x60, 0xC5, 0xF8, 0x57, 0xC0, 0x89, 0xD3, 0x48, 0x89, 0xCE};
+bool g_cctvOff = false;  // a call faulted: not called again this session
 
 uintptr_t gameFn(uintptr_t rva, const uint8_t* sig, size_t n) {  // 0 when the code there isn't the one expected
     __try {
@@ -502,14 +506,24 @@ uintptr_t gameFn(uintptr_t rva, const uint8_t* sig, size_t n) {  // 0 when the c
     }
 }
 
-uintptr_t playerPed() {  // the player's ped: the crime state's +0x08, low four bits are tags (KillianG)
-    const uintptr_t cs = crimeState();
-    if (!cs) return 0;
+// The player's ped: the crime state's +0x08 (low four bits are tags, KillianG), and only when that ped's own handle
+// (+0x9C) is the player's: a stale or wrong pointer is never handed to a routine that holds the registry's lock.
+uintptr_t pedOf(uintptr_t cs) {
     __try {
-        return *reinterpret_cast<const uintptr_t*>(cs + 8) & ~uintptr_t(0xF);
+        const uintptr_t base = reinterpret_cast<uintptr_t>(getGameBase());
+        const uintptr_t player = *reinterpret_cast<const uintptr_t*>(base + kLocalPlayerRva);
+        if (!player) return 0;
+        const uint32_t handle = *reinterpret_cast<const uint32_t*>(player + kPedHandleOff);
+        const uintptr_t ped = *reinterpret_cast<const uintptr_t*>(cs + 8) & ~uintptr_t(0xF);
+        if (ped < 0x10000 || *reinterpret_cast<const uint32_t*>(ped + kPedHandleOff) != handle) return 0;
+        return ped;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 0;
     }
+}
+uintptr_t playerPed() {
+    const uintptr_t cs = crimeState();
+    return cs ? pedOf(cs) : 0;
 }
 
 int callSeen(uintptr_t fn, uintptr_t ped) {
@@ -520,40 +534,54 @@ int callSeen(uintptr_t fn, uintptr_t ped) {
     }
 }
 
-bool callDrop(uintptr_t fn, uintptr_t ped) {
+bool callReset(uintptr_t fn, uintptr_t ped) {
     __try {
-        reinterpret_cast<void (*)(uintptr_t)>(fn)(ped);
+        reinterpret_cast<void (*)(uintptr_t, bool)>(fn)(ped, true);
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
 }
+
+void cctvFault(const char* where) {
+    g_cctvOff = true;
+    util::log("heat: cctv: %s faulted: CCTV is off for this session", where);
+}
 }  // namespace
 
 int cctvSeen() {
+    if (g_cctvOff) return -1;
     const uintptr_t fn = gameFn(kCctvSeenRva, kCctvSeenSig, sizeof kCctvSeenSig);
     const uintptr_t ped = fn ? playerPed() : 0;
-    return ped ? callSeen(fn, ped) : -1;
+    if (!ped) return -1;
+    const int s = callSeen(fn, ped);
+    if (s < 0) cctvFault("the camera check");
+    return s;
 }
 
 bool clearCctv(bool quiet) {
-    const uintptr_t seen = gameFn(kCctvSeenRva, kCctvSeenSig, sizeof kCctvSeenSig);
-    const uintptr_t drop = gameFn(kCctvDropRva, kCctvDropSig, sizeof kCctvDropSig);
-    const uintptr_t ped = seen && drop ? playerPed() : 0;
+    const uintptr_t seen = g_cctvOff ? 0 : gameFn(kCctvSeenRva, kCctvSeenSig, sizeof kCctvSeenSig);
+    const uintptr_t reset = seen ? gameFn(kCctvResetRva, kCctvResetSig, sizeof kCctvResetSig) : 0;
+    const uintptr_t ped = reset ? playerPed() : 0;
     if (!ped) {
         if (!quiet) util::notify("CCTV: not available here (game build 1.0.2.1 only, or no player)");
         return false;
     }
     const int before = callSeen(seen, ped);
-    const bool ok = callDrop(drop, ped);
+    if (before < 0) { cctvFault("the camera check"); return false; }
+    if (!callReset(reset, ped)) {
+        cctvFault("the clear");
+        if (!quiet) util::notify("CCTV: couldn't be cleared");
+        return false;
+    }
     const int after = callSeen(seen, ped);
-    util::log("heat: cctv tracker dropped (%s; seen before %d, after %d)", ok ? "ok" : "failed", before, after);
+    if (after < 0) cctvFault("the camera check");
+    util::log("heat: cctv cleared (seen before %d, after %d)", before, after);
     if (!quiet) {
-        if (!ok) util::notify("CCTV: couldn't be cleared");
-        else if (after == 1) util::notify("CCTV cleared, but a camera still sees you");
+        if (after == 1) util::notify("CCTV cleared, but a camera still sees you");
         else util::notify(before == 1 ? "CCTV cleared" : "No CCTV to clear");
     }
-    return ok;
+    return true;
 }
 
 std::string cctvText() {

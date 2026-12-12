@@ -862,12 +862,14 @@ void storyLiveOff(uint32_t item, uint32_t cat, std::string name);   // posts a j
 // Hair over a change of clothes: a change of clothing is built from the wardrobe (composeStory) or dressed by the game
 // from the story record (an equip), and neither starts from what is on the character now, so hair from a barber, a
 // Character Look or a piece put on by key could come back as the wardrobe's. worldsmith (by worldsmithh) starts each change
-// from the outfit the ped has on (COPY_PED_OUTFIT_TO_COLLECTION), so the rest stays as it is; here the hair and beard on
-// the character before the change go back on after it, by their own keys, when the change took them off. Not for
-// headwear and whole outfits: a hat puts its own hair on (a cap's flattened hair).
+// from the outfit the ped has on (COPY_PED_OUTFIT_TO_COLLECTION), so the rest stays as it is; here the hair, its strands
+// and the beard on the character before the change go back on after it, by their own keys, when the change took them off.
+// Not for headwear and whole outfits, and not when the change put a hood's or a hat's own hair on (an alt / proxy hair
+// piece): that hair is the piece's.
 metaped::PieceKey allLods(metaped::PieceKey k);
 std::vector<char> loadAll(const std::vector<metaped::PieceKey>& keys, double limit, const Ped& p, int* asks);
-extern const double kHairLoadWait;
+bool lookQuiet(const Ped& p, int maxPolls);
+extern const double kHairLoadWait, kHairBuildLands;
 bool keepsHair(uint32_t item) {
     const CatItem* c = catalog(item);
     if (!c || kCats[c->parts].group != 0) return false;
@@ -875,29 +877,65 @@ bool keepsHair(uint32_t item) {
     return cat != "Hats & Caps" && cat != "Helmets" && cat != "Masks" && cat != "Headphones & Earbuds" &&
            cat != "Outfits & Uniforms" && cat != "Other";
 }
-std::vector<metaped::Worn> hairOn(const Ped& p) {
+int hairGroup(uint32_t cat) {  // 1 hair and its strands, 2 beard, 0 neither (hair accessories, caps and colours aren't hair)
+    const std::string n = metaped::name(cat);
+    if (n.find("beard") != std::string::npos) return 2;
+    if (n.find("hair") != std::string::npos && n.find("accessor") == std::string::npos && n.find("cap") == std::string::npos &&
+        n.find("color") == std::string::npos)
+        return 1;
+    return 0;
+}
+bool hatHair(uint32_t cat) {  // the alt / proxy hair a hat or a hood puts on
+    const std::string n = metaped::name(cat);
+    return hairGroup(cat) && (n.rfind("alt", 0) == 0 || n.rfind("proxy", 0) == 0);
+}
+std::vector<metaped::Worn> hairOn(const Ped& p) {  // one per item, only pieces with a key
     std::vector<metaped::Worn> all, out;
     if (alive(p) && metaped::worn(p, &all))
         for (const metaped::Worn& w : all)
-            if (metaped::hair(w.cat) && w.keyAt >= 0) out.push_back(w);
+            if (hairGroup(w.cat) && w.keyAt >= 0 &&
+                std::none_of(out.begin(), out.end(), [&](const metaped::Worn& o) { return o.item == w.item; }))
+                out.push_back(w);
     return out;
 }
-void hairBack(const Ped& p, const std::vector<metaped::Worn>& was) {  // worker fiber
+void hairBack(const Ped& p, const std::vector<metaped::Worn>& was, double builtAt) {  // worker fiber
     if (was.empty() || !alive(p)) return;
+    // The build lands about a second after it's sent and would put the wardrobe's hair back over anything put on before
+    // it: wait for it the way dressStoryLive does.
+    while (builtAt > 0 && util::now() - builtAt < kHairBuildLands && alive(p)) WAIT(100);
+    lookQuiet(p, 20);
     std::vector<metaped::Worn> now;
-    if (!metaped::worn(p, &now)) return;
-    std::vector<metaped::PieceKey> keys;
-    for (const metaped::Worn& h : was) {
-        const bool still = std::any_of(now.begin(), now.end(), [&](const metaped::Worn& n) { return n.cat == h.cat && n.item == h.item; });
-        if (!still) keys.push_back(allLods(h.key));
+    if (!alive(p) || !metaped::worn(p, &now)) return;
+    auto wasItem = [&](uint32_t item) { return std::any_of(was.begin(), was.end(), [&](const metaped::Worn& w) { return w.item == item; }); };
+    auto nowItem = [&](uint32_t item) { return std::any_of(now.begin(), now.end(), [&](const metaped::Worn& n) { return n.item == item; }); };
+    for (const metaped::Worn& n : now)
+        if (hatHair(n.cat) && !wasItem(n.item)) {
+            util::log("wardrobe: %s's hair left as the change made it: %s put on (a hood's or a hat's hair)", whoName(), metaped::name(n.cat).c_str());
+            return;
+        }
+    std::vector<metaped::Worn> back;
+    for (const metaped::Worn& h : was)
+        if (!nowItem(h.item)) back.push_back(h);
+    if (back.empty()) return;
+    // What the change put in their place comes off first (a piece put on goes on next to what's there: wearOnPed does
+    // the same), then the old pieces go on.
+    int off = 0;
+    for (const metaped::Worn& n : now) {
+        const int g = hairGroup(n.cat);
+        if (!g || wasItem(n.item)) continue;
+        if (std::any_of(back.begin(), back.end(), [&](const metaped::Worn& b) { return hairGroup(b.cat) == g; }) && metaped::removeItem(p, n.item))
+            ++off;
     }
-    if (keys.empty()) return;
+    if (off)
+        for (int i = 0; i < 3; ++i) WAIT(0);
+    std::vector<metaped::PieceKey> keys;
+    for (const metaped::Worn& h : back) keys.push_back(allLods(h.key));
     int asks = 0;
     const std::vector<char> loaded = loadAll(keys, kHairLoadWait, p, &asks);
     int put = 0;
     for (size_t i = 0; i < keys.size(); ++i)
         if (loaded[i] && game::exists(p) && metaped::wearPiece(p, keys[i])) ++put;
-    util::log("wardrobe: %s's hair back after a change of clothes: %d of %zu piece(s)", whoName(), put, keys.size());
+    util::log("wardrobe: %s's hair back after a change of clothes: %d of %zu piece(s) on, %d taken off", whoName(), put, back.size(), off);
 }
 
 void setPiece(uint32_t id, std::string name, bool on) {
@@ -971,7 +1009,7 @@ void setPiece(uint32_t id, std::string name, bool on) {
                     bool gone = std::find(c.missing.begin(), c.missing.end(), id) != c.missing.end();
                     if (std::find(c.skipped.begin(), c.skipped.end(), id) != c.skipped.end())  // the piece you picked: by hand
                         gone = !wearOnPed(sp, whoLabel(), id, name, true);
-                    hairBack(sp, hairWas);
+                    hairBack(sp, hairWas, g_dressAt);
                     if (sp == game::me()) wearlook::chose(sp);
                     if (gone)
                         util::notify(i18n::tr("%s: %s didn't go on. Try again").c_str(), whoLabel().c_str(), name.c_str());
@@ -1011,7 +1049,7 @@ void setPiece(uint32_t id, std::string name, bool on) {
                 util::log("wardrobe: %s kept on the live look over the change: %zu of %zu (%d put back)", whoName(), liveKeep.size() - lr.missing.size(),
                           liveKeep.size(), lr.put);
         }
-        if (look == Look::Live || look == Look::Respawned) hairBack(persPed(), hairWas);
+        if (look == Look::Live || look == Look::Respawned) hairBack(persPed(), hairWas, builtAt);
         const Owned* n = owned(id);
         const bool now = n && n->worn;
         if (look == Look::Failed) util::notify(i18n::tr("%s: %s %s the wardrobe, but it couldn't be shown: %s").c_str(), whoLabel().c_str(), name.c_str(), now ? "is on in" : "is off in", g_lookWhy.c_str());
@@ -2704,6 +2742,7 @@ bool wardrobeShows(const Ped& p, std::string* detail) {
 // disappears goes on again, up to kLiveRounds times. Whatever is still missing at the end is reported, not counted as done.
 constexpr int kLiveRounds = 3;
 constexpr double kBuildLands = 2.5;  // seconds after a build before its result is trusted (in game it lands in about 1 s)
+extern const double kHairBuildLands = kBuildLands;  // hairBack (declared above setPiece)
 constexpr double kLiveWatch = 1.5;   // seconds the pieces are watched after the last ones went on
 bool lookQuiet(const Ped& p, int maxPolls) {  // the look unchanged for 0.6 s (4 polls 150 ms apart), at most maxPolls polls
     std::vector<metaped::Component> last, now;

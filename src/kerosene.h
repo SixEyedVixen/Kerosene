@@ -253,7 +253,7 @@ void iconsChanged();
 void snapshot();             // research: the police records and the crime state, saved in Kerosene's heat-snapshots folder
 int* snapshotLabel();        // what's on screen for the next snapshot (no-icon, cctv, cloud-cctv, partner, several, other)
 int cctvSeen();              // EXP: 1 while a security camera has the player (the CCTV icon), 0 not, -1 can't tell
-bool clearCctv(bool quiet = false);  // EXP: drops the player's camera tracker with the game's own routine (CCTV icon off)
+bool clearCctv(bool quiet = false);  // EXP: empties the player's camera tracker the way the game's crime clear does (CCTV icon off)
 std::string cctvText();      // "Seen", "No", "?"
 void tick(double now);
 #if !(defined(_WIN32) && defined(_MSC_VER))
