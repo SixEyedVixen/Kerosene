@@ -15,7 +15,7 @@
 //   record +0x70   the vehicle model the police saw, and a hash after it (empty on foot)
 //   record +0xC0   a count, twice (6 / 6, 7 / 7, 9 / 9)
 //   record +0x124  its top byte (+0x127): 1 while the partner (couple) icon showed, 0 once it went, in all 8 records of
-//                  one heat (two Heat Snapshots, 2026-12-11). Partner Icon (EXP) clears it; not confirmed in game yet
+//                  one heat (two Heat Snapshots, 2026-12-11). Partner Icon clears it (works in game, 2026-12-12)
 //   record +0xD0   the heat tier, one of six hashes (1 DCE6E966 ... 6 9326A70C, the criminal-status tiers worldsmith by
 //                  worldsmithh lists), and 0x6B1418B5 after it
 //
@@ -53,7 +53,7 @@ constexpr size_t kPairOff = 0xC0, kTierOff = 0xD0, kRecordSize = 0xD8;
 constexpr size_t kFaceFrom = 0x10, kFaceTo = 0x30;      // hair, face, hat, glasses: the appearance icon
 constexpr size_t kOutfitFrom = 0x30, kOutfitTo = 0x3C;  // shirt, trousers: the clothing icon
 constexpr size_t kCarFrom = 0x70, kCarTo = 0x78;        // the vehicle model the police saw, and a hash after it
-constexpr size_t kPartnerOff = 0x124;                   // dword; its top byte (+0x127) is the partner (couple) flag (EXP)
+constexpr size_t kPartnerOff = 0x124;                   // dword; its top byte (+0x127) is the partner (couple) flag
 constexpr uint32_t kPartnerMask = 0xFF000000u;
 #if defined(_WIN32) && defined(_MSC_VER)
 constexpr uintptr_t kScanFrom = 0x10000, kScanTo = 0x200000000ull;  // below 8 GB: where every record seen was
@@ -339,7 +339,7 @@ void clearHeat(bool quiet) {
 }
 
 void clearIdentification() {
-    g_outfitIcon = g_faceIcon = g_carIcon = false;
+    g_outfitIcon = g_faceIcon = g_carIcon = g_partnerIcon = false;
     clearCctv(true);  // the CCTV icon (Windows only, below)
     icons("Clearing your identification");
 }

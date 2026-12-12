@@ -248,7 +248,7 @@ std::string levelText();     // the highest heat level in the records found ("-"
 bool* outfitIcon();          // the icon switches: off erases that part of the description (saved), on writes it back
 bool* faceIcon();
 bool* carIcon();
-bool* partnerIcon();         // EXP: the partner (couple) flag, record +0x127 (from two snapshots, not confirmed)
+bool* partnerIcon();         // the partner (couple) flag, record +0x127 (works in game)
 void iconsChanged();
 void snapshot();             // research: the police records and the crime state, saved in Kerosene's heat-snapshots folder
 int* snapshotLabel();        // what's on screen for the next snapshot (no-icon, cctv, cloud-cctv, partner, several, other)

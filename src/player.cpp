@@ -1086,8 +1086,8 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
         .action("Clear Heat", "Ends the police search that follows a chase (the red stars under the minimap) at once: the game "
                 "says \"Heat cleared\". The first time takes a few seconds: Kerosene looks for the police records in memory.",
                 [] { heat::clearHeat(); })
-        .action("Clear Identification", "Makes the police forget what they know about you: the clothing, appearance, vehicle "
-                "and CCTV icons go while the search goes on (the three switches below go off). The weapon icon isn't stored: "
+        .action("Clear Identification", "Makes the police forget what they know about you: the clothing, appearance, vehicle, "
+                "partner and CCTV icons go while the search goes on (the four switches below go off). The weapon icon isn't stored: "
                 "it shows while you hold a weapon in the area.", [] { heat::clearIdentification(); })
         .info("Seen by CCTV", "Whether a security camera has you on record right now (what the CCTV icon under the minimap "
               "shows): Seen or No. \"?\" on another game build.", heat::cctvText).exp()
@@ -1100,9 +1100,8 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
                 "icon goes. On: they're given back. For this heat only.", [] { heat::iconsChanged(); })
         .toggle("Vehicle Icon", heat::carIcon(), "Off: the police forget the vehicle they saw you in, and the vehicle icon goes. "
                 "On: it's given back. For this heat only.", [] { heat::iconsChanged(); })
-        .toggle("Partner Icon", heat::partnerIcon(), "Off: clears the flag the police records had set while the partner (couple) "
-                "icon showed, so the icon should go. On: it's given back. Experimental: found by comparing two Heat Snapshots, not "
-                "confirmed yet. For this heat only.", [] { heat::iconsChanged(); }).exp()
+        .toggle("Partner Icon", heat::partnerIcon(), "Off: the police forget you were seen as a couple, and the partner icon goes. "
+                "On: it's given back. For this heat only.", [] { heat::iconsChanged(); })
         // Research (heat.cpp): where the cloud CCTV icon is kept isn't known yet.
         .list("Snapshot: On Screen Now", heat::snapshotLabel(), {"No CCTV / Cloud / Partner Icon", "CCTV Icon", "Cloud CCTV Icon",
               "Partner Icon", "Several of Them", "Other"}, "What the heat icons under the minimap show right now, for the next "
