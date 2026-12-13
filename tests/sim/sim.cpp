@@ -72,6 +72,9 @@ static std::set<uint64_t> g_vehKeys, g_pedOk, g_boats;
 static uint64_t newEnt(int kind, uint64_t model, float x, float y, float z, float h) { uint64_t id = g_nextId++; Ent e; e.kind = kind; e.model = model; e.x = x; e.y = y; e.z = z; e.h = h; W[id] = e; return id; }
 static bool alive(uint64_t a) { auto it = W.find(a); return it != W.end() && !it->second.deleted; }
 static uint64_t g_playerVeh = 0;
+static std::map<uint64_t, uint64_t> g_simDrivers;  // an ambient vehicle's driver (0.11.1: Density None spares people in cars)
+static bool g_simRefuseOccupied = false;  // the game won't delete a vehicle you still sit in (0.11.1, #112)
+static int g_simLateExit = 0, g_simExitIn = 0;  // CLEAR_PED_TASKS_IMMEDIATELY gets you out this many frames later (#112)
 static uint64_t g_playerPed = 0x1000;  // CHANGE_PLAYER_PED moves this
 static std::map<uint64_t, uint32_t> g_brawl;          // brawling style per ped (0.11.0)
 static std::map<std::pair<uint64_t, int>, bool> g_pflags;  // ped config flags set by Kerosene
@@ -122,8 +125,12 @@ namespace asplayer { bool* enabled(); std::string compare(); }
 namespace peds { void testBecome(uint64_t key, const std::string& label, int look); bool testIsAnimal(uint64_t key); void testRestore(); }
 namespace wearlook { int* mode(); bool* keep(); bool* match(); char bodyOf(uint64_t model); int start(uint64_t model, int index, std::string* why); std::string status(); void revert(); void again(); void testReset(); uint64_t model(); bool active(); }
 namespace animals { bool controlling(); void becameAnimal(const Ped& me); }
+namespace vmods {  // the simulator's mod component (vehmods.cpp)
+void simReset(bool on, uint32_t kit); void simSlot(uint32_t slot, const std::vector<uint32_t>& parts); bool simListed(uint32_t item);
+void simCatalogItem(uint32_t hash, uint32_t slot); void simHooks(void (*add)(uint64_t, uint32_t), std::vector<uint32_t> (*fitted)(uint64_t));
+}
 namespace models {  // as in core.h (models.cpp)
-struct Model { std::string name; std::string category; uint64_t key = 0; int8_t state = 0; std::string setup; };
+struct Model { std::string name; std::string category; uint64_t key = 0; int8_t state = 0; std::string setup; std::string title; };
 enum Kind { VEHICLES, PEDS };
 void load();
 std::vector<Model>& list(Kind k);
@@ -364,6 +371,12 @@ static bool g_simJumping = false;  // IS_PED_JUMPING for the player (Super Jump)
 static bool g_simSeat = false, g_simWaypoint = true;
 static float g_simCarSpeed = 0.f, g_simWpX = 500.f, g_simWpY = 600.f;
 static BYTE g_simPadRT = 0, g_simPadLT = 0;
+// Mod Shop, Saved Vehicles, Brake Power (KEROSENE_SIM_SHOP, 0.11.1): each car's part in each slot, the game's slot of each
+// part, the car's ground speed, its health.
+static bool g_simShop = false, g_simCarMove = false;
+static std::map<uint64_t, std::map<uint32_t, uint32_t>> g_simFitted;
+static std::map<uint32_t, uint32_t> g_simItemSlot;
+static float g_simCarVx = 0.f, g_simCarVy = 0.f, g_simCarHealth = 1000.f;
 // Grip (KEROSENE_SIM_GRIP): the car's own state, and a game timer that stands while paused.
 static bool g_simCarAir = false, g_simCarWater = false, g_simPaused = false;
 static float g_simUpright = 1.f;
@@ -465,7 +478,16 @@ uint64_t* nativeCall() {
     else if (n == "IS_PED_SPRINTING") g_ret[0] = E(0) == g_playerPed && g_simGait == 3;
     else if (n == "IS_PED_RUNNING") g_ret[0] = E(0) == g_playerPed && g_simGait == 2;
     else if (n == "IS_PED_WALKING") g_ret[0] = E(0) == g_playerPed && g_simGait == 1;
-    else if (n == "GET_ENTITY_SPEED_VECTOR") { if (E(0) == g_playerPed) retVec(g_simVx, g_simVy, g_simVz); else if (g_simCarPhys && E(0) == g_playerVeh) retVec(0, 0, g_simCarVz); }
+    else if (n == "GET_ENTITY_SPEED_VECTOR") { if (E(0) == g_playerPed) retVec(g_simVx, g_simVy, g_simVz); else if (g_simCarPhys && E(0) == g_playerVeh) retVec(0, 0, g_simCarVz);
+        else if (g_simCarMove && E(0) == g_playerVeh) retVec(g_simCarVx, g_simCarVy, 0.f); }
+    else if (n == "SET_ENTITY_VELOCITY" && g_simCarMove && E(0) == g_playerVeh) { g_simCarVx = fcell(c[2]); g_simCarVy = fcell(c[2], 1); }
+    else if (g_simShop && (n == "GET_VEHICLE_ENGINE_HEALTH" || n == "GET_VEHICLE_BODY_HEALTH" || n == "GET_VEHICLE_PETROL_TANK_HEALTH")) memcpy(&g_ret[0], &g_simCarHealth, 4);
+    else if (g_simShop && n == "_0x5F92584040AFFA8B") { auto& f = g_simFitted[E(0)]; const uint32_t s = uint32_t(E(2));
+        g_ret[0] = f.count(s) ? f[s] : 0; }
+    else if (g_simShop && n == "_0xF8D9720AB9633C40") { const uint32_t it = uint32_t(E(2));  // the fit: only a part the car's kit lists
+        if (vmods::simListed(it) && g_simItemSlot.count(it)) g_simFitted[E(0)][g_simItemSlot[it]] = it; }
+    else if (g_simShop && n == "_0xBAF45734DD937C4E") { for (auto& [s, it] : g_simFitted[E(0)]) if (it == uint32_t(E(2))) it = 0; }
+    else if (g_simShop && n == "_0xAC7E989CA0303B7A") g_ret[0] = g_simItemSlot.count(uint32_t(E(0))) ? g_simItemSlot[uint32_t(E(0))] : 0;
     else if (n == "APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS" && g_simCarPhys && E(0) == g_playerVeh && c.size() >= 9 && c[2] == 1 && c[6] == 0 && c[7] != 0)
         g_simCarPend += fcell(c[4]) * g_simKickTake;  // world directions, relative to the mass
     else if (n == "GET_ENTITY_FORWARD_VECTOR") { Ent* e = ent(0); if (e) retVec(-std::sin(e->h), std::cos(e->h), 0.f); }
@@ -475,13 +497,15 @@ uint64_t* nativeCall() {
         Ent* e = ent(0); const float lx = fcell(c[3]), ly = fcell(c[3], 1), h = e ? e->h : 0.f;
         g_simPushX += lx * std::cos(h) - ly * std::sin(h); g_simPushY += lx * std::sin(h) + ly * std::cos(h); }
     else if (n == "IS_PED_ON_FOOT") g_ret[0] = E(0) == g_playerPed && !alive(g_playerVeh);
-    else if (n == "CLEAR_PED_TASKS_IMMEDIATELY") { dropCombat(E(0)); if (E(0) == PLAYER && alive(g_playerVeh)) { Ent& v = W[g_playerVeh]; W[PLAYER].x = v.x + 2.f; W[PLAYER].y = v.y; W[PLAYER].z = v.z; g_playerVeh = 0; } }
+    else if (n == "CLEAR_PED_TASKS_IMMEDIATELY") { dropCombat(E(0)); if (E(0) == PLAYER && alive(g_playerVeh)) {
+        if (g_simLateExit > 0) { if (!g_simExitIn) g_simExitIn = g_simLateExit; }
+        else { Ent& v = W[g_playerVeh]; W[PLAYER].x = v.x + 2.f; W[PLAYER].y = v.y; W[PLAYER].z = v.z; g_playerVeh = 0; } } }
     else if (n == "GET_ENTITY_SPEED") { float sp = g_simSeat && E(0) == g_playerVeh ? g_simCarSpeed : 0.f; memcpy(&g_ret[0], &sp, 4); }
     else if (n == "SET_ENTITY_AS_MISSION_ENTITY") { Ent* e = ent(0); if (e) e->mission = true; }
     else if (n == "IS_ENTITY_A_MISSION_ENTITY") g_ret[0] = 1;  // as in game: GTA VI says yes for ambient peds too
     else if (n == "GET_ENTITY_POPULATION_TYPE") { Ent* e = ent(0); g_ret[0] = e && e->pop ? e->pop : 5; }  // 5: random ambient
     else if (n == "DELETE_PED" || n == "DELETE_VEHICLE" || n == "DELETE_ENTITY") {
-        uint64_t* ref = (uint64_t*)E(0); if (ref && alive(ref[0]) && ref[0] != PLAYER) { W[ref[0]].deleted = true; ref[0] = ref[1] = 0; } }
+        uint64_t* ref = (uint64_t*)E(0); if (ref && alive(ref[0]) && ref[0] != PLAYER && !(g_simRefuseOccupied && ref[0] == g_playerVeh)) { W[ref[0]].deleted = true; ref[0] = ref[1] = 0; } }
     else if (n == "FREEZE_ENTITY_POSITION") { Ent* e = ent(0); if (e) e->frozen = E(2) != 0; }
     else if (n == "SET_ENTITY_VISIBLE") { Ent* e = ent(0); if (e) e->visible = E(2) != 0; }
     else if (n == "SET_ENTITY_COLLISION") { Ent* e = ent(0); if (e) e->collision = E(2) != 0; }
@@ -509,7 +533,9 @@ uint64_t* nativeCall() {
     else if (n == "GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD") { if (++g_groundCalls >= 3) { writeFloat(E(2), 12.f); g_ret[0] = 1; } }
     else if (n == "IS_WAYPOINT_ACTIVE") g_ret[0] = g_simWaypoint;
     else if (n == "_GET_WAYPOINT_COORDS") retVec(g_simWpX, g_simWpY, 0);
-    else if (n == "GET_PED_IN_VEHICLE_SEAT" && g_simSeat) retEnt(E(0) == g_playerVeh && alive(g_playerVeh) && int(c[2]) == -1 ? g_playerPed : 0);
+    else if (n == "GET_PED_IN_VEHICLE_SEAT" && (g_simSeat || g_simDrivers.count(E(0))))
+        retEnt(g_simSeat && E(0) == g_playerVeh && alive(g_playerVeh) && int(c[2]) == -1 ? g_playerPed
+               : int(c[2]) == -1 && g_simDrivers.count(E(0)) && alive(g_simDrivers[E(0)]) ? g_simDrivers[E(0)] : 0);
     else if (n == "SET_TIME_SCALE") { g_timeScale = fcell(E(0)); ++g_timeScaleCalls; }
     else if (n == "SET_WEATHER_TYPE") { if (uint32_t(c[1]) && uint32_t(c[2])) g_wPrev = g_wNext = uint32_t(c[0]); }
     else if (n == "GET_PREV_WEATHER_TYPE_HASH_NAME") g_ret[0] = g_wPrev;
@@ -583,6 +609,8 @@ static std::function<void()> g_simFrameHook;  // a test's own fake game, run onc
 static void frame() {
     g_simTime += g_simStep;
     if (g_simFrameHook) g_simFrameHook();
+    if (g_simExitIn > 0 && --g_simExitIn == 0 && alive(g_playerVeh)) {  // the late exit (#112)
+        Ent& v = W[g_playerVeh]; W[PLAYER].x = v.x + 2.f; W[PLAYER].y = v.y; W[PLAYER].z = v.z; g_playerVeh = 0; }
     if (!g_simPaused) g_simGameMs += g_simStep * 1000.0;
     if (g_simCarPhys && alive(g_playerVeh)) {
         Ent& car = W[g_playerVeh];
@@ -940,8 +968,8 @@ static int rememberRun(int phase) {
         tap(VK_RIGHT); frames(3);
         back();
         tap(VK_F7); frames(10);
-        vfuel::infinite() = true;  // changed outside the menu (a hotkey, another feature): found by the poll
-        frames(90);
+        vfuel::infinite() = true;  // changed outside the menu (a hotkey, another feature): found by the poll (every 3 s, 0.11.1)
+        frames(210);
         auto kv = simRemembered();
         CHECK(kv["remember.player.God Mode"] == "1", "God Mode remembered (%s)", kv["remember.player.God Mode"].c_str());
         CHECK(kv["remember.player.Run Speed"] == "1.5000", "Run Speed remembered as 1.5x (%s)", kv["remember.player.Run Speed"].c_str());
@@ -1021,7 +1049,7 @@ static void simRecord(uint8_t* r, bool car) {
     simAt(r, 0x30) = 0x2A7DE5DD; simAt(r, 0x38) = 0xD7476291;      // shirt, trousers
     simAt(r, 0x3C) = 0xA00FC1E4;                                   // weapon group (not touched)
     if (car) { simAt(r, 0x70) = 0xB2380F78; simAt(r, 0x74) = 0x01A1AE9A; }
-    simAt(r, 0xC0) = 6; simAt(r, 0xC4) = 6;                        // a count, twice
+    simAt(r, 0xC0) = 6; simAt(r, 0xC4) = 6;                        // a count, and a second one up to it (6 / 6 in the heat)
     simAt(r, 0xD0) = 0x79899614; simAt(r, 0xD4) = 0x6B1418B5;      // heat tier 3, and its tag
 }
 static int heatRun() {
@@ -1050,9 +1078,9 @@ static int heatRun() {
 
     // Two records of one heat (one seen in a car), and two look-alikes that aren't records.
     uint8_t* a = mem + 0x1000; uint8_t* b = mem + 0x40000; uint8_t* d1 = mem + 0x80000; uint8_t* d2 = mem + 0x90000;
-    simRecord(a, true); simRecord(b, false);
+    simRecord(a, true); simRecord(b, false); simAt(b, 0xC4) = 1;     // b: 6 / 1, as while the stars are still on (#113)
     simRecord(d1, false); simAt(d1, 0x04) = 7;                     // wrong head
-    simRecord(d2, false); simAt(d2, 0xC4) = 5;                     // the count's two copies differ
+    simRecord(d2, false); simAt(d2, 0xC4) = 7;                     // the second count above the first
     n0 = g_notes.size();
     CHECK(flip("Clear Identification"), "Clear Identification");
     frames(30);
@@ -1266,6 +1294,185 @@ static int jumpRun() {
 // (an arrival) or far away (stopped); your keys or a pad trigger take the wheel; Turn Everything Off; Cruise Around; the
 // Auto Drive hotkey picked on its page; Teleport to Waypoint and Undo Last Teleport on keys of their own (a letter).
 namespace vautodrive { bool active(); }
+namespace world { void reset(); }  // Turn Everything Off, Unload (0.11.1: the density sweep's trains back on)
+// ------------------------------------------------------------------ 0.11.1: Mod Shop, Saved Vehicles, Brake Power (KEROSENE_SIM_SHOP=1)
+static int shopRun() {
+    Ent pl; pl.model = PLAYER_KEY; pl.x = 100; pl.y = 200; pl.z = 30; pl.h = 0.f; W[PLAYER] = pl;
+    g_pedOk.insert(PLAYER_KEY);
+    for (const char* m : {"banshee", "elegy", "comet7", "rhode", "verus"}) g_vehKeys.insert(mkey(m));
+    simGetPadState() = reinterpret_cast<FARPROC>(&simGetPadStateFn);
+    g_simShop = true;
+    // The car's slots: engine (four stages, the best not last), spoiler (two wings), rims; a wing only the catalog has.
+    const uint32_t kEngine = 0x1324C9DA, kSpoiler = 0x8CB81681, kRims = 0x975AC445;
+    const uint32_t s1 = 0x1D07C02C, s2 = 0x1046941C, s3 = 0x04BF7D0E, s4 = 0x05F7B77F, raceWing = 0x07CC070D, dragWing = 0x014E23A9,
+                   topWing = 0x017832A4, rim = 0x18A4FBC0;
+    vmods::simReset(true, 0x1234);
+    vmods::simSlot(kEngine, {s2, s4, s1, s3});
+    vmods::simSlot(kSpoiler, {0xDEAD0001u, raceWing, dragWing});  // the first: a part of its own with no name in the game's files
+    vmods::simSlot(kRims, {rim});
+    for (uint32_t i : {s1, s2, s3, s4}) g_simItemSlot[i] = kEngine;
+    for (uint32_t i : {raceWing, dragWing, topWing}) g_simItemSlot[i] = kSpoiler;
+    g_simItemSlot[rim] = kRims;
+    vmods::simCatalogItem(topWing, kSpoiler); vmods::simCatalogItem(raceWing, kSpoiler); vmods::simCatalogItem(s1, kEngine);
+    vmods::simHooks([](uint64_t car, uint32_t item) { if (g_simItemSlot.count(item)) g_simFitted[car][g_simItemSlot[item]] = item; },
+                    [](uint64_t car) { std::vector<uint32_t> v; for (auto& [s, it] : g_simFitted[car]) if (it) v.push_back(it); return v; });
+    printf("== 0.11.1 Mod Shop\n");
+    DllMain((HMODULE)0x5000, DLL_PROCESS_ATTACH, nullptr);
+    frames(60);
+    auto back = [] { tap(VK_BACK); frames(3); };
+    auto press = [](const char* label) { bool ok = selectRow(label, 120); tap(VK_RETURN); frames(3); return ok; };
+    tap(VK_F7); frames(10);
+    CHECK(open("Vehicle") && open("Mod Shop"), "Vehicle > Mod Shop");
+    CHECK(selectRow("Get in a vehicle", 20), "on foot: get in a vehicle");
+    back();
+    g_playerVeh = newEnt(1, mkey("banshee"), 100.f, 200.f, 30.f, 0.f); g_simSeat = true;
+    const uint64_t car = g_playerVeh;
+    g_simFitted[car][kEngine] = s1; g_simFitted[car][kSpoiler] = raceWing; g_simFitted[car][kRims] = rim;
+    frames(5);
+    CHECK(open("Mod Shop"), "in a car: Mod Shop");
+    CHECK(selectRow("Performance", 40) && selectRow("Body", 40) && selectRow("Wheels & Tires", 40), "its groups: Performance, Body, Wheels & Tires");
+    size_t n0 = g_notes.size();
+    CHECK(press("Full Upgrade"), "Full Upgrade");
+    frames(60);
+    CHECK(g_simFitted[car][kEngine] == s4 && g_simFitted[car][kSpoiler] == raceWing && notedSince("Full Upgrade: 1 of 1 parts on", n0),
+          "Full Upgrade: Engine Upgrade Stage 4 by its name (not the last listed), the wing left alone (engine %08X)", g_simFitted[car][kEngine]);
+    n0 = g_notes.size();
+    CHECK(press("Back to Stock"), "Back to Stock");
+    frames(60);
+    CHECK(g_simFitted[car][kEngine] == s1 && notedSince("Back to Stock: 1 of 1 parts on", n0), "Back to Stock: Stage 1 back on (%08X)", g_simFitted[car][kEngine]);
+    CHECK(open("Body") && open("Spoiler"), "Body > Spoiler");
+    CHECK(selectRow("Race Wing", 20) && selectRow("Drag Wing", 20), "the spoiler page names its parts (Race Wing, Drag Wing)");
+    CHECK(selectRow("Spoiler 1 (factory)", 20), "a part with no name in the game's files: by its slot and place, after the named ones");
+    CHECK(press("Drag Wing"), "Drag Wing");
+    frames(40);
+    CHECK(g_simFitted[car][kSpoiler] == dragWing, "Drag Wing on (%08X)", g_simFitted[car][kSpoiler]);
+    CHECK(open("Every Part in the Game"), "Every Part in the Game");
+    frames(5);
+    CHECK(press("Top Mounted Wing"), "Top Mounted Wing (a part the car's kit doesn't list)");
+    frames(40);
+    CHECK(g_simFitted[car][kSpoiler] == topWing, "a part the kit doesn't list goes on with the game's add (%08X)", g_simFitted[car][kSpoiler]);
+    back(); back(); back(); back();
+
+    printf("== 0.11.1 Saved Vehicles\n");
+    CHECK(open("Saved Vehicles"), "Vehicle > Saved Vehicles");
+    n0 = g_notes.size();
+    CHECK(press("Save Current Vehicle"), "Save Current Vehicle");
+    tap(VK_RETURN); frames(10);  // the name: as offered
+    CHECK(notedSince("Saved Banshee in slot 1", n0), "saved in slot 1 under the game's name");
+    std::string ini;
+    { FILE* f = fopen((g_root + "mods/Kerosene/vehicles_saved.ini").c_str(), "r"); char b[2048]; while (f && fgets(b, sizeof b, f)) ini += b; if (f) fclose(f); }
+    CHECK(ini.find("slot.1=Banshee|banshee|") != std::string::npos && ini.find("1324C9DA:1D07C02C") != std::string::npos &&
+          ini.find("8CB81681:17832A4") != std::string::npos, "vehicles_saved.ini: the model and every slot's part");
+    g_simFitted[car][kEngine] = s3; g_simFitted[car][kSpoiler] = 0;  // changed after saving
+    CHECK(selectRow("1. Banshee", 40), "the slot is listed");
+    tap(VK_RIGHT); frames(90);
+    CHECK(g_simFitted[car][kEngine] == s1 && g_simFitted[car][kSpoiler] == topWing, "Put On This Vehicle: every slot as saved (engine %08X, spoiler %08X)",
+          g_simFitted[car][kEngine], g_simFitted[car][kSpoiler]);
+    const uint64_t before = g_nextId;
+    n0 = g_notes.size();
+    CHECK(press("1. Banshee"), "spawn slot 1");
+    frames(240);
+    uint64_t made = 0;
+    for (auto& [id, e] : W) if (id >= before && e.kind == 1 && e.model == mkey("banshee") && !e.deleted) made = id;
+    CHECK(made && g_simFitted[made][kEngine] == s1 && g_simFitted[made][kSpoiler] == topWing && g_simFitted[made][kRims] == rim,
+          "the spawned Banshee has every saved part (engine %08X, spoiler %08X, rims %08X)", made ? g_simFitted[made][kEngine] : 0,
+          made ? g_simFitted[made][kSpoiler] : 0, made ? g_simFitted[made][kRims] : 0);
+    CHECK(press("Add More Slots") && selectRow("Slots Used", 60), "Add More Slots");
+    ini.clear();
+    { FILE* f = fopen((g_root + "mods/Kerosene/vehicles_saved.ini").c_str(), "r"); char b[2048]; while (f && fgets(b, sizeof b, f)) ini += b; if (f) fclose(f); }
+    CHECK(ini.find("count=20") != std::string::npos, "20 slots now");
+    back();
+
+    printf("== 0.11.1 Brake Power\n");
+    if (made) { g_playerVeh = made; }
+    CHECK(open("Performance") && selectRow("Brake Power", 40), "Vehicle > Performance > Brake Power");
+    tap(VK_RIGHT); tap(VK_RIGHT); tap(VK_RIGHT); frames(3);  // Stock -> 2x -> 3x -> 5x
+    tap(VK_F7); frames(5);  // the menu closed: braking keys are the game's
+    g_simCarMove = true; W[g_playerVeh].h = 0.f; g_simCarVx = 0.f; g_simCarVy = 20.f;
+    frames(30);
+    CHECK(std::fabs(g_simCarVy - 20.f) < 0.01f, "not braking: the speed is left alone (%.2f)", g_simCarVy);
+    g_simPadLT = 255; frames(30); g_simPadLT = 0;
+    CHECK(g_simCarVy > 2.f && g_simCarVy < 6.f, "5x: half a second of braking takes about 16 m/s more (20 -> %.2f)", g_simCarVy);
+    g_simCarVy = -5.f; g_simPadLT = 255; frames(30); g_simPadLT = 0;
+    CHECK(std::fabs(g_simCarVy + 5.f) < 0.01f, "rolling back: the same input reverses, nothing taken (%.2f)", g_simCarVy);
+    tap(VK_F7); frames(5);
+    CHECK(selectRow("Brake Power", 40), "Brake Power again");
+    tap(VK_RIGHT); tap(VK_RIGHT); frames(3);  // -> 10x -> Instant
+    tap(VK_F7); frames(5);
+    g_simCarVy = 30.f; g_simPadLT = 255; frames(2); g_simPadLT = 0;
+    CHECK(std::fabs(g_simCarVy) < 0.01f, "Instant: a dead stop (%.2f)", g_simCarVy);
+    g_simCarMove = false;
+
+    printf("== 0.11.1 Auto Repair (#130)\n");
+    tap(VK_F7); frames(5);
+    back();
+    CHECK(open("Protection & Repair") && press("Auto Repair"), "Auto Repair on");
+    double t = g_simTime;
+    frames(120);
+    CHECK(countCalls("SET_VEHICLE_FIXED", t) == 0, "an undamaged car isn't repaired over and over (turrets stay turned)");
+    g_simCarHealth = 600.f; t = g_simTime; frames(60);
+    CHECK(countCalls("SET_VEHICLE_FIXED", t) > 0, "a damaged one is");
+    g_simCarHealth = 1000.f;
+    back(); back();
+
+    printf("== 0.11.1 Every vehicle and every version\n");
+    CHECK(open("Spawner") && open("Vehicle Spawner") && open("Sports"), "Spawner > Vehicle Spawner > Sports");
+    CHECK(selectRow("Elegy (1990)", 80) && selectRow("Comet S2", 80), "the game's own names (Elegy (1990), Comet S2), not Elegy / Comet7");
+    CHECK(selectRow("Elegy (1990)", 80), "Elegy (1990)");
+    tap(VK_RIGHT); frames(5);
+    CHECK(selectRow("Elegy (1990) 19", 60) && selectRow("Elegy (1990) (as the game makes it)", 60), "Right: its Versions page, all 19 presets of its kit");
+    back(); back();
+    CHECK(open("Police & Service") && selectRow("Police Rhode", 120) && selectRow("Lifeguard Verus", 120),
+          "the kit versions the catalog sells are listed (Police Rhode, Lifeguard Verus)");
+    printf("\n%d passed, %d failed\n", g_pass, g_fail);
+    return g_fail ? 1 : 0;
+}
+
+// ------------------------------------------------------------------ 0.11.1: Delete Current Vehicle keeps trying (KEROSENE_SIM_DELETE=1)
+// From akarakalp's pull request #112: the game won't delete a vehicle you still sit in, and CLEAR_PED_TASKS_IMMEDIATELY
+// doesn't always get you out in the same frame ("Couldn't delete" in game). Here the game takes a few frames to let you
+// out, and refuses the delete until then.
+static int deleteRun() {
+    Ent pl; pl.model = PLAYER_KEY; pl.x = 100; pl.y = 200; pl.z = 30; pl.h = 0.f; W[PLAYER] = pl;
+    g_pedOk.insert(PLAYER_KEY);
+    g_vehKeys.insert(mkey("banshee"));
+    printf("== 0.11.1 Delete Current Vehicle (#112)\n");
+    DllMain((HMODULE)0x5000, DLL_PROCESS_ATTACH, nullptr);
+    frames(60);
+    auto press = [](const char* label) { bool ok = selectRow(label, 80); tap(VK_RETURN); frames(3); return ok; };
+    tap(VK_F7); frames(10);
+    CHECK(open("Vehicle"), "Vehicle page");
+    for (int late : {0, 3, 8, 25}) {  // 25: longer than the first wait, so the delete is tried again
+        g_playerVeh = newEnt(1, mkey("banshee"), 100.f, 200.f, 30.f, 0.f); g_simSeat = true;
+        g_simRefuseOccupied = true; g_simLateExit = late;
+        const uint64_t car = g_playerVeh;
+        frames(5);
+        size_t n0 = g_notes.size();
+        const double t = g_simTime;
+        CHECK(press("Delete Current Vehicle"), "Delete Current Vehicle");
+        frames(120);
+        CHECK(!alive(car) && g_playerVeh == 0 && alive(PLAYER) && notedSince("Deleted", n0) && !notedSince("Couldn't delete", n0),
+              "the game lets you out %d frames late and won't delete the car until then: it's deleted, you're on foot (%d delete calls)",
+              late, countCalls("DELETE_VEHICLE", t));
+        g_simSeat = false;
+    }
+    // A car the game never lets go of (a story mission's, say): it says so after a second, and logs why
+    g_playerVeh = newEnt(1, mkey("banshee"), 100.f, 200.f, 30.f, 0.f); g_simSeat = true; g_simRefuseOccupied = true; g_simLateExit = 100000;
+    const uint64_t stuck = g_playerVeh;
+    frames(5);
+    size_t n0 = g_notes.size();
+    double t = g_simTime;
+    CHECK(press("Delete Current Vehicle"), "Delete Current Vehicle (a car the game holds)");
+    frames(150);
+    CHECK(alive(stuck) && notedSince("Couldn't delete", n0) && loggedSince("still exists after 10 tries", t) == 1,
+          "a car the game won't delete: \"Couldn't delete\" after 10 tries, and the log says why");
+    g_simExitIn = 0; g_simLateExit = 0; g_simRefuseOccupied = false; g_simSeat = false; g_playerVeh = 0;
+    frames(5);
+    n0 = g_notes.size();
+    CHECK(press("Delete Current Vehicle") && !notedSince("Deleted", n0), "on foot: nothing deleted");
+    printf("\n%d passed, %d failed\n", g_pass, g_fail);
+    return g_fail ? 1 : 0;
+}
 static int driveRun() {
     Ent pl; pl.model = PLAYER_KEY; pl.x = 100; pl.y = 200; pl.z = 30; pl.h = 0.f; W[PLAYER] = pl;
     g_pedOk.insert(PLAYER_KEY);
@@ -2121,6 +2328,8 @@ int main() {
     if (getenv("KEROSENE_SIM_HEALTH")) return healthRun();
     if (getenv("KEROSENE_SIM_JUMP")) return jumpRun();
     if (getenv("KEROSENE_SIM_DRIVE")) return driveRun();
+    if (getenv("KEROSENE_SIM_DELETE")) return deleteRun();
+    if (getenv("KEROSENE_SIM_SHOP")) return shopRun();
     if (const char* nn = getenv("KEROSENE_SIM_NEW")) return newRun(atoi(nn));
     // fake game content
     FILE* vf = fopen("/tmp/veh_names.txt", "r"); char buf[256];
@@ -2196,12 +2405,27 @@ int main() {
           std::string all(buf, len); free(buf);
           for (size_t p = all.find("xmas/"); p != std::string::npos; p = all.find("xmas/", p + 1)) ++imgs; }
         CHECK(imgs >= 40, "the Christmas banner draws its pictures (%d)", imgs);
-        const int moving = changes(2.0);
-        CHECK(moving > 10 && moving <= 41, "it moves on a 20 Hz clock: %d changes in 2 s (at most 40)", moving);
+        const int still0 = changes(2.0);
+        CHECK(still0 == 0, "0.11.1: Snow is off by default: nothing changes while you rest (%d changes in 2 s)", still0);
         CHECK(open("Settings") && open("Appearance") && selectRow("Snow", 40), "Settings > Appearance > Snow");
         tap(VK_RETURN); frames(30);  // the selection bar settles first (it slides to the row)
+        const int moving = changes(2.0);
+        CHECK(moving > 10 && moving <= 41, "Snow on: it moves on a 20 Hz clock: %d changes in 2 s (at most 40)", moving);
+        tap(VK_RETURN); frames(30);
         const int still = changes(2.0);
-        CHECK(still == 0, "Snow off: nothing changes while you rest (%d changes in 2 s)", still);
+        CHECK(still == 0, "Snow off again: nothing changes while you rest (%d changes in 2 s)", still);
+        tap(VK_BACK); frames(2); tap(VK_BACK); frames(3);
+        // 0.11.1: the Info Panel's lines change 10 times a second, not every frame (each change repaints the overlay)
+        CHECK(open("Visuals") && open("Info Panel") && selectRow("Show Info Panel", 40), "Visuals > Info Panel > Show Info Panel");
+        tap(VK_RETURN); frames(3);
+        tap(VK_F7); frames(60 * 11);  // menu closed: only the panel is drawn (Visuals wait 10 s after the player is ready)
+        { auto walk = std::function<void()>([] { W[PLAYER].x += 0.05f; });
+          g_simFrameHook = walk;
+          const int panel = changes(2.0);
+          g_simFrameHook = nullptr;
+          CHECK(panel > 5 && panel <= 21, "0.11.1: the Info Panel, walking: %d changes in 2 s (at most 20: it was one a frame)", panel); }
+        tap(VK_F7); frames(10);
+        CHECK(selectRow("Show Info Panel", 40), "back on Show Info Panel");
         tap(VK_RETURN); frames(3);
         tap(VK_BACK); frames(2); tap(VK_BACK); frames(3);
     }
@@ -2408,6 +2632,56 @@ int main() {
         CHECK(lastCall("CLEAR_AREA") && int32_t(lastCall("CLEAR_AREA")->cells[3]) == 0x0B5C0583, "the game's CLEAR_AREA ran with its flags");
     }
     tap(VK_BACK); frames(3);  // Clear Area: World
+    {   // Density None (#52; 0.11.1, from akarakalp's pull request #111): the per-frame multipliers alone let the game keep
+        // making traffic and people on the frames plugin scripts don't run on, so None also sweeps 100 m every second
+        const Ent me0 = playerPos();
+        auto now0 = [&]() { return g_simTime; };
+        uint64_t story = newEnt(0, someKit, me0.x + 6.f, me0.y, me0.z, 0.f); W[story].mission = true; W[story].pop = 7;
+        uint64_t walker = newEnt(0, someKit, me0.x + 20.f, me0.y, me0.z, 0.f);
+        uint64_t car = newEnt(1, mkey("banshee"), me0.x + 30.f, me0.y, me0.z, 0.f);
+        uint64_t driver = newEnt(0, someKit, me0.x + 30.f, me0.y, me0.z, 0.f);
+        g_simDrivers[car] = driver;
+        uint64_t far = newEnt(0, someKit, me0.x + 150.f, me0.y, me0.z, 0.f);
+        auto toNone = [](const char* row) { if (!selectRow(row, 60)) return false; for (int i = 0; i < 4; ++i) { tap(VK_LEFT); frames(2); } return true; };  // Normal (4) to None (0)
+        auto toNormal = [](const char* row) { if (!selectRow(row, 60)) return false; for (int i = 0; i < 4; ++i) { tap(VK_RIGHT); frames(2); } return true; };
+        double t = now0();
+        CHECK(open("Traffic & Peds"), "World > Traffic & Peds");
+        CHECK(toNone("Pedestrian Density"), "World > Traffic & Peds > Pedestrian Density: None");
+        frames(90);
+        CHECK(!alive(walker) && alive(driver) && alive(car) && alive(story) && alive(far) && alive(PLAYER) && countCalls("SET_RANDOM_TRAINS", t) == 0 &&
+                  countCalls("CLEAR_AREA", t) == 0,
+              "#52: Pedestrian Density None removes the people within 100 m every second, and never a driver in traffic, a story "
+              "ped, someone farther off or you (the game's own clear isn't used)");
+        uint64_t walker2 = newEnt(0, someKit, me0.x + 50.f, me0.y, me0.z, 0.f);
+        frames(80);
+        CHECK(!alive(walker2), "#52: and one the game makes on another frame goes within a second or so");
+        t = now0();
+        CHECK(toNone("Traffic Density"), "World > Traffic Density: None");
+        frames(90);
+        { const Call* tr = lastCall("SET_RANDOM_TRAINS"); const Call* bo = lastCall("SET_RANDOM_BOATS"); const Call* rg = lastCall("SET_AMBIENT_VEHICLE_RANGE_MULTIPLIER_THIS_FRAME");
+          CHECK(!alive(car) && !alive(driver) && alive(story) && alive(far) && countCalls("SET_RANDOM_TRAINS", t) == 1 && tr && tr->cells[0] == 0 &&
+                    countCalls("SET_RANDOM_BOATS", t) == 1 && bo && bo->cells[0] == 0 && rg && fcell(rg->cells[0]) == 0.f && countCalls("CLEAR_AREA", t) == 0,
+                "#52: Traffic Density None removes the traffic within 100 m with its driver, and switches the game's random trains "
+                "and boats off once (%d, %d)", countCalls("SET_RANDOM_TRAINS", t), countCalls("SET_RANDOM_BOATS", t)); }
+        t = now0();
+        CHECK(toNormal("Traffic Density") && toNormal("Pedestrian Density"), "both back to Normal");
+        frames(10);
+        { const Call* tr = lastCall("SET_RANDOM_TRAINS");
+          CHECK(countCalls("SET_RANDOM_TRAINS", t) == 1 && tr && tr->cells[0] == 1, "#52: back to Normal: trains and boats on again, once"); }
+        uint64_t walker3 = newEnt(0, someKit, me0.x + 20.f, me0.y, me0.z, 0.f);
+        frames(180);
+        CHECK(alive(walker3), "#52: at Normal nobody is swept");
+        // Unload Kerosene (and Turn Everything Off) with None: the trains come back (world::reset)
+        CHECK(toNone("Traffic Density"), "Traffic Density: None again");
+        frames(10);
+        t = now0();
+        world::reset();
+        frames(10);
+        { const Call* tr = lastCall("SET_RANDOM_TRAINS");
+          CHECK(countCalls("SET_RANDOM_TRAINS", t) == 1 && tr && tr->cells[0] == 1, "#52: Turn Everything Off / Unload Kerosene turns the trains back on"); }
+        g_simDrivers.clear();
+        tap(VK_BACK); frames(3);  // Traffic & Peds: World
+    }
     CHECK(open("Time & Weather"), "opened World > Time & Weather");
     tap(VK_RIGHT); frames(10);  // preset 0.5x
     CHECK(std::fabs(g_timeScale - 0.5f) < 1e-4, "slow motion preset 0.5x applied (%.2f)", g_timeScale);
@@ -3045,6 +3319,224 @@ int main() {
                 wearlook::testReset();  // the tests below start from the file as it was
                 despawns = countCalls("_FORCE_DESPAWN_PERSCHAR");  // the rebuilds above are the way back's, not the wardrobe's
                 setPiece("necklaces", calChain, false);
+                frames(10);
+            }
+            {   // 0.11.1 (#116 #119 #123): a lead who wore a look once costs nothing while nothing happens, a piece the way back
+                // can do nothing about is never fought, and one the game puts back after every fix is left alone for good.
+                const std::string iniPath = g_root + "mods/Kerosene/wear_look.ini";
+                std::string iniKeep;
+                { FILE* f = fopen(iniPath.c_str(), "rb"); char b[4096]; size_t n; while (f && (n = fread(b, 1, sizeof b, f)) > 0) iniKeep.append(b, n); if (f) fclose(f); }
+                auto iniValue = [&](const char* key) {
+                    FILE* f = fopen(iniPath.c_str(), "r"); char line[2048]; std::string v;
+                    while (f && fgets(line, sizeof line, f)) { std::string l(line); if (l.rfind(std::string(key) + "=", 0) == 0) { v = l.substr(strlen(key) + 1); while (!v.empty() && (v.back() == '\n' || v.back() == '\r')) v.pop_back(); } }
+                    if (f) fclose(f);
+                    return v;
+                };
+                auto chainOn = [&] { for (uint64_t d : metaped::simDefs) if (d == calChain) return true; return false; };
+                // Cal's look 2 also brings a skin detail (a category Kerosene has no name for: no build changes it)
+                const uint32_t calInk = 0x1A7700F1u;
+                auto lookOfBefore = metaped::simLookOf;
+                metaped::simLookOf = [&, lookOfBefore](const Ped& p, std::vector<metaped::Component>* out) {
+                    const bool r = lookOfBefore(p, out);
+                    if (r && W[p.a].model == cal) out->push_back({joaat("skin_detail_test"), calInk});
+                    return r;
+                };
+                bool worn = false;
+                jobs::post("wear", [&] { worn = wearlook::start(cal, 2, &why) == 1; });
+                for (int i = 0; i < 900 && (jobs::busy() || i < 5); ++i) frame();
+                for (int i = 0; i < 1500 && jobs::busy(); ++i) frame();
+                peds::testRestore();
+                for (int i = 0; i < 1500 && (jobs::busy() || i < 5); ++i) frame();
+                frames(60 * 6);
+                CHECK(worn && !headIs(calHead) && !chainOn() && iniValue("jason_guard") == "1" && iniValue("jason_on") == "0",
+                      "0.11.1 guard: (Cal's look 2 worn, then Restore: Jason is himself, the guard on)");
+                // A minute with nothing happening: the guard reads what he wears, and that's all (0.11.0 walked the whole
+                // wardrobe inventory every 5 s and read his pieces twice a second for as long as a look had been worn)
+                double t = g_simTime;
+                frames(60 * 60);
+                CHECK(countCalls("_INVENTORY_GET_INVENTORY_ITEM_CHILD", t) == 0 && countCalls("_FORCE_DESPAWN_PERSCHAR", t) == 0 &&
+                          loggedSince("pieces of the look they wore", t) == 0,
+                      "0.11.1 guard: a minute with nothing happening: no wardrobe walk, no rebuild, no fix (%d wardrobe reads, %d builds)",
+                      countCalls("_INVENTORY_GET_INVENTORY_ITEM_CHILD", t), countCalls("_FORCE_DESPAWN_PERSCHAR", t));
+                // The look's skin detail on him (the game's dressing brings it): nothing the way back can change, never fought
+                t = g_simTime;
+                setPiece("skin_detail_test", calInk, true);
+                frames(60 * 20);
+                CHECK(loggedSince("pieces of the look they wore", t) == 0 && countCalls("_FORCE_DESPAWN_PERSCHAR", t) == 0,
+                      "0.11.1 guard: a skin detail of the look's (no name, no build changes it) is left alone: no fix, no rebuild");
+                setPiece("skin_detail_test", calInk, false);
+                frames(60 * 3);
+                // Cal's chain, which the game puts back a second after every time it comes off (the lead's own record has it,
+                // or a scripted outfit): a few fixes, then left alone for good, and said, instead of a fix every few seconds
+                int fr = 0, at = -1, putBack = 0;
+                g_simFrameHook = [&] {
+                    ++fr;
+                    if (chainOn()) { at = -1; return; }
+                    if (at < 0) at = fr + 60;
+                    else if (fr >= at) { setPiece("necklaces", calChain, true); ++putBack; at = -1; }
+                };
+                m = g_notes.size();
+                t = g_simTime;
+                setPiece("necklaces", calChain, true);
+                frames(60 * 60);
+                const int fixes = loggedSince("pieces of the look they wore are on Jason again", t);
+                CHECK(fixes >= 1 && fixes <= 3 && loggedSince("left alone from now on", t) == 1 && notedSince("keeps dressing Jason in a look they wore", m) &&
+                          iniValue("jason_settled").find("0C4A1700") != std::string::npos,
+                      "0.11.1 guard: a piece the game puts straight back: %d fixes, then left alone for good and said (settled %s)", fixes,
+                      iniValue("jason_settled").c_str());
+                t = g_simTime;
+                frames(60 * 60);
+                CHECK(loggedSince("pieces of the look they wore", t) == 0 && countCalls("_FORCE_DESPAWN_PERSCHAR", t) == 0,
+                      "0.11.1 guard: and the next minute it isn't fought again (%d fixes)", loggedSince("pieces of the look they wore", t));
+                // A new session, the chain still put back by the game: wear_look.ini remembers it's left alone
+                wearlook::testReset();
+                t = g_simTime;
+                frames(60 * 30);
+                CHECK(loggedSince("pieces of the look they wore", t) == 0 && countCalls("_FORCE_DESPAWN_PERSCHAR", t) == 0,
+                      "0.11.1 guard: a new session: still left alone (no fix at every start)");
+                // Restore Original Character, pressed by you, still takes it off, and never puts it back on as theirs
+                g_simFrameHook = nullptr;
+                for (int i = 0; i < 1500 && jobs::busy(); ++i) frame();
+                t = g_simTime;
+                peds::testRestore();
+                for (int i = 0; i < 1500 && (jobs::busy() || i < 5); ++i) frame();
+                frames(60 * 2);
+                CHECK(!chainOn() && loggedSince("isn't back as they were", t) == 0 && iniValue("jason_self").find("0C4A1700") == std::string::npos &&
+                          iniValue("jason_settled").empty(),
+                      "0.11.1 guard: Restore Original Character takes a left-alone piece off, doesn't keep it as his, and the guard watches it again (self %s)",
+                      iniValue("jason_self").c_str());
+                // A relapse long after the last fix (a save made in the look, loaded again a minute and a half later) is a
+                // new one each time: fixed every time, never left alone
+                {
+                    int fr2 = 0, back2 = -1, relapses = 0;
+                    g_simFrameHook = [&] {
+                        ++fr2;
+                        if (chainOn()) { back2 = -1; return; }
+                        if (relapses >= 4) return;
+                        if (back2 < 0) back2 = fr2 + 60 * 90;
+                        else if (fr2 >= back2) { setPiece("necklaces", calChain, true); ++relapses; back2 = -1; }
+                    };
+                    t = g_simTime;
+                    m = g_notes.size();
+                    frames(60 * 60 * 7);
+                    g_simFrameHook = nullptr;
+                    CHECK(relapses == 4 && !chainOn() && loggedSince("pieces of the look they wore are on Jason again", t) == 4 &&
+                              loggedSince("left alone from now on", t) == 0 && iniValue("jason_settled").empty(),
+                          "0.11.1 guard: a relapse every minute and a half: fixed every time (%d fixes), never left alone",
+                          loggedSince("pieces of the look they wore are on Jason again", t));
+                }
+                // A head of the look that comes off every time and comes back (a save loaded again and again): never left
+                // alone (a head is only left alone when no fix holds even at the time); the pause caps what it costs
+                {
+                    int fr3 = 0, back3 = -1;
+                    g_simFrameHook = [&] {
+                        ++fr3;
+                        if (headIs(calHead)) { back3 = -1; return; }
+                        if (back3 < 0) back3 = fr3 + 60 * 5;
+                        else if (fr3 >= back3) { setHead(calHead); back3 = -1; }
+                    };
+                    t = g_simTime;
+                    m = g_notes.size();
+                    frames(60 * 90);
+                    g_simFrameHook = nullptr;
+                    CHECK(loggedSince("left alone from now on", t) == 0 && iniValue("jason_settled").empty() && loggedSince(": paused (", t) == 1 &&
+                              notedSince("keeps dressing Jason in a look they wore", m),
+                          "0.11.1 guard: a head that comes back after every fix is never left alone; paused instead, and said");
+                    // #116: a pause that lasted one session started the same fixes over at every start; it's kept now
+                    CHECK(iniValue("jason_paused") == "1", "0.11.1 guard: the pause is kept in wear_look.ini (%s)", iniValue("jason_paused").c_str());
+                    wearlook::testReset();
+                    t = g_simTime;
+                    frames(60 * 20);
+                    CHECK(loggedSince("pieces of the look they wore", t) == 0 && countCalls("_FORCE_DESPAWN_PERSCHAR", t) == 0,
+                          "0.11.1 guard: a new session: still paused, no fixes at every start (%d builds)", countCalls("_FORCE_DESPAWN_PERSCHAR", t));
+                    for (int i = 0; i < 1500 && jobs::busy(); ++i) frame();
+                    peds::testRestore();
+                    for (int i = 0; i < 1500 && (jobs::busy() || i < 5); ++i) frame();
+                    frames(60 * 2);
+                    CHECK(!headIs(calHead) && iniValue("jason_paused") == "0", "(and Restore puts his own head back, and the guard watches again)");
+                }
+                // A new look clears what was left alone (it was about the last one)
+                worn = false;
+                jobs::post("wear", [&] { worn = wearlook::start(cal, 1, &why) == 1; });
+                for (int i = 0; i < 900 && (jobs::busy() || i < 5); ++i) frame();
+                CHECK(worn && iniValue("jason_settled").empty(), "0.11.1 guard: a new look clears what was left alone (%s)", iniValue("jason_settled").c_str());
+                for (int i = 0; i < 1500 && jobs::busy(); ++i) frame();
+                peds::testRestore();
+                for (int i = 0; i < 1500 && (jobs::busy() || i < 5); ++i) frame();
+                frames(60 * 2);
+                {   // #116 (nathanielpj90-ctrl, PR #117): a nail job applied with Kerosene (never a salon, so not in Jason's story
+                    // record) is gone after every build. Counted as "the head or body differs", Restore never finished and the guard
+                    // rebuilt him every half second, every session: 15 fps. Now it goes back on by its key like a piece of clothing,
+                    // and one that can't is left as the build made it: either way Restore finishes, in one build.
+                    const uint32_t nailMine = 0x4A110001u, nailRecord = 0x4A110000u;
+                    g_pieceCat[nailMine] = joaat("fingernails");
+                    g_pieceCat[nailRecord] = joaat("fingernails");
+                    auto nailsAre = [](uint32_t n) { for (uint64_t d : metaped::simDefs) if (d == n) return true; return false; };
+                    auto respawnBefore = g_simOnRespawn;
+                    g_simOnRespawn = [&, respawnBefore] {  // his record's own nails after a build
+                        if (respawnBefore) respawnBefore();
+                        setPiece("fingernails", nailMine, false);
+                        setPiece("fingernails", nailRecord, true);
+                    };
+                    for (int round = 0; round < 2; ++round) {
+                        const bool noKey = round == 1;  // the second time: no key for it on this body, it can't go back on at all
+                        if (noKey) { metaped::simKeyless.insert(nailMine); metaped::simNoKey.insert(nailMine); }
+                        setPiece("fingernails", nailRecord, false);
+                        setPiece("fingernails", nailMine, true);
+                        worn = false;
+                        jobs::post("wear", [&] { worn = wearlook::start(cal, 2, &why) == 1; });
+                        for (int i = 0; i < 900 && (jobs::busy() || i < 5); ++i) frame();
+                        for (int i = 0; i < 1500 && jobs::busy(); ++i) frame();
+                        t = g_simTime;
+                        m = g_notes.size();
+                        peds::testRestore();
+                        for (int i = 0; i < 1500 && (jobs::busy() || i < 5); ++i) frame();
+                        frames(60 * 2);
+                        const int builds = countCalls("_FORCE_DESPAWN_PERSCHAR", t);
+                        CHECK(worn && loggedSince("isn't back as they were", t) == 0 && loggedSince("is back exactly as they were", t) == 1 &&
+                                  iniValue("jason_restored") == "1" && !headIs(calHead) && builds == 1 &&
+                                  (noKey ? nailsAre(nailRecord) && loggedSince("no build brings them", t) == 1 : nailsAre(nailMine)),
+                              noKey ? "#116: a nail job with no key on this body: left as the build made it, said in the log, and Restore finishes (%d build)"
+                                    : "#116: a nail job applied with Kerosene: Restore puts it back by its key and finishes, in one build (%d build)",
+                              builds);
+                        t = g_simTime;
+                        frames(60 * 60);
+                        CHECK(loggedSince("pieces of the look they wore", t) == 0 && countCalls("_FORCE_DESPAWN_PERSCHAR", t) == 0 &&
+                                  loggedSince("way back:", t) == 0,
+                              "#116: and the minute after: nothing (no fix, no rebuild, nothing logged)");
+                        if (noKey) { metaped::simKeyless.erase(nailMine); metaped::simNoKey.erase(nailMine); }
+                    }
+                    g_simOnRespawn = respawnBefore;
+                    setPiece("fingernails", nailMine, false);
+                    setPiece("fingernails", nailRecord, false);
+                }
+                {   // #124 (GoodSmarts): one of Jason's own looks worn, then taken off: the "look's pieces" are his own head and
+                    // body, nothing to guard. The guard rebuilt him every few seconds on every save until the pause; it's dropped.
+                    worn = false;
+                    jobs::post("wear", [&] { worn = wearlook::start(jasonModel, 1, &why) == 1; });
+                    for (int i = 0; i < 900 && (jobs::busy() || i < 5); ++i) frame();
+                    for (int i = 0; i < 1500 && jobs::busy(); ++i) frame();
+                    peds::testRestore();
+                    for (int i = 0; i < 1500 && (jobs::busy() || i < 5); ++i) frame();
+                    t = g_simTime;
+                    frames(60 * 60);
+                    CHECK(worn && iniValue("jason_guard") == "0" && loggedSince("of their own model: nothing to guard", t) <= 1 &&
+                              loggedSince("pieces of the look they wore", t) == 0 && countCalls("_FORCE_DESPAWN_PERSCHAR", t) == 0,
+                          "#124: after one of Jason's own looks the guard is dropped: no fix, no rebuild (guard %s)", iniValue("jason_guard").c_str());
+                    // and another model's look turns it on again
+                    worn = false;
+                    jobs::post("wear", [&] { worn = wearlook::start(cal, 1, &why) == 1; });
+                    for (int i = 0; i < 900 && (jobs::busy() || i < 5); ++i) frame();
+                    CHECK(worn && iniValue("jason_guard") == "1", "#124: another model's look turns the guard on again");
+                    for (int i = 0; i < 1500 && jobs::busy(); ++i) frame();
+                    peds::testRestore();
+                    for (int i = 0; i < 1500 && (jobs::busy() || i < 5); ++i) frame();
+                    frames(60 * 2);
+                }
+                metaped::simLookOf = lookOfBefore;
+                setPiece("necklaces", calChain, false);
+                { FILE* f = fopen(iniPath.c_str(), "wb"); if (f) { fwrite(iniKeep.data(), 1, iniKeep.size(), f); fclose(f); } }
+                wearlook::testReset();
                 frames(10);
             }
             // Model Changer's choice routes the picks: Wear Their Look wears a model that has looks, becomes one that

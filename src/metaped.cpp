@@ -247,6 +247,37 @@ bool readable(uint64_t p, size_t n) {
             return false;
     return true;
 }
+// The regions one read has already found readable (0.11.1). readable() is a VirtualQuery system call per page, and a read
+// of a lead's pieces asked it four times a piece: several hundred calls, twice a second while Wear Their Look's guard ran.
+// VirtualQuery answers for a whole region of pages with the same state, so one answer covers every later address in it.
+// A plain struct, so the guarded routines below can hold one.
+//
+// Kept from one read to the next (0.11.1, perf_log): each VirtualQuery of the game's large heaps took long enough that
+// the dozens a read still made cost 4-10 ms, once a second while Wear Their Look's guard watched a lead. The game's
+// pieces live in the same few heap regions read after read, so they're asked about once. Memory that changes after
+// that is still safe: the reads are guarded, a fault (or a page found unreadable) forgets every region known, and the
+// next read asks again. What VirtualQuery is there to keep away (a guard page, as on a thread's stack) isn't in a heap.
+struct Regions {
+    uint64_t lo[48], hi[48];
+    int n;
+};
+bool readableIn(Regions& r, uint64_t p, size_t n) {
+    if (p < 0x10000 || p + n < p) return false;
+    for (uint64_t q = p & ~0xFFFull; q < p + n; q += 0x1000) {
+        bool known = false;
+        for (int i = 0; i < r.n && !known; ++i) known = q >= r.lo[i] && q < r.hi[i];
+        if (known) continue;
+        MEMORY_BASIC_INFORMATION mi;
+        if (!VirtualQuery(reinterpret_cast<void*>(q), &mi, sizeof(mi)) || mi.State != MEM_COMMIT ||
+            (mi.Protect & (PAGE_GUARD | PAGE_NOACCESS)) || !(mi.Protect & 0xEE))
+            return false;
+        const uint64_t lo = reinterpret_cast<uint64_t>(mi.BaseAddress), hi = lo + mi.RegionSize;
+        const int slot = r.n < 48 ? r.n++ : int((q >> 12) % 48);  // full: one of them makes room
+        r.lo[slot] = lo;
+        r.hi[slot] = hi;
+    }
+    return true;
+}
 bool same(uint64_t rva, const uint8_t* sig, size_t n) { return readable(g_base + rva, n) && memcmp(reinterpret_cast<const void*>(g_base + rva), sig, n) == 0; }
 
 bool check() {
@@ -333,50 +364,57 @@ bool guardedRemove(uint64_t ped, const Slice* s) {
         return false;
     }
 }
+Regions g_known{};  // the regions the reads below found readable, until one fails
+int forget() {
+    g_known.n = 0;
+    return -1;
+}
 // The component categories, into out (at most kMaxComponents), and each component's definition into defs when given
 // (a different piece in the same category has a different definition). -1 on a fault.
 int guardedList(uint64_t meta, uint32_t* out, uint64_t* defs) {
+    Regions& seen = g_known;
     __try {
-        if (!readable(meta + kCountOff, 8)) return -1;
+        if (!readableIn(seen, meta + kCountOff, 8)) return forget();
         const uint32_t count = *reinterpret_cast<const uint32_t*>(meta + kCountOff);
-        if (count > kMaxComponents) return -1;
+        if (count > kMaxComponents) return forget();
         for (uint32_t i = 0; i < count; ++i) {
             const uint64_t blockAt = meta + kBlocksOff + uint64_t(i / 3) * 8;
-            if (!readable(blockAt, 8)) return -1;
+            if (!readableIn(seen, blockAt, 8)) return forget();
             const uint64_t block = *reinterpret_cast<const uint64_t*>(blockAt);
             const uint64_t entry = block + uint64_t(i % 3) * kEntrySize;
-            if (!readable(entry, 8)) return -1;
+            if (!readableIn(seen, entry, 8)) return forget();
             const uint64_t def = *reinterpret_cast<const uint64_t*>(entry);
-            if (!readable(def + kCatOff, 4)) return -1;
+            if (!readableIn(seen, def + kCatOff, 4)) return forget();
             out[i] = *reinterpret_cast<const uint32_t*>(def + kCatOff);
             if (defs) defs[i] = def;
         }
         return int(count);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return -1;
+        return forget();
     }
 }
 
 // Every component: category, item, definition, and the piece's key when its record holds a valid one. -1 on a fault.
 int guardedWorn(uint64_t meta, Worn* out, uint32_t max) {
+    Regions& seen = g_known;
     __try {
-        if (!readable(meta + kCountOff, 8)) return -1;
+        if (!readableIn(seen, meta + kCountOff, 8)) return forget();
         const uint32_t count = *reinterpret_cast<const uint32_t*>(meta + kCountOff);
-        if (count > kMaxComponents || count > max) return -1;
+        if (count > kMaxComponents || count > max) return forget();
         for (uint32_t i = 0; i < count; ++i) {
             const uint64_t blockAt = meta + kBlocksOff + uint64_t(i / 3) * 8;
-            if (!readable(blockAt, 8)) return -1;
+            if (!readableIn(seen, blockAt, 8)) return forget();
             const uint64_t entry = *reinterpret_cast<const uint64_t*>(blockAt) + uint64_t(i % 3) * kEntrySize;
-            if (!readable(entry, 16)) return -1;
+            if (!readableIn(seen, entry, 16)) return forget();
             const uint64_t def = *reinterpret_cast<const uint64_t*>(entry);
-            if (!readable(def + kItemOff, 8)) return -1;
+            if (!readableIn(seen, def + kItemOff, 8)) return forget();
             Worn& w = out[i];
             w = Worn{};
             w.def = def;
             w.item = *reinterpret_cast<const uint32_t*>(def + kItemOff);
             w.cat = *reinterpret_cast<const uint32_t*>(def + kCatOff);
             const uint64_t rec = *reinterpret_cast<const uint64_t*>(entry + kRecordOff);
-            if (!w.item || !readable(rec, kRecordScan + 12)) continue;
+            if (!w.item || !readableIn(seen, rec, kRecordScan + 12)) continue;
             for (uint32_t o = 0; o <= kRecordScan; o += 4) {  // the key, checked: its item, and the 0xFF that ends every key
                 const uint8_t* k = reinterpret_cast<const uint8_t*>(rec + o);
                 uint32_t item = 0;
@@ -391,7 +429,7 @@ int guardedWorn(uint64_t meta, Worn* out, uint32_t max) {
         }
         return int(count);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return -1;
+        return forget();
     }
 }
 bool guardedRemoveItem(uint32_t ecs, uint32_t item) {
@@ -759,6 +797,18 @@ void removePiece(const Ped& p, uint32_t item) {
 }
 bool covers(uint32_t c) { return covering(c); }
 bool bodyPart(uint32_t c) { return find(std::begin(kBody), std::end(kBody), c) != nullptr; }
+// The body parts only a fresh build changes (the head and the body itself). The rest of kBody (eyes, teeth, lashes,
+// nails, colouring, make-up) are put on piece by piece like anything else: a nail job applied with Kerosene is one,
+// and a build never gives it back (it's not in the story record) (#116, 0.11.1).
+bool buildPart(uint32_t c) {
+    static const uint32_t built[] = {
+        kBaseTops, kBaseBottoms, 0xB094E700u, 0x6EDE472Eu, 0x05DCC7A8u, 0x121D2B2Bu,                  // basetops, basebottoms (alt, proxy)
+        kBodyUppers, kBodyLowers, 0xCFDFF07Du, 0x4B894C48u, 0x71D870ADu, 0xA684DF51u,               // bodyuppers, bodylowers (alt, proxy)
+        0xAC82AD6Bu, 0x20AAFA4Du, 0x5E03C64Bu,                                                      // fullbody (alt, proxy)
+        0x378AD10Cu, 0xC43CD230u, 0x61326BC9u,                                                      // heads (alt, proxy)
+    };
+    return std::find(std::begin(built), std::end(built), c) != std::end(built);
+}
 bool hair(uint32_t c) { return find(std::begin(kHair), std::end(kHair), c) != nullptr; }
 bool listable(uint32_t c) { return covering(c) || accessory(c) || find(std::begin(kHair), std::end(kHair), c) != nullptr; }
 bool hasBody(const std::vector<uint32_t>& categories) {

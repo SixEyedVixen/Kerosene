@@ -134,7 +134,7 @@ int buildMenu() {
     };
     ui::get(g_searchMenu).rebuild = [](ui::Menu& m) {
         m.action("Search...", "Type part of a name.", [] { search(g_searchMenu); })
-            .val([] { return ui::get(g_searchMenu).filter.empty() ? std::string("(type)") : "\"" + ui::get(g_searchMenu).filter + "\""; });
+            .val([] { return ui::get(g_searchMenu).filter.empty() ? i18n::tr("(type)") : "\"" + ui::get(g_searchMenu).filter + "\""; });
         m.action("Stop Animation", "End the current animation.", [] { stop(); });
         if (ui::get(g_searchMenu).filter.empty()) return;
         addItems(m, -1, m.filter);

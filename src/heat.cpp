@@ -13,7 +13,8 @@
 //   record +0x30   clothing: shirt, trousers (to +0x3B); +0x3C the weapon group: erasing it didn't take the weapon icon
 //                  away (a live check: a weapon in your hands in the area)
 //   record +0x70   the vehicle model the police saw, and a hash after it (empty on foot)
-//   record +0xC0   a count, twice (6 / 6, 7 / 7, 9 / 9)
+//   record +0xC0   a count, then a second one up to it: 6 / 1 and 6 / 5 while the stars are still on, 6 / 6,
+//                  7 / 7, 9 / 9 once only the heat is left (#113)
 //   record +0x124  its top byte (+0x127): 1 while the partner (couple) icon showed, 0 once it went, in all 8 records of
 //                  one heat (two Heat Snapshots, 2026-12-11). Partner Icon clears it (works in game, 2026-12-12)
 //   record +0xD0   the heat tier, one of six hashes (1 DCE6E966 ... 6 9326A70C, the criminal-status tiers worldsmith by
@@ -146,7 +147,7 @@ bool isRecord(uintptr_t r, uint32_t* tier = nullptr) {
     memcpy(pair, b + kPairOff, 8);
     memcpy(&t, b + kTierOff, 4);
     memcpy(&tag, b + kTierOff + 4, 4);
-    if (head[1] != 1 || head[0] == 0 || head[0] > 255 || pair[0] != pair[1] || pair[0] == 0 || pair[0] > 255 ||
+    if (head[1] != 1 || head[0] == 0 || head[0] > 255 || pair[1] == 0 || pair[1] > pair[0] || pair[0] > 255 ||
         tag != kTierTag || !isTier(t))
         return false;
     if (tier) *tier = t;

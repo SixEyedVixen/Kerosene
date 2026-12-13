@@ -669,8 +669,8 @@ bool switchLead(bool toJason, std::string* why) {
         brought = exists(target);
         for (int i = 0; i < 40 && brought && !PED::IS_PED_READY_TO_RENDER(target); ++i) WAIT(50);
     }
-    if (!exists(target)) return fail(util::fmt(i18n::tr("the game wouldn't bring %s into the world right now").c_str(), name.c_str()));
-    if (ENTITY::IS_ENTITY_DEAD(target)) return fail(util::fmt(i18n::tr("%s is down right now").c_str(), name.c_str()));
+    if (!exists(target)) return fail(util::fmt(i18n::tr("the game wouldn't bring %s into the world right now").c_str(), i18n::tr(name).c_str()));
+    if (ENTITY::IS_ENTITY_DEAD(target)) return fail(util::fmt(i18n::tr("%s is down right now").c_str(), i18n::tr(name).c_str()));
     util::log("lead switch to %s: in the world %s, visible %d, in a vehicle %d, other-protagonist native %d", name.c_str(),
               brought ? "(brought in)" : "already", ENTITY::IS_ENTITY_VISIBLE(target) ? 1 : 0,
               PED::IS_PED_IN_ANY_VEHICLE(target, FALSE, FALSE, FALSE) ? 1 : 0, vh::invoke<BOOL>(kOtherAvailable) ? 1 : 0);
@@ -695,7 +695,7 @@ bool switchLead(bool toJason, std::string* why) {
     vh::invoke<uint64_t>(kChangePlayerPed, player(), target, FALSE, FALSE, FALSE);
     bool moved = false;
     for (int i = 0; i < 40 && !(moved = me() == target); ++i) WAIT(50);
-    if (!moved) return fail(util::fmt(i18n::tr("the game didn't switch to %s").c_str(), name.c_str()));
+    if (!moved) return fail(util::fmt(i18n::tr("the game didn't switch to %s").c_str(), i18n::tr(name).c_str()));
     WAIT(150);  // a few frames after the switch, then trade places
     if (exists(from)) teleport(from, offset(from, -3.0f, 0.f, 0.f));  // the one you left: a step to your other side
     teleport(target, spot);
@@ -707,7 +707,7 @@ bool switchLead(bool toJason, std::string* why) {
               brought ? ", brought into the world for it" : "");
     if (brought)
         util::notify(i18n::tr("%s wasn't out in the world, so Kerosene brought them in for the swap. If this part of the story "
-                              "is the other one's, swap back before starting a mission or saving").c_str(), name.c_str());
+                              "is the other one's, swap back before starting a mission or saving").c_str(), i18n::tr(name).c_str());
     return true;
 }
 
@@ -994,7 +994,7 @@ static bool recoverStory(std::string* why) {
         fixBody(hash);
         if (hash != tries.front())
             util::notify(i18n::tr("Your own story character wouldn't come back, so you're %s").c_str(),
-                         hash == kJason ? "Jason" : hash == kLucia ? "Lucia" : util::fmt("0x%08X", hash).c_str());
+                         i18n::tr(hash == kJason ? "Jason" : hash == kLucia ? "Lucia" : util::fmt("0x%08X", hash)).c_str());
         return backHome(hash, "from the game's record");
     }
     if (why) *why = i18n::tr("the game wouldn't hand out Jason or Lucia right now: try again outside a mission or loading screen");

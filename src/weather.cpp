@@ -392,7 +392,7 @@ void addItems(int menu) {
             const std::string desc = util::fmt(i18n::tr("%s weather (%s).").c_str(), i18n::tr(kGroupNames[g]).c_str(), kTypes[i].id);
             ui::get(sub[g]).action(kTypes[i].label, desc,
                                    [i] { apply(i); })
-                .val([i] { return g_cur == i ? std::string("On") : std::string(); });
+                .val([i] { return g_cur == i ? i18n::tr("On") : std::string(); });
         }
     }
     const int more = ui::create("More Weather Types");

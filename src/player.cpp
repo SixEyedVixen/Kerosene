@@ -460,7 +460,7 @@ void buckChange(bool absolute) {
         if (after < before + amount && !absolute) util::notify("BuckMe holds at most %s here", money(wallet::kBuckMeCap).c_str());
     }
     else if (r == wallet::Result::AtLimit) util::notify("BuckMe is already at %s", money(wallet::kBuckMeCap).c_str());
-    else util::notify("BuckMe not changed: %s", wallet::text(r));
+    else util::notify("BuckMe not changed: %s", i18n::tr(wallet::text(r)).c_str());
 }
 // Add Cash (0.10.1): the game pays the character you control (a job: it waits for the game to book it). It works from $0,
 // and for an NPC or model you play as that has a wallet of its own. Where that can't run, the wallet's own change.
@@ -479,7 +479,7 @@ void addCash() {
         } else if (r == wallet::Result::AtLimit) {
             util::notify("The wallet is already at %s, the most it holds", money(wallet::walletLimit()).c_str());
         } else {
-            util::notify("Cash not changed: %s", wallet::text(r));
+            util::notify("Cash not changed: %s", i18n::tr(wallet::text(r)).c_str());
         }
     });
 }
@@ -491,7 +491,7 @@ void cashChange(bool absolute) {
         util::notify("Cash %s -> %s. The game shows it after your next purchase or shop visit", money(before).c_str(), money(after).c_str());
         if (after < before + amount && !absolute) util::notify("The wallet holds at most %s; bigger purchases come out of your BuckMe account", money(wallet::walletLimit()).c_str());
     }
-    else util::notify("Cash not changed: %s", wallet::text(r));
+    else util::notify("Cash not changed: %s", i18n::tr(wallet::text(r)).c_str());
     if (r == wallet::Result::Ok) noteCashChanged();
 }
 
@@ -974,7 +974,7 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
         .link("Animations", animsM, "Every scenario animation in the game (dance, smoke, sit, lean, phone, workout...), on you or "
               "the peds around you.")
         .link("First Person", firstPersonM, "The game's own first-person view, also in vehicles (hotkey: Settings > Hotkeys).")
-        .val([] { return std::string(firstperson::on() ? "On" : "Off"); })
+        .val([] { return i18n::tr(firstperson::on() ? "On" : "Off"); })
         .link("Cash & Bank", cashM, "Your wallet and your BuckMe bank balance: see them, add to them, set the wallet.")
         .link("Jason & Lucia", storyM, "Their Criminal Profile, their Relationship, and bringing the other one to you.");
     // ---- Health & Abilities ----

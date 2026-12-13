@@ -634,6 +634,83 @@ call :run "%ROOT%\zip-vd" /y
 call :rc 0 "S6 VIctory/darner zip: succeeds"
 call :missing "%LOCAL%\victory\mods\SDL3.dll" "S6 no SDL3.dll for VIctory"
 
+rem 0.11.1 (#108): a layer that reads PlayStation pads itself ("PlayStation pad connected" in its program, as LarpCity,
+rem larp-amd and Vodka do) does so only without SDL3.dll, and its adaptive triggers and light bar come from that reader.
+rem SDL3.dll goes in there only for a pad neither the layer nor Kerosene reads (KEROSENE_TEST_OTHER_PADS stands for the
+rem pads Windows has), and Kerosene's own copy from an earlier install is taken out (to the backup) under the same rule.
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\larpcity"
+>> "%HOME%\larpcity\bin\larp.exe" echo host pads: PlayStation pad connected
+set "KEROSENE_TEST_OTHER_PADS=0"
+call :run "%ROOT%\zip-larp" "%HOME%\larpcity" /y
+call :rc 0 "S7 LarpCity (its own PlayStation reader), no other pad: succeeds"
+call :missing "%HOME%\larpcity\bin\SDL3.dll" "S7 no SDL3.dll put in"
+call :missing "%HOME%\larpcity\Kerosene-backup" "S7 nothing replaced, no backup"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\larpcity"
+>> "%HOME%\larpcity\bin\larp.exe" echo host pads: PlayStation pad connected
+copy /y "%ROOT%\zip-larp\sdl3\SDL3.dll" "%HOME%\larpcity\bin\SDL3.dll" >nul
+set "KEROSENE_TEST_OTHER_PADS=0"
+call :run "%ROOT%\zip-larp" "%HOME%\larpcity" /y
+call :rc 0 "S8 LarpCity with Kerosene's SDL3.dll from an earlier install: succeeds"
+call :missing "%HOME%\larpcity\bin\SDL3.dll" "S8 Kerosene's SDL3.dll taken out of bin"
+call :backup_has "%HOME%\larpcity" "SDL3.dll" "S8 and kept in the backup"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\larpcity"
+>> "%HOME%\larpcity\bin\larp.exe" echo host pads: PlayStation pad connected
+copy /y "%ROOT%\zip-larp\sdl3\SDL3.dll" "%HOME%\larpcity\bin\SDL3.dll" >nul
+set "KEROSENE_TEST_OTHER_PADS=1"
+call :run "%ROOT%\zip-larp" "%HOME%\larpcity" /y
+call :rc 0 "S9 LarpCity, Kerosene's SDL3.dll and a pad only SDL reads: succeeds"
+call :same "%ROOT%\zip-larp\sdl3\SDL3.dll" "%HOME%\larpcity\bin\SDL3.dll" "S9 SDL3.dll kept for that pad"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\larpcity"
+>> "%HOME%\larpcity\bin\larp.exe" echo host pads: PlayStation pad connected
+set "KEROSENE_TEST_OTHER_PADS=1"
+call :run "%ROOT%\zip-larp" "%HOME%\larpcity" /y
+call :rc 0 "S10 LarpCity without SDL3.dll and a pad only SDL reads: succeeds"
+call :same "%ROOT%\zip-larp\sdl3\SDL3.dll" "%HOME%\larpcity\bin\SDL3.dll" "S10 SDL3.dll put in for that pad"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\larpcity"
+>> "%HOME%\larpcity\bin\larp.exe" echo host pads: PlayStation pad connected
+> "%HOME%\larpcity\bin\SDL3.dll" echo the layer's own SDL3
+set "KEROSENE_TEST_OTHER_PADS=0"
+call :run "%ROOT%\zip-larp" "%HOME%\larpcity" /y
+call :rc 0 "S11 LarpCity with an SDL3.dll of its own (not Kerosene's): succeeds"
+call :has "%HOME%\larpcity\bin\SDL3.dll" "the layer's own SDL3" "S11 the layer's own SDL3.dll never touched"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_larp "%HOME%\larpcity"
+>> "%HOME%\larpcity\bin\larp.exe" echo host pads: PlayStation pad connected
+copy /y "%ROOT%\zip-larp\sdl3\SDL3.dll" "%HOME%\larpcity\bin\SDL3.dll" >nul
+> "%HOME%\larpcity\bin\SDL3.keep" echo.
+set "KEROSENE_TEST_OTHER_PADS=0"
+call :run "%ROOT%\zip-larp" "%HOME%\larpcity" /y
+call :rc 0 "S12 LarpCity, Kerosene's SDL3.dll and SDL3.keep: succeeds"
+call :same "%ROOT%\zip-larp\sdl3\SDL3.dll" "%HOME%\larpcity\bin\SDL3.dll" "S12 SDL3.keep keeps it"
+
+call :reset
+call :zip_larp "%ROOT%\zip-larp"
+call :fake_vodka "%HOME%\vodka"
+>> "%HOME%\vodka\vodka.exe" echo host pads: PlayStation pad connected
+copy /y "%ROOT%\zip-larp\sdl3\SDL3.dll" "%HOME%\vodka\SDL3.dll" >nul
+set "KEROSENE_TEST_OTHER_PADS=0"
+call :run "%ROOT%\zip-larp" "%HOME%\vodka" /y
+call :rc 0 "S13 Vodka (its own PlayStation reader) with Kerosene's SDL3.dll: succeeds"
+call :missing "%HOME%\vodka\SDL3.dll" "S13 Kerosene's SDL3.dll taken out beside vodka.exe"
+set "KEROSENE_TEST_OTHER_PADS="
+
 rem ============================ darner: DARNER_MODS=1 (#60) ============================
 rem darner v2026.12.08.01 and newer load the mods folder only with DARNER_MODS=1 in darner-settings.txt, in darner's
 rem home (%LOCALAPPDATA%\darner, the folder picked in its F1 menu, or DARNER_HOME), wherever darner.exe is.
@@ -1183,6 +1260,7 @@ exit /b 1
 rem ===================================== helpers =====================================
 :reset
 set "KEROSENE_LARP_SEARCH=%ROOT%\nowhere"
+set "KEROSENE_TEST_OTHER_PADS="
 if exist "%ROOT%" rd /s /q "%ROOT%"
 mkdir "%ROOT%\local" "%ROOT%\home\Desktop" "%ROOT%\home\Downloads" "%ROOT%\home\Documents" "%ROOT%\tmp"
 set "LOCAL=%ROOT%\local"

@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <functional>
+#include <map>
 #include <string_view>
 #include <string>
 #include <utility>
@@ -72,6 +73,9 @@ std::wstring moduleDir();                      // folder of Kerosene.asi (the mo
 std::wstring dataDir();                        // <mods>\Kerosene\  (created on first use)
 std::vector<std::string> readLines(const std::wstring& path);
 bool writeFile(const std::wstring& path, const std::string& text);
+// The same, by a short-lived thread (0.11.1): the game's frame doesn't wait for the disk (or antivirus). Until it is
+// on disk, readLines and fileExists already see the new text, and a writeFile of the same file replaces it.
+void writeFileSoon(const std::wstring& path, const std::string& text);
 double now();                                  // seconds, high resolution
 const std::string& gameSessionId();            // this run of the game (start time and process id): the same across hot reloads
 // Every pad, merged, in XINPUT_GAMEPAD's layout: buttons (XINPUT_GAMEPAD_* bits), triggers 0..255, sticks with up
@@ -86,6 +90,7 @@ struct Ini {
     std::vector<std::pair<std::string, std::string>> kv;
     bool load(const std::wstring& path);
     bool save(const std::wstring& path, const char* header) const;
+    void saveSoon(const std::wstring& path, const char* header) const;  // by writeFileSoon
     std::string get(const std::string& k, const std::string& def = "") const;
     float getf(const std::string& k, float def) const;
     int geti(const std::string& k, int def) const;
@@ -94,6 +99,12 @@ struct Ini {
     void seti(const std::string& k, int v);
 };
 }  // namespace util
+
+// perf_log=1's timings (main.cpp): a part of a step timed on its own (name: a string literal), among the frame's steps.
+namespace perflog {
+bool on();
+void add(const char* name, double ms);
+}  // namespace perflog
 
 // Controllers Kerosene reads itself, and keeping the menu's buttons from the game (pads.cpp).
 namespace pads {
@@ -159,6 +170,7 @@ struct Model {
     uint64_t key = 0;
     int8_t state = 0;  // 0 unchecked, 1 the game accepts it, -1 rejected
     std::string setup;  // vehicles: 4th column, the version to apply (vpresets::encode: preset=, items=, kind=)
+    std::string title;  // vehicles: the game's English name (4th column "title=", 0.11.1), shown when no translation has one
 };
 struct Category {
     std::string name;
@@ -174,6 +186,9 @@ int accepted(Kind k);
 bool validationDone();
 const Model* find(Kind k, uint64_t key);
 std::string prettyName(const std::string& name);  // "sandking_4dr" -> "Sandking 4dr"
+// A vehicle's name on screen (0.11.1): the language's name for it, else the game's English name (title=), else prettyName.
+std::string vehicleName(const Model& m);
+std::string vehicleName(uint64_t key);  // the model with this key, or "" when it isn't in the list
 }  // namespace models
 
 // ============================================================================================
@@ -297,7 +312,7 @@ struct Settings {
     float x = 0.030f, y = 0.070f, width = 0.250f;
     int accent = 5;             // Christmas (Limited), the holiday default
     bool showLogo = true;
-    bool snow = true;           // Christmas (and themes with snow=1): falling snow in the banner
+    bool snow = false;          // Christmas (and themes with snow=1): falling snow in the banner (0.11.1: off by default)
     float textNudge = 0.0f;
     bool experimental = true;   // allow features built on unverified natives
     bool cleanMode = false;     // clean recording: hide all Kerosene drawing and notifications

@@ -50,6 +50,15 @@ Vehicle Mods: paint catalog and nitrous (MIT) - letilav0/VISE (docs/re-deep/vehi
   and _OVERRIDE_NITROUS_CAPACITY 0x20040CD6E8318D64. Kerosene's code (src/vehmods.cpp, src/vehcustom.cpp) is its own.
   https://github.com/letilav0/VISE
 
+Mod Shop part lists (MIT) - menyoo-dx12 v3.1.x (max_out_vehicle_lsc_mods), via fraustiz's issue #128 and Gamen0ut's
+  pull request #133
+  The Mod Shop (0.11.1) lists a vehicle's slots and the parts each slot accepts with the game's own functions that
+  menyoo-dx12 calls for game build 1.0.2.1: 0x03816DB0 (the car's slots), 0x03817190 (the parts for a slot) and
+  0x04D9C130 (the game's free for their data). Kerosene's code (src/vehmods.cpp, src/vehshop.cpp) is its own.
+
+Vehicle list check - DurtyFree/gta-vi-data-dumps (vehicles.json, build 1.0.2.1)
+  Used only to confirm that data/vehicles.txt lists every one of the game's 327 vehicle models; no data copied.
+
 Relationship and Criminal Profile (MIT) - oakboat/gta6master (src/player_progress.cpp)
   Relationship (0.10.1, pull request #57) sets Jason and Lucia's relationship the way gta6master does: the relationship
   object's range widened for the set call and put back at once, then the matching grade. Criminal Profile (pull requests

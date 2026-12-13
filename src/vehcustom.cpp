@@ -17,6 +17,7 @@
 //             (vehicle, 0..1), _OVERRIDE_NITROUS_CAPACITY 0x20040CD6E8318D64 (vehicle, capacity). A car without nitrous
 //             gets the part while it's on (and loses it again when you turn it off or get out); if the part doesn't
 //             take, a capacity of its own instead (put back to 0 the same way).
+//   Parts     moved to the Mod Shop (vehshop.cpp, 0.11.1): every slot, from Gamen0ut's pull request #133.
 // A fit that doesn't show in the slot 0.4 s later is said once (the car may have no mod component: then the game
 // ignores the calls). Everything on the UI fiber: menu actions and vcustom::tick.
 #include "kerosene.h"
@@ -299,11 +300,7 @@ int buildMenu(const std::function<void(ui::Menu&)>& afterPaint) {
             vh::invoke<void>(kSetNitrousLevel, v, 1.0f);
             util::notify("Nitrous refilled");
         })
-        .exp()
-        .action("Upgrade Parts (Engine, Brakes, Gearbox)",
-                "Use Mod Shop > Max Out above: it fits the top Engine, Brakes, Transmission and Suspension parts of the car's "
-                "own kit. Engine Power and Top Speed Boost in Vehicle > Performance work on any vehicle.", {})
-        .na();
+        .exp();
     return id;
 }
 

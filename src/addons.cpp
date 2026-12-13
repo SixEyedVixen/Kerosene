@@ -328,7 +328,7 @@ void fault(Addon& a, const char* what, unsigned code) {
     const double now = util::now();
     a.faults.erase(std::remove_if(a.faults.begin(), a.faults.end(), [&](double t) { return now - t > g_cfg.faultWindow; }), a.faults.end());
     a.faults.push_back(now);
-    a.lastError = util::fmt("%s: %s", what, faultText(code).c_str());
+    a.lastError = util::fmt("%s: %s", what, i18n::tr(faultText(code)).c_str());
     util::log("addon %s faulted in %s (%s), %d in the last %d s", a.info.id, what, faultText(code).c_str(), int(a.faults.size()), g_cfg.faultWindow);
     if (a.state != State::Active || int(a.faults.size()) < g_cfg.faultLimit) return;
     // Off and saved as off, so it stays off until the user switches it back on.

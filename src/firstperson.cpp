@@ -205,7 +205,7 @@ void fault(const char* what) {
     disarm();
     g_why = "a game memory access failed; First Person is off until you restart";
     util::log("firstperson: fault (%s): switched off for the session", what);
-    util::toast("First Person: %s", g_why.c_str());  // the line above is its log entry
+    util::toast("First Person: %s", i18n::tr(g_why).c_str());  // the line above is its log entry
 }
 
 void adopt(uint64_t c) {
@@ -245,7 +245,7 @@ uint64_t component(double now) {
         else if (!g_comp) {
             g_on = false;
             util::log("firstperson: can't catch the camera: %s", g_why.c_str());
-            util::toast("First Person: not available: %s", g_why.c_str());  // the line above is its log entry
+            util::toast("First Person: not available: %s", i18n::tr(g_why).c_str());  // the line above is its log entry
         } else g_nextVerify = now + 30.0;  // keep the one we have; try again later
     }
     return g_comp;
@@ -328,7 +328,7 @@ void set(bool want) {
     if (want == g_on) return;
     std::string why;
     if (want && !supported(&why)) {
-        util::notify("First Person: not available: %s", why.c_str());
+        util::notify("First Person: not available: %s", i18n::tr(why).c_str());
         return;
     }
     g_on = want;
@@ -427,7 +427,7 @@ void rows(ui::Menu& m) {
              [] { saveSettings(); });
     if (!ok) m.na();
     m.info("First Person View", "What the camera is doing: Off, First person, Paused (freecam or vehicle), or Finding camera "
-           "for a moment right after you switch it on.", [] { return status(); });
+           "for a moment right after you switch it on.", [] { return i18n::tr(status()); });
     if (!ok) m.na();
 }
 

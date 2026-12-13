@@ -437,11 +437,34 @@ int g_pageNewGen = -1;
 double g_pageNewAt = -1;
 constexpr double kNewDwell = 0.6;
 
-std::string versionNow() {
-    const std::string v = KEROSENE_VERSION_STRING;
-    return v.substr(0, v.find('-'));  // "0.11.0"
+// NEW tags belong to a release series: in 0.11.1 a row marked "0.11.0" or "0.11.1" is new, so a fix release keeps the
+// tags of the feature release before it (and what you've seen of them) and its own new rows get one too. versionNow()
+// names the series ("0.11.0" for every 0.11.x): it keys new_seen= in settings.ini, so what you've seen carries over
+// from one 0.11.x to the next. Made once (0.11.1: it was built twice for every row the menu drew).
+const std::string& versionNow() {
+    static const std::string v = [] {
+        const std::string s = KEROSENE_VERSION_STRING;  // "0.11.1-alpha"
+        const size_t dot = s.find('.', s.find('.') + 1);
+        return (dot == std::string::npos ? s.substr(0, s.find('-')) : s.substr(0, dot)) + ".0";
+    }();
+    return v;
 }
-bool thisVersion(const char* v) { return v && versionNow() == v; }
+// The patch number of a version in this series up to this build ("0.11.0" -> 0, "0.11.1" -> 1), else -1.
+int seriesPatch(const char* v) {
+    if (!v) return -1;
+    const std::string& base = versionNow();
+    const size_t n = base.size() - 1;  // "0.11."
+    if (strncmp(v, base.c_str(), n) != 0) return -1;
+    char* end = nullptr;
+    const long p = strtol(v + n, &end, 10);
+    if (end == v + n || *end || p < 0 || p > KEROSENE_VERSION_PATCH || p > 63) return -1;
+    return int(p);
+}
+uint64_t g_allSeenPatches = 0;  // bit k: Mark All as Seen covered version <series>.k (worked out when what's seen is set)
+bool thisVersion(const char* v) {
+    const int p = seriesPatch(v);
+    return p >= 0 && !((g_allSeenPatches >> p) & 1);
+}
 uint32_t fnv32(const std::string& s) {
     uint32_t h = 2166136261u;
     for (unsigned char c : s) { h ^= c; h *= 16777619u; }
@@ -449,8 +472,18 @@ uint32_t fnv32(const std::string& s) {
 }
 uint32_t rowId(int menu, const Item& it) { return fnv32(pageName(menu) + "|" + (it.key.empty() ? it.label : it.key)); }
 uint32_t pageId(int menu) { return fnv32("page|" + pageName(menu)); }
-uint32_t allSeenId() { return fnv32("all|" + versionNow()); }  // Mark All as Seen: pages not built yet too
-bool tagsOn() { return settings.newTags && !g_seenNew.count(allSeenId()); }
+// Mark All as Seen, one id per version ("all|0.11.0", as 0.11.0 wrote it): pages not built yet too. A later fix
+// release's own new rows still get their tags.
+uint32_t allSeenId(int patch) {
+    const std::string& base = versionNow();
+    return fnv32("all|" + base.substr(0, base.size() - 1) + std::to_string(patch));
+}
+void workOutAllSeen() {
+    g_allSeenPatches = 0;
+    for (int k = 0; k <= KEROSENE_VERSION_PATCH && k < 64; ++k)
+        if (g_seenNew.count(allSeenId(k))) g_allSeenPatches |= uint64_t(1) << k;
+}
+bool tagsOn() { return settings.newTags; }
 bool pageIsNew(int menu) {  // the page itself, not opened yet
     return tagsOn() && thisVersion(g_menus[size_t(menu)].newIn) && !g_seenNew.count(pageId(menu));
 }
@@ -491,6 +524,7 @@ std::string seenNewList() {
 }
 void setSeenNewList(const std::string& list) {
     g_seenNew.clear();
+    g_allSeenPatches = 0;
     const size_t colon = list.find(':');
     if (colon == std::string::npos || list.substr(0, colon) != versionNow()) return;  // another version's: none seen
     size_t p = colon + 1;
@@ -500,15 +534,17 @@ void setSeenNewList(const std::string& list) {
         if (e > p) g_seenNew.insert(uint32_t(strtoul(list.substr(p, e - p).c_str(), nullptr, 16)));
         p = e + 1;
     }
+    workOutAllSeen();
     ++g_newGen;
 }
 void markAllNewSeen() {
-    g_seenNew.insert(allSeenId());
     for (int id = 0; id < int(g_menus.size()); ++id) {
         if (thisVersion(g_menus[size_t(id)].newIn)) g_seenNew.insert(pageId(id));
         for (const Item& it : g_menus[size_t(id)].items)
             if (thisVersion(it.newIn)) g_seenNew.insert(rowId(id, it));
     }
+    for (int k = 0; k <= KEROSENE_VERSION_PATCH && k < 64; ++k) g_seenNew.insert(allSeenId(k));
+    workOutAllSeen();
     g_newDirty = true;
     ++g_newGen;
 }
@@ -539,7 +575,19 @@ static void newTick(double now) {
     }
 }
 int unseenNewCount() {
-    int n = 0;
+    // Settings' NEW count shows every frame its row does: worked out again when something is seen, or once a second
+    // (pages built meanwhile), not by walking every row of every page each frame (0.11.1).
+    static int n = 0, gen = -1;
+    static bool tags = false;
+    static size_t pages = 0;
+    static double at = -1;
+    const double now = util::now();
+    if (gen == g_newGen && tags == tagsOn() && pages == g_menus.size() && at >= 0 && now - at < 1.0) return n;
+    gen = g_newGen;
+    tags = tagsOn();
+    pages = g_menus.size();
+    at = now;
+    n = 0;
     for (int id = 0; id < int(g_menus.size()); ++id) {
         if (pageIsNew(id)) ++n;
         for (const Item& it : g_menus[size_t(id)].items) n += rowIsNew(id, it);
@@ -1224,6 +1272,29 @@ static void pollPad() {
     s_last = now;
 }
 
+// ViceHook's overlay window ("ViceHookOverlay", this process), kept once found and checked with IsWindow; while there is
+// none, looked for at most once a second (0.11.1: both callers listed every window on the desktop, one of them every frame).
+static HWND overlayWindow(double now) {
+    static HWND s_found = nullptr;
+    static double s_lookedAt = -1e9;
+    if (s_found && IsWindow(s_found)) return s_found;
+    s_found = nullptr;
+    if (now - s_lookedAt < 1.0) return nullptr;
+    s_lookedAt = now;
+    struct Find { HWND hwnd; } f{nullptr};
+    EnumWindows([](HWND h, LPARAM p) -> BOOL {
+        DWORD wp = 0;
+        GetWindowThreadProcessId(h, &wp);
+        wchar_t cls[32] = {};
+        if (wp == GetCurrentProcessId() && GetClassNameW(h, cls, 32) && wcscmp(cls, L"ViceHookOverlay") == 0) {
+            reinterpret_cast<Find*>(p)->hwnd = h;
+            return FALSE;
+        }
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&f));
+    return s_found = f.hwnd;
+}
+
 // Full-screen check (0.9.2). ViceHook draws the menu in its own see-through window ("ViceHookOverlay") laid over the
 // game window. Before the ViceHook build shipped with 0.10.0 it picked that window once at start and showed the menu
 // only while it was in front, so under larp's full screen (a borderless window) the menu could stay hidden; the new
@@ -1238,17 +1309,9 @@ static void overlayWatch(double now, bool open) {
     DWORD pid = 0;
     if (fg) GetWindowThreadProcessId(fg, &pid);
     if (!fg || pid != GetCurrentProcessId()) { s_hiddenSince = 0; return; }
-    struct Find { HWND hwnd; } f{nullptr};
-    EnumWindows([](HWND h, LPARAM p) -> BOOL {
-        DWORD wp = 0;
-        GetWindowThreadProcessId(h, &wp);
-        wchar_t cls[32] = {};
-        if (wp == GetCurrentProcessId() && GetClassNameW(h, cls, 32) && wcscmp(cls, L"ViceHookOverlay") == 0) {
-            reinterpret_cast<Find*>(p)->hwnd = h;
-            return FALSE;
-        }
-        return TRUE;
-    }, reinterpret_cast<LPARAM>(&f));
+    // The overlay's window, kept once found (0.11.1: every window on the desktop was listed every frame the menu was open,
+    // on the game's script thread): looked for again at most once a second while it isn't there.
+    struct Find { HWND hwnd; } f{overlayWindow(now)};
     if (f.hwnd && IsWindowVisible(f.hwnd)) { s_hiddenSince = 0; return; }
     if (!s_hiddenSince) s_hiddenSince = now;
     if (s_logged || now - s_hiddenSince < 2.0) return;
@@ -2413,7 +2476,7 @@ void drawMenu() {
     // 5. Description
     const Item* cur = n > 0 ? &m.items[size_t(f.sel)] : nullptr;
     std::string desc = cur ? cur->desc : i18n::tr("Nothing here yet.");
-    if (cur && tagsOn() && thisVersion(cur->newIn)) desc = util::fmt(i18n::tr("New in %s.").c_str(), versionNow().c_str()) + " " + desc;
+    if (cur && tagsOn() && thisVersion(cur->newIn)) desc = util::fmt(i18n::tr("New in %s.").c_str(), cur->newIn) + " " + desc;
     if (cur && cur->badge == Badge::Exp)
         desc += settings.experimental ? "  [" + i18n::tr("EXP: built on natives not yet checked in game") + "]"
                                        : "  [" + i18n::tr("EXP: locked, see Settings") + "]";
@@ -2528,29 +2591,18 @@ namespace {
 bool g_capWant = false;
 int g_capState = 0;
 double g_capNext = 0;
-#ifdef _WIN32
-HWND findOverlay() {
-    HWND found = nullptr;
-    EnumWindows([](HWND h, LPARAM p) -> BOOL {
-        DWORD pid = 0;
-        GetWindowThreadProcessId(h, &pid);
-        if (pid != GetCurrentProcessId()) return TRUE;
-        wchar_t cls[64] = {};
-        GetClassNameW(h, cls, 64);
-        if (wcscmp(cls, L"ViceHookOverlay") != 0) return TRUE;
-        *reinterpret_cast<HWND*>(p) = h;
-        return FALSE;
-    }, reinterpret_cast<LPARAM>(&found));
-    return found;
-}
-#endif
 void displayCaptureTick(double now) {
     if (now < g_capNext) return;
     g_capNext = now + 2.0;
+    // 0.11.1: nothing to do while Hide From Capture is off and Kerosene hasn't hidden the overlay itself (this listed every
+    // window on the desktop every 2 s on the game's script thread for everyone). Off, it never shows the overlay to
+    // capture on its own either: ViceHook 0.3.4 keeps it out of a scaler's capture (Lossless Scaling, Magpie, #61), and
+    // putting it back would show the menu twice again.
+    if (!g_capWant && g_capState == 0) return;
 #ifdef _WIN32
     const DWORD kExclude = 0x00000011;  // WDA_EXCLUDEFROMCAPTURE (Windows 10 2004+)
-    HWND w = findOverlay();
-    if (!w) { g_capState = 0; return; }
+    HWND w = overlayWindow(now);
+    if (!w) { if (!g_capWant) g_capState = 0; return; }  // no overlay yet (nothing drawn so far): looked at again once it's there
     DWORD cur = 0;
     GetWindowDisplayAffinity(w, &cur);
     const DWORD want = g_capWant ? kExclude : 0;  // 0: WDA_NONE

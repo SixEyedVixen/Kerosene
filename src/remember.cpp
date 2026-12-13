@@ -40,7 +40,10 @@ namespace {
 constexpr const char* kPrefix = "remember.";
 constexpr const char* kEnabledKey = "remember_options";
 constexpr double kSettle = 5.0;   // seconds in control before restoring: many options need the player ped
-constexpr double kPollEvery = 1.0;
+// A change in the menu calls changed() and is written within half a second; the poll only finds what changed some other
+// way (another feature, an addon). 0.11.1: it was every second, and each poll walks every row of every page and builds a
+// key for each (about a millisecond, on the game's frame): every 3 s now.
+constexpr double kPollEvery = 3.0;
 
 bool g_enabled = true;  // on by default (0.11.0); remember_options=0 in settings.ini turns it off
 bool g_loaded = false, g_restored = false, g_snapped = false, g_soon = false;
@@ -190,7 +193,8 @@ void write() {
     ini.kv = std::move(kept);
     ini.seti(kEnabledKey, g_enabled ? 1 : 0);
     for (const auto& kv : g_values) ini.set(kPrefix + kv.first, kv.second);
-    ini.save(path(), "# Kerosene settings (written by the menu; safe to edit while the game is closed)\n");
+    // Both off the game thread (0.11.1): they were two disk writes on the frame, 8-11 ms with antivirus (perf_log).
+    ini.saveSoon(path(), "# Kerosene settings (written by the menu; safe to edit while the game is closed)\n");
     settingsm::save();  // puts its own header back; it keeps keys it doesn't own, remember.* among them
     g_written = g_values;
 }

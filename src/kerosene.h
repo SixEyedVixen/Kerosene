@@ -190,6 +190,19 @@ uint32_t kit(const Info& info);                                   // its mod kit
 struct Part { uint64_t def = 0; uint32_t hash = 0; };             // a fitted item: the game's item def and its hash
 bool parts(const Info& info, std::vector<Part>* out);             // the parts fitted now (false: can't be read)
 bool addPart(const Info& info, uint64_t def);                     // the game's own add, no kit check (1.0.2.1 only)
+// The slots a car has, and the parts it accepts in one (issue #128): the game's own lists (1.0.2.1 only; false: unreadable).
+bool slotList(const Info& info, std::vector<uint32_t>* out);
+bool slotParts(const Info& info, uint32_t slotHash, std::vector<uint32_t>* out);
+// Every mod item of the game's catalog (0.11.1, the Mod Shop's Every Part in the Game): its hash, its definition and the
+// slot its meta names (0 when it has none). Read once, under SEH; false: unreadable (off build 1.0.2.1).
+struct CatalogItem { uint32_t hash = 0, slot = 0; uint64_t def = 0; };
+bool catalog(std::vector<CatalogItem>* out);
+// The simulator's stand-in for a car's mod component (tests/sim; not in the game build): off until a test turns it on.
+void simReset(bool on, uint32_t kit);
+void simSlot(uint32_t slot, const std::vector<uint32_t>& parts);  // the parts the game lists for a slot
+bool simListed(uint32_t item);                                     // a part some slot lists (the fit native takes it)
+void simCatalogItem(uint32_t hash, uint32_t slot);
+void simHooks(void (*add)(uint64_t car, uint32_t item), std::vector<uint32_t> (*fitted)(uint64_t car));
 // The item definitions with these hashes, from the game's mod item catalog (0 where none; false: unreadable).
 bool findItems(const uint32_t* hashes, int n, uint64_t* out);
 // The game's paint items (0.10.2, PR #23 by Marek-Codex): every mod item of the item database that is a paint, with
@@ -197,12 +210,40 @@ bool findItems(const uint32_t* hashes, int n, uint64_t* out);
 struct PaintItem { uint32_t item = 0, slot = 0; uint8_t r = 0, g = 0, b = 0; };
 const std::vector<PaintItem>& paints();
 const PaintItem* nearestPaint(uint32_t slotHash, int r, int g, int b);  // the closest colour for that slot, or null
+// The colour the game gives an item (its paint RGB native, 0xCC9674C536710C5C): false when it has none (not a colour).
+bool itemColour(uint32_t item, uint8_t* r, uint8_t* g, uint8_t* b);
 }  // namespace vmods
 // Vehicle Mods (vehcustom.cpp, 0.10.2): live custom paint and nitrous through the game's own mod items.
 namespace vcustom {
 int buildMenu(const std::function<void(ui::Menu&)>& afterPaint = {});  // Vehicle Modifications; afterPaint adds rows after Paint
 void tick(double now);
 }  // namespace vcustom
+// Mod Shop and Wheels & Tires (vehshop.cpp, 0.11.1, from Gamen0ut's #133): every slot of the vehicle you're in, every part
+// the game lists for it, its other kits' parts and every part in the game; names from data\vehicle_parts.txt.
+namespace vshop {
+int buildMenu();   // Vehicle > Mod Shop
+int wheelsMenu();  // Vehicle > Wheels & Tires
+void tick(double now);
+std::string slotName(uint32_t slot);
+std::string partName(uint32_t item);
+struct Kit { uint32_t kit = 0; std::string name; std::vector<uint32_t> presets; };
+const std::vector<Kit>& kitsOf(const std::string& model);  // a model's mod kits (its own first) and their presets
+std::vector<uint32_t> knownSlots();                        // every slot vehicle_parts.txt names
+int64_t readSlot(const Vehicle& v, uint32_t slot);         // the item in a slot (0 empty, -1 unknown)
+// The mod shop's fit: what's in the slot off, the item on (0: just off), checked 0.4 s later; anyPart: the game's add
+// routine first (no kit check), as a part the car's kit doesn't list needs. Fits between beginBatch and endBatch are
+// counted together ("Full Upgrade: 9 of 9 parts on").
+void fit(const Vehicle& v, uint32_t slot, uint32_t item, bool anyPart);
+void beginBatch(const std::string& what);
+void endBatch();
+void forgetCar();  // read the car's mod component again (after a preset changed its kit)
+}  // namespace vshop
+// Saved Vehicles (vehsaved.cpp, 0.11.1): the vehicle you're in, 1:1 (model, kit, every slot's part, every part fitted),
+// in Kerosene\vehicles_saved.ini; 10 slots, 10 more at a time up to 200.
+namespace vsaved {
+int buildMenu();
+std::string usedText();  // "3 / 10"
+}  // namespace vsaved
 // Vehicle presets (vehpresets.cpp, 0.9.2): a police / taxi / news car is the plain model with one of the game's
 // police (taxi, news) presets applied, which puts it on that kit with its parts and livery.
 namespace vpresets {
@@ -312,6 +353,10 @@ int buildSpawner();
 int buildOptions();
 void tick(double now);
 std::string placementProbe(const std::string& model);  // lab vplace: model dimensions, the nearest road node, the spot a spawn would take
+// Spawns a model as the Spawner does (its rules: Despawn Previous, Spawn Inside, No Trackers...), its version (setup:
+// vehicles.txt's 4th column) on, then `then` on the new vehicle, on the worker fiber (Saved Vehicles, 0.11.1).
+void spawnWith(uint64_t key, const std::string& label, const std::string& setup, std::function<void(const Vehicle&)> then);
+uint32_t presetOf(const Vehicle& v);  // the preset Kerosene put on a vehicle (0: none it knows of)
 float baseHeight(const Entity& v);  // its origin's height above its wheels' base (the model's own size; 1 m when unknown)
 }  // namespace vehicles
 namespace peds {
@@ -562,7 +607,7 @@ int inventoryOf(const Ped& p);                                        // -1: not
 // keepStory false: an outfit the game holds for them (a mission outfit, or one it composed while they wore someone's look)
 // is cleared first (kept for Restore Story Outfit), so the game's next dressing is the wardrobe too.
 bool dressFromWardrobe(bool keepStory = true);
-std::vector<uint32_t> wornItems();  // what the wardrobe of the lead you are says they wear (items)
+std::vector<uint32_t> wornItems(bool* ok = nullptr);  // what the wardrobe of the lead you are says they wear (items); *ok: it could be read
 uint32_t heldOutfit();              // the outfit the game holds for the lead you are now (0 none)
 void clearHeldOutfit();             // the outfit the game holds for the lead you are cleared (kept for Restore Story Outfit)
 void stayUndressedOff(const char* why);  // Stay Undressed off (Restore dresses them as they were)
@@ -649,6 +694,7 @@ bool worn(const Ped& p, std::vector<Worn>* out, std::string* why = nullptr);
 bool removeItem(const Ped& p, uint32_t item, std::string* why = nullptr);  // one piece off by its item (RemoveMetaPedItem), any ped
 int bodyGender(const Ped& p);              // the gender value the game builds this body's item keys with (-1 unknown)
 uint64_t pedObject(const Ped& p);          // the ped's object (CPed*) from its reference; 0 when unknown (Body Shape)
+bool buildPart(uint32_t category);         // of the body parts, the ones only a fresh build changes: head, body layers, full body (0.11.1)
 bool bodyPart(uint32_t category);          // body layers, head, eyes, teeth, lashes, nails, a story model's skin tone and make-up: never listed or taken off
 bool hair(uint32_t category);              // hair and beards (a ped's own hair may have no key: only replaced, never just taken off)
 bool listable(uint32_t category);          // clothing, accessories, hair and beards: a piece in it can be listed and taken off without baring the body

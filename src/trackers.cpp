@@ -55,7 +55,7 @@ std::string nameOf(const Vehicle& v) {  // the model name (joaat'd for kModelCle
 }
 std::string prettyOf(const Vehicle& v) {
     const models::Model* m = models::find(models::VEHICLES, game::modelOf(v));
-    return m ? models::prettyName(m->name) : std::string("this vehicle");
+    return m ? models::vehicleName(*m) : i18n::tr("this vehicle");
 }
 
 void removeAll(const Vehicle& v, uint32_t seen) {

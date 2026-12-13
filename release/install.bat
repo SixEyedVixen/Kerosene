@@ -15,8 +15,11 @@ rem   - moves second copies of Kerosene or ViceHook out of the mods folder (an o
 rem     under another name, ViceVI.asi, "ViceHook - Copy.dll", ...);
 rem   - saves everything it replaces or moves in a Kerosene-backup folder next to the mods folder
 rem     (the last 3 installs are kept), so you can put anything back;
-rem   - larp zip: puts sdl3\SDL3.dll (SDL 3, so larp reads PlayStation and Switch pads) into larp's bin
-rem     folder (beside vodka.exe for Vodka) only when there is no SDL3.dll there; a layer's own is never replaced;
+rem   - larp zip: puts sdl3\SDL3.dll (SDL 3) into larp's bin folder (beside vodka.exe for Vodka) only where it's
+rem     needed: plain larp, which reads PlayStation and Switch pads only through it, or a pad connected that the layer
+rem     can't read itself; a layer that reads PlayStation pads itself works without it (with it, their adaptive
+rem     triggers and light bar stay off), so Kerosene's copy from an earlier install is taken out there (to the
+rem     backup); a layer's own SDL3.dll is never touched;
 rem   - keeps your settings, bookmarks and saved outfits (they aren't in the zip);
 rem   - remembers your larp folder in %LOCALAPPDATA%\Kerosene\installer-larp-folder.txt (Vodka's in
 rem     installer-vodka-folder.txt) for next time.
@@ -1014,15 +1017,65 @@ exit /b 1
 echo    Skipped this folder; nothing was changed in it.
 exit /b 0
 
-rem ---- SDL 3 for the layer, only where there is none -------------------------------------------------
-rem %1 the folder the layer loads SDL3.dll from (larp's bin, the folder with vodka.exe)   %2 how to name it ("bin\")
-rem larp reads PlayStation, Switch and most other pads through SDL3.dll, which plain larp's package lacks (its forks
-rem ship their own). The zip's copy (sdl3\SDL3.dll, SDL 3.4.22) goes in only when there is no SDL3.dll at all: a layer's
-rem own, whatever its version, stays. Nothing is replaced, so nothing goes to the backup.
+rem ---- SDL 3 for the layer, only where it's needed (0.11.1, #108) ---------------------------------------
+rem %1 the folder the layer loads SDL3.dll from (larp's bin, the folder with vodka.exe; its program is there too)
+rem %2 how to name it ("bin\")
+rem Plain larp read PlayStation, Switch and most other pads only through SDL3.dll, which its package lacks, so the zip
+rem carries one (sdl3\SDL3.dll, SDL 3.4.22). larp's forks since (LarpCity, larp-amd, Vodka, bandaid, ...) read
+rem DualSense and DualShock 4 pads themselves over HID, and only while SDL3.dll is absent: that reader is what sends
+rem the adaptive triggers, the light bar, the R2 notch and the PS5 rumble. With SDL3.dll there, SDL reads the pads and
+rem none of that happens (#108, fentmonster). So, for a layer with that reader of its own ("PlayStation pad connected"
+rem in its program, as Kerosene checks it in game):
+rem   - SDL3.dll goes in only when a pad is connected that neither the layer nor Kerosene reads (not an Xbox, PlayStation
+rem     or Switch Pro pad: an 8BitDo pad in D-input mode, a generic USB or Bluetooth pad). A Switch Pro pad is shown to the
+rem     game as an Xbox pad by Kerosene;
+rem   - Kerosene's own copy from an earlier install (byte for byte the zip's) is taken out to the backup folder, under the
+rem     same rule;
+rem   - a layer's own SDL3.dll (anything else) is never touched, and SDL3.keep beside it keeps whatever is there.
+rem A layer without that reader (plain larp) gets the zip's copy when it has none, as before.
 :sdl3_into
 if not exist "%SRC%\sdl3\SDL3.dll" exit /b 0
-if exist "%~1\SDL3.dll" goto sdl3_have
 if /i "%~f1"=="%SRC%\sdl3" exit /b 0
+if exist "%~1\SDL3.keep" exit /b 0
+set "OWNPS="
+findstr /m /l /c:"PlayStation pad connected" "%~1\*.exe" >nul 2>&1 && set "OWNPS=1"
+if not defined OWNPS goto sdl3_plain
+call :other_pads
+if exist "%~1\SDL3.dll" goto sdl3_own_have
+if "%OTHERPADS%"=="0" goto sdl3_own_skip
+if "%OTHERPADS%"=="?" goto sdl3_own_skip
+copy /y "%SRC%\sdl3\SDL3.dll" "%~1\SDL3.dll" >nul 2>&1 || goto sdl3_failed
+fc /b "%SRC%\sdl3\SDL3.dll" "%~1\SDL3.dll" >nul 2>&1 || goto sdl3_failed
+echo    Installed: %~2SDL3.dll (SDL 3), for the pad connected that the layer can't read itself. With it the
+echo    layer reads every pad through SDL: a DualSense's adaptive triggers and light bar stay off.
+exit /b 0
+:sdl3_own_skip
+echo    Not installed: %~2SDL3.dll. The layer reads PlayStation pads itself (adaptive triggers, light bar), and
+echo    Kerosene shows a Switch Pro pad to it as an Xbox pad. Another kind of pad (8BitDo, generic)? Copy
+echo    sdl3\SDL3.dll yourself into "%~1", with an empty SDL3.keep file beside it.
+exit /b 0
+:sdl3_own_have
+fc /b "%SRC%\sdl3\SDL3.dll" "%~1\SDL3.dll" >nul 2>&1 || goto sdl3_own_layers
+if not "%OTHERPADS%"=="0" if not "%OTHERPADS%"=="?" echo    Kept: %~2SDL3.dll, for the pad connected that the layer can't read itself (a DualSense's adaptive triggers stay off with it).
+if not "%OTHERPADS%"=="0" if not "%OTHERPADS%"=="?" exit /b 0
+set "RC_SDL=%RC%"
+call :make_backup
+if not exist "%BK%\" set "RC=%RC_SDL%" & goto sdl3_out_failed
+set "DEST=%BK%\SDL3.dll"
+if exist "%DEST%" set "DEST=%BK%\SDL3-%RANDOM%.dll"
+move /y "%~1\SDL3.dll" "%DEST%" >nul 2>&1 || goto sdl3_out_failed
+echo    Took out %~2SDL3.dll (Kerosene's copy from an earlier install; it's in the Kerosene-backup folder): the layer
+echo    reads PlayStation pads itself again, with their adaptive triggers and light bar.
+exit /b 0
+:sdl3_out_failed
+echo    Couldn't take out %~2SDL3.dll (in use?). It turns a DualSense's adaptive triggers off: close the game and
+echo    run install.bat again, or delete it yourself. The rest is installed.
+exit /b 0
+:sdl3_own_layers
+echo    Kept the layer's own %~2SDL3.dll (with it the layer reads its pads through SDL).
+exit /b 0
+:sdl3_plain
+if exist "%~1\SDL3.dll" goto sdl3_have
 copy /y "%SRC%\sdl3\SDL3.dll" "%~1\SDL3.dll" >nul 2>&1 || goto sdl3_failed
 fc /b "%SRC%\sdl3\SDL3.dll" "%~1\SDL3.dll" >nul 2>&1 || goto sdl3_failed
 echo    Installed: %~2SDL3.dll (SDL 3; there was none), so the layer reads PlayStation, Switch and other pads.
@@ -1032,8 +1085,22 @@ fc /b "%SRC%\sdl3\SDL3.dll" "%~1\SDL3.dll" >nul 2>&1 && exit /b 0
 echo    Kept the layer's own %~2SDL3.dll.
 exit /b 0
 :sdl3_failed
-echo    Couldn't copy SDL3.dll to %~2 (only PlayStation and Switch pads in the game need it; Kerosene's menu reads them
-echo    anyway). The rest is installed.
+echo    Couldn't copy SDL3.dll to "%~1" (only pads the layer can't read itself need it; Kerosene's menu reads
+echo    PlayStation and Switch Pro pads anyway). The rest is installed.
+exit /b 0
+
+rem ---- A pad connected that neither the layer nor Kerosene reads (once per run) ---------------------------------
+rem OTHERPADS: how many game controllers Windows has working now (HID gamepads and joysticks, by their usage, so in
+rem any language, with a vendor id: USB, Bluetooth and Bluetooth LE) that aren't Xbox (045E), Sony (054C) or a Switch
+rem Pro pad (057E 2009); "?" if it couldn't tell (then nothing is added, and Kerosene's old copy is taken out).
+:other_pads
+if defined OTHERPADS exit /b 0
+rem tests\installer stands in for the pads Windows has (S9, S10); never set outside the tests.
+if defined KEROSENE_TEST_OTHER_PADS set "OTHERPADS=%KEROSENE_TEST_OTHER_PADS%" & exit /b 0
+set "OTHERPADS=?"
+for /f "delims=" %%N in ('powershell -NoProfile -NonInteractive -Command "try { $n=0; foreach ($d in @(Get-CimInstance -ClassName Win32_PnPEntity -Filter 'PNPClass=''HIDClass'' AND ConfigManagerErrorCode=0' -ErrorAction Stop)) { if ((@($d.CompatibleID) -join ' ') -notmatch 'HID_DEVICE_UP:0001_U:000[45]') { continue }; $m=[regex]::Match([string]$d.DeviceID, 'VID[_&]([0-9A-F]+).*?PID[_&]([0-9A-F]+)', 'IgnoreCase'); if (-not $m.Success) { continue }; $v=$m.Groups[1].Value.ToUpper(); $v=$v.Substring([Math]::Max(0, $v.Length - 4)); $p=$m.Groups[2].Value.ToUpper(); if ($p.Length -gt 4) { $p=$p.Substring(0, 4) }; if ($v -eq '045E' -or $v -eq '054C' -or ($v -eq '057E' -and $p -eq '2009')) { continue }; $n++ }; 'n=' + $n } catch { 'n=?' }" 2^>nul') do set "OTHERPADS=%%N"
+if "%OTHERPADS:~0,2%"=="n=" (set "OTHERPADS=%OTHERPADS:~2%") else set "OTHERPADS=?"
+if "%OTHERPADS%"=="" set "OTHERPADS=?"
 exit /b 0
 
 rem ---- Install into one folder :is_larp or :is_vodka found ------------------------------------------

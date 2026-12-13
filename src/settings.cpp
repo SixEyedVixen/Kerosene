@@ -57,12 +57,12 @@ static void bindPad(ui::Hotkey h, int combo) {
     std::string who;
     const std::string name = ui::padComboName(combo);
     if (ui::reservedPad(combo, &who)) {
-        util::notify("%s is %s: pick another pair", name.c_str(), who.c_str());
+        util::notify("%s is %s: pick another pair", name.c_str(), i18n::tr(who).c_str());
         return ui::refresh();
     }
     for (int j = 0; j < int(ui::Hotkey::Count); ++j) {
         if (j == int(h) || ui::padCombo(ui::Hotkey(j)) != combo) continue;
-        util::notify("%s is already %s: change that one first", name.c_str(), ui::hotkeyLabel(ui::Hotkey(j)));
+        util::notify("%s is already %s: change that one first", name.c_str(), i18n::tr(ui::hotkeyLabel(ui::Hotkey(j))).c_str());
         return ui::refresh();
     }
     if (keybinds::padUsed(combo, &who)) {  // a key binding's (0.11.0)
@@ -73,11 +73,11 @@ static void bindPad(ui::Hotkey h, int combo) {
     save();
     if (combo & (0x0001 | 0x0002 | 0x0004 | 0x0008 | 0x1000 | 0x2000)) {
         if (h == ui::Hotkey::Menu)
-            util::notify("%s: %s on a pad", ui::hotkeyLabel(h), name.c_str());
+            util::notify("%s: %s on a pad", i18n::tr(ui::hotkeyLabel(h)).c_str(), name.c_str());
         else  // a combo with a button the open menu moves with: it runs with the menu closed
-            util::notify("%s: %s on a pad (with the menu closed)", ui::hotkeyLabel(h), name.c_str());
+            util::notify("%s: %s on a pad (with the menu closed)", i18n::tr(ui::hotkeyLabel(h)).c_str(), name.c_str());
     } else {
-        util::notify("%s: %s on a pad", ui::hotkeyLabel(h), name.c_str());
+        util::notify("%s: %s on a pad", i18n::tr(ui::hotkeyLabel(h)).c_str(), name.c_str());
     }
     ui::refresh();
 }
@@ -93,19 +93,19 @@ static void rebindReload(int vk) {
     }
     if (vk == ui::kCaptureClear) vk = 0;  // Esc: no key
     if (vk == now) {
-        util::notify("%s unchanged", ui::hotkeyLabel(h));
+        util::notify("%s unchanged", i18n::tr(ui::hotkeyLabel(h)).c_str());
         return ui::refresh();
     }
     std::string who;
     if (vk) {
         if (ui::reservedKey(vk, &who)) {
-            util::notify("%s is %s: pick another key", ui::keyName(vk).c_str(), who.c_str());
+            util::notify("%s is %s: pick another key", ui::keyName(vk).c_str(), i18n::tr(who).c_str());
             return ui::refresh();
         }
         for (int j = 0; j < int(ui::Hotkey::Count); ++j) {
             if (j == int(h) || ui::hotkey(ui::Hotkey(j)) != vk) continue;
             if (ui::settings.keys[j] > 0) {  // picked: change that one first; automatic: it moves to a spare key
-                util::notify("%s is already %s: change that one first", ui::keyName(vk).c_str(), ui::hotkeyLabel(ui::Hotkey(j)));
+                util::notify("%s is already %s: change that one first", ui::keyName(vk).c_str(), i18n::tr(ui::hotkeyLabel(ui::Hotkey(j))).c_str());
                 return ui::refresh();
             }
         }
@@ -115,15 +115,15 @@ static void rebindReload(int vk) {
         }
     }
     if (!ui::vhSetKey(1, vk)) {
-        util::notify("ViceHook didn't take %s for Reload Plugins", vk ? ui::keyName(vk).c_str() : "no key");
+        util::notify("ViceHook didn't take %s for Reload Plugins", vk ? ui::keyName(vk).c_str() : i18n::tr("no key").c_str());
         return ui::refresh();
     }
     util::log("hotkeys: ViceHook's plugin reload: %s -> %s", now ? ui::keyName(now).c_str() : "none",
               vk ? ui::keyName(vk).c_str() : "none");
     if (vk)
-        util::notify("%s: %s (kept in ViceHook.ini)", ui::hotkeyLabel(h), ui::keyName(vk).c_str());
+        util::notify("%s: %s (kept in ViceHook.ini)", i18n::tr(ui::hotkeyLabel(h)).c_str(), ui::keyName(vk).c_str());
     else
-        util::notify("%s: no key (the console's reload command and a pad combo still work)", ui::hotkeyLabel(h));
+        util::notify("%s: no key (the console's reload command and a pad combo still work)", i18n::tr(ui::hotkeyLabel(h)).c_str());
     ui::refresh();
 }
 
@@ -137,7 +137,7 @@ void rebindHotkey(ui::Hotkey h) {
     ui::captureKey([h](int vk) {
         g_waiting = -1;
         if (!vk) {
-            util::notify("%s unchanged", ui::hotkeyLabel(h));
+            util::notify("%s unchanged", i18n::tr(ui::hotkeyLabel(h)).c_str());
             return ui::refresh();
         }
         if (vk & ui::kPadCaptured) return bindPad(h, vk & 0xFFFF);
@@ -146,14 +146,14 @@ void rebindHotkey(ui::Hotkey h) {
             ui::settings.keys[int(h)] = h == ui::Hotkey::Menu ? 0 : -1;
             save();
             if (h == ui::Hotkey::Menu)
-                util::notify("%s: back to %s (the menu always has a key)", ui::hotkeyLabel(h), ui::keyName(ui::hotkey(h)).c_str());
+                util::notify("%s: back to %s (the menu always has a key)", i18n::tr(ui::hotkeyLabel(h)).c_str(), ui::keyName(ui::hotkey(h)).c_str());
             else
-                util::notify("%s: no key", ui::hotkeyLabel(h));
+                util::notify("%s: no key", i18n::tr(ui::hotkeyLabel(h)).c_str());
             return ui::refresh();
         }
         std::string who;
         if (ui::reservedKey(vk, &who)) {
-            util::notify("%s is %s: pick another key", ui::keyName(vk).c_str(), who.c_str());
+            util::notify("%s is %s: pick another key", ui::keyName(vk).c_str(), i18n::tr(who).c_str());
             return ui::refresh();
         }
         if (keybinds::keyUsed(vk, -1, &who)) {  // a key binding's, with or without Ctrl / Alt / Shift (0.11.0)
@@ -166,7 +166,7 @@ void rebindHotkey(ui::Hotkey h) {
         for (int j = 0; j < int(ui::Hotkey::Count); ++j) {
             if (j == int(h) || ui::hotkey(ui::Hotkey(j)) != vk) continue;
             if (ui::settings.keys[j] > 0) {
-                util::notify("%s is already %s: change that one first", ui::keyName(vk).c_str(), ui::hotkeyLabel(ui::Hotkey(j)));
+                util::notify("%s is already %s: change that one first", ui::keyName(vk).c_str(), i18n::tr(ui::hotkeyLabel(ui::Hotkey(j))).c_str());
                 return ui::refresh();
             }
             moved = j;
@@ -174,10 +174,10 @@ void rebindHotkey(ui::Hotkey h) {
         ui::settings.keys[int(h)] = vk;
         save();
         if (moved >= 0)
-            util::notify("%s: %s (%s moves to %s)", ui::hotkeyLabel(h), ui::keyName(vk).c_str(),
-                         ui::hotkeyLabel(ui::Hotkey(moved)), ui::keyName(ui::hotkey(ui::Hotkey(moved))).c_str());
+            util::notify("%s: %s (%s moves to %s)", i18n::tr(ui::hotkeyLabel(h)).c_str(), ui::keyName(vk).c_str(),
+                         i18n::tr(ui::hotkeyLabel(ui::Hotkey(moved))).c_str(), ui::keyName(ui::hotkey(ui::Hotkey(moved))).c_str());
         else
-            util::notify("%s: %s", ui::hotkeyLabel(h), ui::keyName(vk).c_str());
+            util::notify("%s: %s", i18n::tr(ui::hotkeyLabel(h)).c_str(), ui::keyName(vk).c_str());
         ui::refresh();
     });
 }
@@ -207,7 +207,7 @@ void clearHotkey(ui::Hotkey h) {
         bool taken = keybinds::keyUsed(VK_INSERT, -1, &who);
         for (int j = 0; j < int(ui::Hotkey::Count) && !taken; ++j)
             if (j != int(h) && ui::hotkey(ui::Hotkey(j)) == VK_INSERT)
-                taken = true, who = util::fmt("Insert is the %s hotkey", ui::hotkeyLabel(ui::Hotkey(j)));
+                taken = true, who = util::fmt("Insert is the %s hotkey", i18n::tr(ui::hotkeyLabel(ui::Hotkey(j))).c_str());
         if (taken)
             util::notify("%s: Reload Plugins keeps its key", who.c_str());
         else
@@ -217,7 +217,7 @@ void clearHotkey(ui::Hotkey h) {
     ui::settings.pads[int(h)] = 0;
     save();
     const std::string v = hotkeyValue(h);
-    util::notify("%s cleared: %s", ui::hotkeyLabel(h), v == "-" ? i18n::tr("no key").c_str() : v.c_str());
+    util::notify("%s cleared: %s", i18n::tr(ui::hotkeyLabel(h)).c_str(), v == "-" ? i18n::tr("no key").c_str() : v.c_str());
     ui::refresh();
 }
 
@@ -227,7 +227,7 @@ bool hotkeyUses(int vk, std::string* who) {
     if (vk <= 0) return false;
     for (int j = 0; j < int(ui::Hotkey::Count); ++j)
         if (ui::hotkey(ui::Hotkey(j)) == vk) {
-            if (who) *who = util::fmt("%s is the %s hotkey", ui::keyName(vk).c_str(), ui::hotkeyLabel(ui::Hotkey(j)));
+            if (who) *who = util::fmt("%s is the %s hotkey", ui::keyName(vk).c_str(), i18n::tr(ui::hotkeyLabel(ui::Hotkey(j))).c_str());
             return true;
         }
     return false;
@@ -235,12 +235,12 @@ bool hotkeyUses(int vk, std::string* who) {
 bool hotkeyUsesPad(int combo, std::string* who) {
     std::string w;
     if (ui::reservedPad(combo, &w)) {
-        if (who) *who = util::fmt("%s is %s", ui::padComboName(combo).c_str(), w.c_str());
+        if (who) *who = util::fmt("%s is %s", ui::padComboName(combo).c_str(), i18n::tr(w).c_str());
         return true;
     }
     for (int j = 0; j < int(ui::Hotkey::Count); ++j)
         if (ui::padCombo(ui::Hotkey(j)) == combo) {
-            if (who) *who = util::fmt("%s is the %s hotkey", ui::padComboName(combo).c_str(), ui::hotkeyLabel(ui::Hotkey(j)));
+            if (who) *who = util::fmt("%s is the %s hotkey", ui::padComboName(combo).c_str(), i18n::tr(ui::hotkeyLabel(ui::Hotkey(j))).c_str());
             return true;
         }
     return false;
@@ -261,7 +261,10 @@ void load() {
     // The 2026 holiday edition starts in the Christmas theme once; a theme picked after that is kept.
     if (!ini.geti("holiday_2026", 0)) s.accent = ui::kChristmasAccent;
     s.showLogo = ini.geti("show_logo", s.showLogo) != 0;
-    s.snow = ini.geti("snow", s.snow) != 0;
+    // 0.11.1: off by default, for everyone once: it repainted the whole overlay 20 times a second while the menu was open.
+    // Kept as snow2, so a settings.ini that saved snow=1 under the old default doesn't turn it back on; switching it on
+    // in Settings > Appearance keeps it on.
+    s.snow = ini.geti("snow2", s.snow) != 0;
     s.showHints = ini.geti("show_hints", s.showHints) != 0;
     s.pricedown = ini.geti("pricedown_headings", s.pricedown) != 0;
     s.textNudge = std::max(-0.3f, std::min(0.3f, ini.getf("text_nudge", s.textNudge)));
@@ -307,7 +310,7 @@ void load() {
         s.keys[i] = 0;
         util::log("settings: %s = %s is %s; using %s instead", ui::hotkeyIniKey(h), was.c_str(), who.c_str(),
                   ui::keyName(ui::hotkey(h)).c_str());
-        util::toast("%s: %s is %s, so it's %s now", ui::hotkeyLabel(h), was.c_str(), who.c_str(), ui::keyName(ui::hotkey(h)).c_str());
+        util::toast("%s: %s is %s, so it's %s now", i18n::tr(ui::hotkeyLabel(h)).c_str(), was.c_str(), i18n::tr(who).c_str(), ui::keyName(ui::hotkey(h)).c_str());
     }
     addons::readSettings(ini);
     // Clean recording mode always starts off, so a fresh game never hides the menu's notifications.
@@ -324,7 +327,7 @@ void save() {
     ini.set("theme_file", ui::themeFile(s.accent));
     ini.seti("holiday_2026", 1);
     ini.seti("show_logo", s.showLogo);
-    ini.seti("snow", s.snow);
+    ini.seti("snow2", s.snow);
     ini.seti("show_hints", s.showHints);
     ini.seti("pricedown_headings", s.pricedown);
     ini.set("language", s.language.empty() ? "en-US" : s.language);
@@ -339,21 +342,21 @@ void save() {
         ini.set(padIniKey(ui::Hotkey(i)).c_str(), s.pads[i] ? ui::padComboName(s.pads[i], true) : std::string(i ? "none" : "auto"));
     }
     addons::writeSettings(ini);
-    ini.save(path(), "# Kerosene settings (written by the menu; safe to edit while the game is closed)\n"
-                     "# Hotkeys (menu_key, clean_key, ghost_key, noclip_key, first_person_key, waypoint_key, undo_teleport_key,\n"
-                     "# auto_drive_key, vehicle_jump_key, restore_character_key): F1-F12, B-Z (not W/A/S/D), 0-9, Home, End,\n"
-                     "# Page Up, Page Down, Delete, Insert (once ViceHook's plugin reload has another key), Num 9, Num *, Num /,\n"
-                     "# Num -, Num +, Num ., Scroll Lock, Pause, ; ' , . / [ ] =, none (no key; not for menu_key),\n"
-                     "# or auto (F7/F8/F9/F11/F5; F6/F10/F9/F11/F5 under darner;\n"
-                     "# F4/F3/F1/F11/F12 under larp; F5/F8/Home/F11/F12 under Nerr; F4/F2/Home/F11/End under MiniXS;\n"
-                     "# F4/F3/F2/F11/F12 under Vodka). Not the emulator's own keys: darner F1-F3/F7/F8, larp F2/F5-F10,\n"
-                     "# Nerr F1-F4/F6/F7/F9/F10, MiniXS F1/F3/F5-F8/F10/F12, Vodka F5-F10.\n"
-                     "# Pad combos (menu_pad, clean_pad, ...: two buttons held together): two of A B X Y LB RB LT RT LS RS\n"
-                     "# View Menu Up Down Left Right, as RB+Left; none (menu_pad: auto, RB+Left). Not RB+Right (ViceMenu's).\n"
-                     "# Reload Plugins: its key is ViceHook's own (ViceHook.ini beside ViceHook.dll: [keys] reload_key=Insert, or\n"
-                     "# none); reload_plugins_pad is Kerosene's.\n"
-                     "# Key Bindings: keybind.N=<[Ctrl+][Alt+][Shift+]key, or none>|<pad combo, or none>|<when: 0 always, 1 on\n"
-                     "# foot, 2 in a vehicle>|<keep from game: 0/1>|<page>|<row> (the page and row by their English names).\n");
+    ini.saveSoon(path(), "# Kerosene settings (written by the menu; safe to edit while the game is closed)\n"
+                         "# Hotkeys (menu_key, clean_key, ghost_key, noclip_key, first_person_key, waypoint_key, undo_teleport_key,\n"
+                         "# auto_drive_key, vehicle_jump_key, restore_character_key): F1-F12, B-Z (not W/A/S/D), 0-9, Home, End,\n"
+                         "# Page Up, Page Down, Delete, Insert (once ViceHook's plugin reload has another key), Num 9, Num *, Num /,\n"
+                         "# Num -, Num +, Num ., Scroll Lock, Pause, ; ' , . / [ ] =, none (no key; not for menu_key),\n"
+                         "# or auto (F7/F8/F9/F11/F5; F6/F10/F9/F11/F5 under darner;\n"
+                         "# F4/F3/F1/F11/F12 under larp; F5/F8/Home/F11/F12 under Nerr; F4/F2/Home/F11/End under MiniXS;\n"
+                         "# F4/F3/F2/F11/F12 under Vodka). Not the emulator's own keys: darner F1-F3/F7/F8, larp F2/F5-F10,\n"
+                         "# Nerr F1-F4/F6/F7/F9/F10, MiniXS F1/F3/F5-F8/F10/F12, Vodka F5-F10.\n"
+                         "# Pad combos (menu_pad, clean_pad, ...: two buttons held together): two of A B X Y LB RB LT RT LS RS\n"
+                         "# View Menu Up Down Left Right, as RB+Left; none (menu_pad: auto, RB+Left). Not RB+Right (ViceMenu's).\n"
+                         "# Reload Plugins: its key is ViceHook's own (ViceHook.ini beside ViceHook.dll: [keys] reload_key=Insert, or\n"
+                         "# none); reload_plugins_pad is Kerosene's.\n"
+                         "# Key Bindings: keybind.N=<[Ctrl+][Alt+][Shift+]key, or none>|<pad combo, or none>|<when: 0 always, 1 on\n"
+                         "# foot, 2 in a vehicle>|<keep from game: 0/1>|<page>|<row> (the page and row by their English names).\n");
 }
 
 int buildMenu() {
@@ -606,7 +609,7 @@ int buildMenu() {
             });
         for (const NativeCheck& c : kChecks) {
             bool ok = c.id == 0 || game::nativeOk(c.id);
-            m.info(util::fmt("%s: %s", c.feature, c.name), ok ? "Bound in this game build." : "NOT found in this game build: the feature can't work.",
+            m.info(util::fmt("%s: %s", i18n::tr(c.feature).c_str(), c.name), ok ? "Bound in this game build." : "NOT found in this game build: the feature can't work.",
                    [ok] { return i18n::tr(ok ? "bound" : "MISSING"); });
             if (!ok) m.na();
         }
@@ -671,6 +674,17 @@ int buildMenu() {
               "the Protagonist Swap Mod by Sweet-Victory, VIper's Ped Shared Assets and DurtyFree's GTA VI data dumps. No code taken.")
         .info("LarpCity Controller", "The report behind the controller fix, with the setting that showed it: TreehunterAPP "
               "(Discord).")
+        .info("Performance Reports", "The 0.11.1 stutter and FPS fix: nathanielpj90-ctrl (#116, with the cause, and pull "
+              "request #117), GoodSmarts (pull request #124), Syarx (#66), Eisbrecher17, olegend965 and BryanHf2 (#119), "
+              "Gage97022751 (#123), PizzaTimeLOL (#135), on github.com/ACDevkit/Kerosene.")
+        .info("0.11.1 Fixes", "Heat during a chase: Gamen0ut, pull request #114 (issue #113). Density None that empties the "
+              "streets: akarakalp, pull request #111, reported by ryleymcc (issue #52). Deleting a vehicle you sit in: "
+              "akarakalp, pull request #112. The menu over a black screen: DeVerino-DVR, the cause and fix (issue #47, "
+              "reported by lol9h). The menu twice with Lossless Scaling: SgtBlade and BlueRigby (issue #61). DualSense "
+              "adaptive triggers under LarpCity: fentmonster (issue #108).")
+        .info("Vehicles Overhaul", "The 0.11.1 Mod Shop, Wheels & Tires and Saved Vehicles: Gamen0ut (pull request #133, the game's own part "
+              "lists, found in game), fraustiz (#128, the method, from menyoo-dx12), kellne (#86), Maksim1235678901 (#130). The "
+              "check that every vehicle is listed: DurtyFree's GTA VI data dumps.")
         .info("Key Bindings", "Any key or combination such as Alt+E running a menu row with the menu closed: Gamen0ut, pull request "
               "#109.")
         .info("Reload Plugins Key", "ViceHook's plugin reload on a key of your choice, or none (OptiScaler's overlay is on Insert "

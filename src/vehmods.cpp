@@ -9,6 +9,7 @@
 // written, and nothing runs unless the lab file asks.
 #include "kerosene.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace vmods {
@@ -225,6 +226,113 @@ bool addPart(const Info& info, uint64_t def) {
     }
 }
 
+// The parts a car accepts (issue #128 by fraustiz; the method from menyoo-dx12 v3.1.x, MIT, max_out_vehicle_lsc_mods):
+// the game lists them for the car's ECS id, slot by slot, into { u32 capacity; u32 count; u32* data }, the data freed
+// with the game's own free. Build 1.0.2.1 only, every call under SEH.
+namespace {
+constexpr uint64_t kSlotListRva = 0x03816DB0;   // (u32 ecs, List* out): the car's slots
+constexpr uint64_t kSlotPartsRva = 0x03817190;  // (u32 ecs, u32 slot, List* out): the parts for a slot
+constexpr uint64_t kListFreeRva = 0x04D9C130;   // (void* data)
+struct GameList { uint32_t capacity, count; uint64_t data, spare[2]; };
+using SlotListFn = void(__fastcall*)(uint32_t, GameList*);
+using SlotPartsFn = void(__fastcall*)(uint32_t, uint32_t, GameList*);
+using ListFreeFn = void(__fastcall*)(uint64_t);
+int g_listOk = 0;  // 0 unchecked, 1 usable, -1 not (off build, or a fault: never again this session)
+
+bool listOk() {
+    if (!g_listOk) g_listOk = check() && executable(kSlotListRva) && executable(kSlotPartsRva) && executable(kListFreeRva) ? 1 : -1;
+    return g_listOk > 0;
+}
+
+// -1: the call faulted. Otherwise the count (at most cap copied).
+int guardedList(uint32_t ecs, uint32_t slotHash, bool slots, uint32_t* out, int cap) {
+    GameList l = {};
+    __try {
+        if (slots) reinterpret_cast<SlotListFn>(g_base + kSlotListRva)(ecs, &l);
+        else reinterpret_cast<SlotPartsFn>(g_base + kSlotPartsRva)(ecs, slotHash, &l);
+        int n = 0;
+        if (l.count && pointerLike(l.data)) {
+            n = int(l.count < uint32_t(cap) ? l.count : uint32_t(cap));
+            for (int i = 0; i < n; ++i) out[i] = reinterpret_cast<const uint32_t*>(l.data)[i];
+        }
+        if (l.data) reinterpret_cast<ListFreeFn>(g_base + kListFreeRva)(l.data);
+        return n;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+}
+
+bool readList(const Info& info, uint32_t slotHash, bool slots, std::vector<uint32_t>* out) {
+    out->clear();
+    if (!info.ecs || !listOk()) return false;
+    constexpr int kCap = 512;
+    uint32_t buf[kCap];
+    const int n = guardedList(info.ecs, slotHash, slots, buf, kCap);
+    if (n < 0) {
+        g_listOk = -1;
+        util::log("vmods: the game's part list faulted: switched off for this session");
+        return false;
+    }
+    out->assign(buf, buf + n);
+    return true;
+}
+}  // namespace
+
+bool slotList(const Info& info, std::vector<uint32_t>* out) { return readList(info, 0, true, out); }
+bool slotParts(const Info& info, uint32_t slotHash, std::vector<uint32_t>* out) { return readList(info, slotHash, false, out); }
+
+// The whole mod item catalog (0.11.1): the same walk as the paint catalog's, keeping every mod item with the slot its meta
+// names (+0x10 meta, slot hash at +0x0C; the paint catalog checks it against the game's own slot native). One guarded pass,
+// no C++ objects inside __try.
+namespace {
+int guardedCatalog(CatalogItem* out, int cap, uint32_t* total) {
+    *total = 0;
+    __try {
+        const uint64_t cat = *reinterpret_cast<const uint64_t*>(g_base + kModItemCatalogRva);
+        const uint64_t db = *reinterpret_cast<const uint64_t*>(g_base + kItemDatabaseBaseRva);
+        if (!pointerLike(cat) || !pointerLike(db)) return -1;
+        const uint32_t count = *reinterpret_cast<const uint32_t*>(cat + 0x14);
+        const uint64_t offsetsAt = *reinterpret_cast<const uint64_t*>(cat + 0x18);
+        *total = count;
+        if (count == 0 || count > 262144 || !pointerLike(offsetsAt)) return -1;
+        const auto* offsets = reinterpret_cast<const uint32_t*>(offsetsAt);
+        int n = 0;
+        for (uint32_t i = 0; i < count && n < cap; ++i) {
+            const uint32_t off = offsets[i];
+            if (!off) continue;
+            const auto* e = reinterpret_cast<const uint8_t*>(db + off);
+            if (e[0x19] != 1) continue;  // not a mod item
+            const uint32_t hash = *reinterpret_cast<const uint32_t*>(e + 0x20);
+            if (!hash) continue;
+            const uint64_t meta = *reinterpret_cast<const uint64_t*>(e + 0x10);
+            out[n].hash = hash;
+            out[n].def = db + off;
+            out[n].slot = pointerLike(meta) ? *reinterpret_cast<const uint32_t*>(meta + 0x0C) : 0;
+            ++n;
+        }
+        return n;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+}
+}  // namespace
+
+bool catalog(std::vector<CatalogItem>* out) {
+    out->clear();
+    if (!check()) return false;
+    constexpr int kCap = 131072;
+    std::vector<CatalogItem> buf(kCap);
+    uint32_t total = 0;
+    const int n = guardedCatalog(buf.data(), kCap, &total);
+    if (n < 0) {
+        util::log("vmods: the mod item catalog couldn't be read (%u entries)", total);
+        return false;
+    }
+    out->assign(buf.begin(), buf.begin() + n);
+    util::log("vmods: mod item catalog: %u entries, %d mod items%s", total, n, n >= kCap ? " (the list was full: some are missing)" : "");
+    return true;
+}
+
 namespace {
 bool paintSlot(uint32_t s) { return s == 0xFDB508CBu || s == 0x96853611u || s == 0x5A3D8325u || s == 0x32A87BF6u; }
 uint8_t toByte(int32_t v) { return uint8_t(v < 0 ? 0 : v > 255 ? 255 : v); }
@@ -315,6 +423,19 @@ const std::vector<PaintItem>& paints() {
     return list;
 }
 
+bool itemColour(uint32_t item, uint8_t* r, uint8_t* g, uint8_t* b) {
+    if (!item || !nativeExists(kPaintRgbNative)) return false;
+    alignas(16) int32_t cr = 0, cg = 0, cb = 0;
+    nativeInit(kPaintRgbNative);
+    nativePush64(item);
+    nativePush64(reinterpret_cast<uint64_t>(&cr));
+    nativePush64(reinterpret_cast<uint64_t>(&cg));
+    nativePush64(reinterpret_cast<uint64_t>(&cb));
+    if ((nativeCall()[0] & 0xFF) == 0) return false;
+    *r = toByte(cr), *g = toByte(cg), *b = toByte(cb);
+    return true;
+}
+
 const PaintItem* nearestPaint(uint32_t slotHash, int r, int g, int b) {
     const PaintItem* best = nullptr;
     int64_t bestDist = INT64_MAX;
@@ -331,30 +452,86 @@ const PaintItem* nearestPaint(uint32_t slotHash, int r, int g, int b) {
     return best;
 }
 
-#else  // the simulator, and builds that aren't MSVC
-bool inspect(const Entity&, Info* out) {
-    *out = Info{};
+#else  // the simulator, and builds that aren't MSVC: nothing, unless a simulator test turns its stand-in on (sim())
+struct SimMods {
+    bool on = false;
+    uint32_t kit = 0;
+    std::map<uint32_t, std::vector<uint32_t>> slots;
+    void (*add)(uint64_t car, uint32_t item) = nullptr;
+    std::vector<uint32_t> (*fitted)(uint64_t car) = nullptr;
+    std::vector<CatalogItem> catalog;
+};
+SimMods& sim() {
+    static SimMods s;
+    return s;
+}
+void simReset(bool on, uint32_t kit) {
+    sim() = SimMods{};
+    sim().on = on;
+    sim().kit = kit;
+}
+void simSlot(uint32_t slot, const std::vector<uint32_t>& parts) { sim().slots[slot] = parts; }
+bool simListed(uint32_t item) {
+    for (const auto& kv : sim().slots)
+        if (std::find(kv.second.begin(), kv.second.end(), item) != kv.second.end()) return true;
     return false;
 }
-bool slot(const Info&, uint32_t, uint32_t* out) {
+void simCatalogItem(uint32_t hash, uint32_t slot) { sim().catalog.push_back({hash, slot, hash}); }
+void simHooks(void (*add)(uint64_t, uint32_t), std::vector<uint32_t> (*fitted)(uint64_t)) {
+    sim().add = add;
+    sim().fitted = fitted;
+}
+bool inspect(const Entity& e, Info* out) {
+    *out = Info{};
+    if (!sim().on) return false;
+    out->entity = e.a;
+    out->ecs = 1;
+    out->compC1E = e.a;  // the car, for parts() and addPart()
+    return true;
+}
+bool slot(const Info&, uint32_t, uint32_t* out) {  // the slot reader: the simulator answers the native instead
     *out = 0;
     return false;
 }
-uint32_t kit(const Info&) { return 0; }
-bool parts(const Info&, std::vector<Part>* out) {
+uint32_t kit(const Info&) { return sim().on ? sim().kit : 0; }
+bool parts(const Info& info, std::vector<Part>* out) {
     out->clear();
-    return false;
+    if (!sim().on || !sim().fitted) return false;
+    for (uint32_t h : sim().fitted(info.compC1E)) out->push_back({h, h});
+    return true;
 }
-bool addPart(const Info&, uint64_t) { return false; }
-bool findItems(const uint32_t*, int n, uint64_t* out) {
-    for (int k = 0; k < n; ++k) out[k] = 0;
-    return false;
+bool addPart(const Info& info, uint64_t def) {
+    if (!sim().on || !sim().add || !def) return false;
+    sim().add(info.compC1E, uint32_t(def));
+    return true;
+}
+bool slotList(const Info&, std::vector<uint32_t>* out) {
+    out->clear();
+    if (!sim().on) return false;
+    for (const auto& kv : sim().slots) out->push_back(kv.first);
+    return true;
+}
+bool slotParts(const Info&, uint32_t s, std::vector<uint32_t>* out) {
+    out->clear();
+    if (!sim().on) return false;
+    const auto it = sim().slots.find(s);
+    if (it != sim().slots.end()) *out = it->second;
+    return true;
+}
+bool findItems(const uint32_t* hashes, int n, uint64_t* out) {  // the simulator's definitions are the hashes themselves
+    for (int k = 0; k < n; ++k) out[k] = sim().on ? hashes[k] : 0;
+    return sim().on;
+}
+bool catalog(std::vector<CatalogItem>* out) {
+    *out = sim().catalog;
+    return sim().on;
 }
 const std::vector<PaintItem>& paints() {
     static const std::vector<PaintItem> none;
     return none;
 }
 const PaintItem* nearestPaint(uint32_t, int, int, int) { return nullptr; }
+bool itemColour(uint32_t, uint8_t*, uint8_t*, uint8_t*) { return false; }
 #endif
 
 }  // namespace vmods

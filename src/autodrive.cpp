@@ -265,10 +265,10 @@ void begin(Target t, const Vector3& to, const std::string& label) {
     if (!v.valid() || !driving(me, v)) return util::notify("Get in the driver's seat first");
     g_kind = kindOf(v);
     if (t == Target::Wander && g_kind != Kind::Car) return util::notify("Cruise Around works in cars only");
-    if (g_kind == Kind::Heli && !game::nativeOk(kHeliMission)) return util::notify("%s: not available in this game build", kindName(g_kind));
-    if (g_kind == Kind::Plane && !game::nativeOk(kPlaneMission)) return util::notify("%s: not available in this game build", kindName(g_kind));
-    if (g_kind == Kind::Boat && !game::nativeOk(kBoatMission)) return util::notify("%s: not available in this game build", kindName(g_kind));
-    if (t == Target::Wander && !game::nativeOk(kWander)) return util::notify("%s: not available in this game build", "Cruise Around");
+    if (g_kind == Kind::Heli && !game::nativeOk(kHeliMission)) return util::notify("%s: not available in this game build", i18n::tr(kindName(g_kind)).c_str());
+    if (g_kind == Kind::Plane && !game::nativeOk(kPlaneMission)) return util::notify("%s: not available in this game build", i18n::tr(kindName(g_kind)).c_str());
+    if (g_kind == Kind::Boat && !game::nativeOk(kBoatMission)) return util::notify("%s: not available in this game build", i18n::tr(kindName(g_kind)).c_str());
+    if (t == Target::Wander && !game::nativeOk(kWander)) return util::notify("%s: not available in this game build", i18n::tr("Cruise Around").c_str());
     const Vector3 at = game::coords(v);
     if (t != Target::Wander && flatDist(at, to) < arriveAt()) return util::notify("You're already there");
     if (active()) TASK::CLEAR_PED_TASKS(me, FALSE, FALSE);

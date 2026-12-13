@@ -59,7 +59,7 @@ void hold(Ped p) {
 }
 
 std::string selName() {
-    if (!game::exists(g_sel)) return "none";
+    if (!game::exists(g_sel)) return i18n::tr("none");
     return models::prettyName(peds::nameOf(game::modelOf(g_sel)));
 }
 
@@ -142,7 +142,7 @@ int buildMenu() {
         .toggle("Scan Nearby Peds", &g_scan, "Keep a list of the peds around you, refreshed every second, to cycle through.")
         .integer("Scan Radius", &g_radius, 5, 150, 5, "%d m", "How far the scan looks.")
         .action("Next Ped", "Select the next ped in the scan (nearest first).", [] { select(+1); })
-        .val([] { int i = selIndex(); return g_list.empty() ? std::string("0 found") : util::fmt("%d / %zu", i + 1, g_list.size()); })
+        .val([] { int i = selIndex(); return g_list.empty() ? i18n::tr("0 found") : util::fmt("%d / %zu", i + 1, g_list.size()); })
         .action("Previous Ped", "Select the previous ped in the scan.", [] { select(-1); })
         .action("Select Aimed Ped", "Select the ped you aimed at: aim at them, open the menu and press this (within 20 s).", [] {
             Entity e = game::recentAimedPed(20.0);
@@ -201,7 +201,7 @@ int buildMenu() {
         .action("Give Weapons", "Give the selected ped the weapon set above (replaces what it carries).", [] {
             if (!needSel()) return;
             game::giveWeaponSet(g_sel, g_weaponSet);
-            util::notify("Gave the %s set", game::kWeaponSetNames[g_weaponSet]);
+            util::notify("Gave the %s set", i18n::tr(game::kWeaponSetNames[g_weaponSet]).c_str());
         })
         // ---- behaviour ----
         .action("Next Outfit", "Swap the selected ped for the same character in its next outfit variant (_00 -> _01).",
@@ -279,7 +279,8 @@ void tick(double now) {
 void drawHud() {
     if (!g_marker || !game::exists(g_sel) || ui::hidden()) return;
     Vector3 head = game::coords(g_sel);
-    head.z += 1.25f + 0.06f * std::sin(float(util::now()) * 4.f);  // gentle bob
+    // gentle bob, stepped 10 times a second (0.11.1: moving every frame, it repainted the overlay every frame)
+    head.z += 1.25f + 0.06f * std::sin(float(std::floor(util::now() * 10.0) / 10.0) * 4.f);
     float sx, sy;
     if (!game::worldToScreen(head, &sx, &sy)) return;
     const uint32_t a = ui::accent(), b = ui::accent2();

@@ -292,12 +292,20 @@ bool icontains(std::wstring s, const wchar_t* what) {
     return s.find(what) != std::wstring::npos;
 }
 
-// Pads present now that devs doesn't have open yet.
-void scan(std::vector<Dev>& devs) {
+// HID devices already found not to be a pad Kerosene reads (keyboards, mice, headsets, a pad's other collections): never
+// opened again (0.11.1: every one was opened and asked for its attributes on every look, every 2 s, for as long as
+// Kerosene ran). A device keeps its path while it's plugged in, and gets the same one back when it's plugged in again.
+std::vector<std::wstring> g_notPads;  // reader thread only
+std::vector<std::wstring> g_lastPaths;  // every HID device the last look found, sorted (reader thread only)
+
+// Pads present now that devs doesn't have open yet. True when the set of HID devices changed since the last look (one
+// plugged in or out): the reader then asks XInput again too.
+bool scan(std::vector<Dev>& devs) {
     GUID hid;
     HidD_GetHidGuid(&hid);
     HDEVINFO set = SetupDiGetClassDevsW(&hid, nullptr, nullptr, DIGCF_PRESENT | DIGCF_DEVICEINTERFACE);
-    if (set == INVALID_HANDLE_VALUE) return;
+    if (set == INVALID_HANDLE_VALUE) return false;
+    std::vector<std::wstring> paths;
     SP_DEVICE_INTERFACE_DATA ifd{};
     ifd.cbSize = sizeof(ifd);
     for (DWORD i = 0; SetupDiEnumDeviceInterfaces(set, nullptr, &hid, i, &ifd); ++i) {
@@ -309,26 +317,35 @@ void scan(std::vector<Dev>& devs) {
         detail->cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W);
         if (!SetupDiGetDeviceInterfaceDetailW(set, &ifd, detail, need, nullptr, nullptr)) continue;
         const std::wstring path = detail->DevicePath;
+        paths.push_back(path);
         bool have = false;
         for (const Dev& d : devs) have = have || d.path == path;
         if (have) continue;
+        if (std::find(g_notPads.begin(), g_notPads.end(), path) != g_notPads.end()) continue;
         // Attributes first, with no access asked (keyboards and mice can be opened this way too, harmlessly).
         HANDLE probe = CreateFileW(path.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
         if (probe == INVALID_HANDLE_VALUE) continue;
         HIDD_ATTRIBUTES at{};
         at.Size = sizeof(at);
-        const Kind kind = HidD_GetAttributes(probe, &at) ? kindOf(at.VendorID, at.ProductID) : kOther;
+        const bool known = HidD_GetAttributes(probe, &at) != FALSE;
+        const Kind kind = known ? kindOf(at.VendorID, at.ProductID) : kOther;
         // Only the pad's main collection (usage page 1, gamepad 5 or joystick 4): a pad can have others.
-        bool padCollection = false;
+        bool padCollection = false, capsRead = false;
         PHIDP_PREPARSED_DATA pp = nullptr;
         HIDP_CAPS caps{};
         if (kind != kOther && HidD_GetPreparsedData(probe, &pp)) {
-            if (HidP_GetCaps(pp, &caps) == HIDP_STATUS_SUCCESS)
+            if (HidP_GetCaps(pp, &caps) == HIDP_STATUS_SUCCESS) {
+                capsRead = true;
                 padCollection = caps.UsagePage == 0x01 && (caps.Usage == 0x05 || caps.Usage == 0x04);
+            }
             HidD_FreePreparsedData(pp);
         }
         CloseHandle(probe);
-        if (kind == kOther || !padCollection) continue;
+        if (kind == kOther || !padCollection) {
+            // Remembered as no pad only when the device answered (a read that failed is tried again at the next look).
+            if (known && (kind == kOther || capsRead) && g_notPads.size() < 512) g_notPads.push_back(path);
+            continue;
+        }
         Dev d;
         d.path = path;
         d.kind = kind;
@@ -354,10 +371,16 @@ void scan(std::vector<Dev>& devs) {
         devs.push_back(std::move(d));
     }
     SetupDiDestroyDeviceInfoList(set);
+    // Changed: a device came or went since the last look (a pad that can't be opened, tried again each time, isn't news).
+    std::sort(paths.begin(), paths.end());
+    const bool changed = paths != g_lastPaths;
+    g_lastPaths = std::move(paths);
+    return changed;
 }
 
 void emuWrite(ULONGLONG now);
 void xinputLook(ULONGLONG now);
+ULONGLONG g_xinputNext = 0;  // when the reader asks XInput again (xinputLook); 0: at its next pass
 
 void threadBody() {
     std::vector<Dev> devs;
@@ -372,8 +395,8 @@ void threadBody() {
         const bool idle = now > wanted && now - wanted > 3000;
         if (idle && (!g_emuOn.load() || instance::otherCopyOwns())) break;
         if (now >= nextScan) {
-            nextScan = now + 2000;  // pads come and go: look for new ones every 2 s
-            scan(devs);
+            nextScan = now + 5000;  // pads come and go: look for new ones every 5 s (0.11.1: 2 s)
+            if (scan(devs)) g_xinputNext = 0;  // a device came or went: is an XInput pad there now?
         }
         // Start a read on every pad that has none running.
         for (Dev& d : devs) {
@@ -1287,12 +1310,13 @@ uint32_t toGameInput(WORD x) {
     return g;
 }
 
-// Reader thread: is an XInput pad there (a real Xbox pad, DS4Windows, Steam Input)? Every 2 s, through the XInput
-// DLL's own function (an empty slot takes about a millisecond to answer: here, never on the game's frame).
-ULONGLONG g_xinputNext = 0;
+// Reader thread: is an XInput pad there (a real Xbox pad, DS4Windows, Steam Input)? Through the XInput DLL's own function
+// (an empty slot takes about a millisecond to answer: here, never on the game's frame). 0.11.1: when a HID device came or
+// went (scan; an Xbox pad is one too), and every 30 s, not every 2 s: an empty slot is slow because XInput looks for the
+// device, and the layer's own XInput calls wait on that.
 void xinputLook(ULONGLONG now) {
     if (now < g_xinputNext) return;
-    g_xinputNext = now + 2000;
+    g_xinputNext = now + 30000;
     auto get = reinterpret_cast<DWORD(WINAPI*)(DWORD, void*)>(g_xinputRaw.load());
     if (!get) return;
     bool any = false;
@@ -1553,9 +1577,8 @@ constexpr int kOwnReaderCount = int(sizeof(kOwnReaders) / sizeof(kOwnReaders[0])
 // Script thread, every 2 s: what the layer reads itself (g_layerOwn). SDL3.dll can load late; the program is read once.
 ULONGLONG g_lookNext = 0;
 int g_readersFound = -1;  // -1 not looked yet; else bit i: kOwnReaders[i] is in the program
-void layerLook(ULONGLONG now) {
-    if (now < g_lookNext) return;
-    g_lookNext = now + 2000;
+// The layer's own pad readers (bit i: kOwnReaders[i]), read from its program once.
+int ownReaders() {
     if (g_readersFound < 0) {
         g_readersFound = 0;
         for (int i = 0; i < kOwnReaderCount; ++i) {
@@ -1567,6 +1590,12 @@ void layerLook(ULONGLONG now) {
             if (r > 0) g_readersFound |= 1 << i;
         }
     }
+    return g_readersFound;
+}
+void layerLook(ULONGLONG now) {
+    if (now < g_lookNext) return;
+    g_lookNext = now + 2000;
+    ownReaders();
     unsigned own = 0;
     std::string why;
     if (GetModuleHandleW(L"SDL3.dll")) {
@@ -1602,6 +1631,67 @@ void layerLook(ULONGLONG now) {
                   kinds.c_str(), g_emuForce.load() ? " (pad_emulation=2 shows them anyway)" : "");
     if (own != kPadBits)
         util::log("pads: %s pads the layer doesn't read are shown to it as an Xbox pad", kinds.empty() ? "PlayStation and Switch Pro" : "the other");
+}
+
+// ---- SDL3.dll in a layer that reads PlayStation pads itself (0.11.1, #108) ----------------------------------------
+// larp's forks read DualSense and DualShock 4 pads over HID themselves, and send the adaptive triggers, the light bar,
+// the R2 notch and the PS5 rumble from that reader, but only without SDL3.dll: with it, SDL reads every pad and none of
+// that reaches the pad (#108, fentmonster: Kerosene's installer had put SDL3.dll there since 0.10.2; it no longer does,
+// and takes its own copy out). With SDL3.dll loaded, a reader of the layer's own in its program, not switched off, and
+// a PlayStation pad connected: one log line, and a notification once ever (settings.ini sdl3_note). Every 5 s until
+// it's decided, from the script thread.
+bool g_sdlNoteDone = false;
+ULONGLONG g_sdlNoteNext = 0;
+// The SDL3.dll Kerosene's installer put in from 0.10.2 to 0.11.0 (SDL 3.4.22, the same file in each zip): its size and
+// FNV-1a 64 of its bytes. Only that copy is worth a word: a layer's own SDL3.dll is the layer's choice.
+constexpr uint64_t kOurSdlSize = 2876416, kOurSdlFnv = 0x42527D4348259676ull;
+bool ourSdl(const wchar_t* path) {
+    HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return false;
+    LARGE_INTEGER size{};
+    bool ours = GetFileSizeEx(f, &size) && uint64_t(size.QuadPart) == kOurSdlSize;
+    if (ours) {
+        std::vector<unsigned char> buf(1 << 16);
+        uint64_t h = 14695981039346656037ull, total = 0;
+        DWORD got = 0;
+        while (ReadFile(f, buf.data(), DWORD(buf.size()), &got, nullptr) && got) {
+            for (DWORD i = 0; i < got; ++i) h = (h ^ buf[i]) * 1099511628211ull;
+            total += got;
+        }
+        ours = total == kOurSdlSize && h == kOurSdlFnv;
+    }
+    CloseHandle(f);
+    return ours;
+}
+
+void sdlNoteTick() {
+    if (g_sdlNoteDone) return;
+    const ULONGLONG now = GetTickCount64();
+    if (now < g_sdlNoteNext) return;
+    g_sdlNoteNext = now + 5000;
+    const HMODULE sdl = GetModuleHandleW(L"SDL3.dll");
+    if (!sdl || connectedFamily() != 1) return;  // SDL3.dll loads at start, a pad can come later: looked at again
+    g_sdlNoteDone = true;
+    if (!(ownReaders() & 1)) return;             // no PlayStation reader of the layer's own: SDL is how it reads them
+    for (const char* name : kOwnReaders[0].off)
+        if (name && switchOff(name)) return;     // switched off: SDL is the layer's way to read them
+    wchar_t path[MAX_PATH] = L"";
+    GetModuleFileNameW(sdl, path, MAX_PATH);
+    if (!ourSdl(path)) return;                   // the layer's own: its choice
+    util::log("pads: %s is the copy an earlier Kerosene installer put in, so the layer reads its pads through SDL and "
+              "its own PlayStation reader is off: a DualSense's adaptive triggers, light bar and PS5 rumble get nothing "
+              "(#108). update.bat or install.bat takes it out (an empty SDL3.keep beside it keeps it)",
+              util::toUtf8(path).c_str());
+    const std::wstring file = util::dataDir() + L"settings.ini";
+    util::Ini ini;
+    ini.load(file);
+    if (ini.geti("sdl3_note", 0) != 0) return;
+    ini.seti("sdl3_note", 1);
+    ini.save(file, nullptr);
+    util::notify("%s", i18n::tr("Your PlayStation pad's adaptive triggers and light bar are off: SDL3.dll in the layer's "
+                                "folder makes it read pads through SDL. Run update.bat, or delete that SDL3.dll "
+                                "(ViceHook.log says where)").c_str());
 }
 
 // ---- what the layer reads itself: seen in play ------------------------------------------------------------------
@@ -1937,6 +2027,7 @@ void tick() {
     giInstall();
     scanTick();
     emuTick();
+    sdlNoteTick();
     driveAssist();
 }
 

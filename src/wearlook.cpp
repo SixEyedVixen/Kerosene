@@ -10,7 +10,7 @@
 //    model and put on Jason or Lucia whole (head, hair, body and clothes) by the game's own whole-look dressing
 //    (looks::wearFrom, the routines Character Looks already uses, signature-checked and under SEH);
 //  * keeping it: the game dresses Jason or Lucia again on its own (a cutscene, a safe house, a respawn, a load, a
-//    wardrobe change). A watcher looks at the character twice a second, and when the parts that make them who they are
+//    wardrobe change). A watcher looks at the character once a second, and when the parts that make them who they are
 //    (head, body, hair: metaped::bodyPart / hair) aren't the look's any more, puts the look back. No game code is
 //    patched, so nothing here can break the game's own dressing; the price is that the game's look can show for a moment.
 //    If the game keeps undoing it (more than 5 times in a minute, a scripted outfit), the watcher pauses and says so.
@@ -32,7 +32,7 @@
 //    from their story record, dresses them from their wardrobe, then takes off every piece still on them that is the
 //    look's and not their base or their wardrobe's, checks it again, watches them 6 s (the game can put pieces back),
 //    and rebuilds once more if a piece of the look's head or body stays. What they wear at the end is kept as them
-//    (<lead>_self) and logged. A guard then looks at a lead who has worn a look twice a second while they wear none:
+//    (<lead>_self) and logged. A guard then looks at a lead who has worn a look once a second while they wear none:
 //    a piece of the look back on them (a load of a save made in it, a safe house) comes off again. Every step and every
 //    piece is in ViceHook.log ("way back: ...").
 #include "kerosene.h"
@@ -42,10 +42,22 @@
 namespace wearlook {
 namespace {
 constexpr uint32_t kJason = 0x072B3FF4u, kLucia = 0xD058819Fu;
-constexpr double kEvery = 0.5;            // seconds between looks at the character
+constexpr double kEvery = 1.0;            // seconds between looks at the character (0.11.1: was 0.5)
 constexpr double kAgainAfter = 3.0;       // at least this long between two put-backs
 constexpr int kMostPerMinute = 5;         // more put-backs than this in a minute: the game is fighting it (pause)
 constexpr double kAfterControl = 4.0;     // seconds in control before a saved look goes on (after a load)
+// The guard (0.11.1, #116 #119 #123). It used to read every piece on the lead twice a second, and the whole wardrobe
+// inventory of both leads every 5 s, for as long as a look had ever been worn; and a piece it couldn't take off (one the
+// lead's own record has, a tattoo or make-up the look shares) sent it into rebuilding the lead again and again, each
+// build a stall of its own. Now: one read a second, the wardrobe only asked when a piece of the look is really there,
+// and a piece the game puts back after every fix is left alone, for good (kept in wear_look.ini as <lead>_settled).
+constexpr double kGuardEvery = 1.0;       // seconds between the guard's looks at a lead wearing no look
+constexpr int kSameAgain = 3;             // the same pieces back this many times, each soon after a fix: the game's (or the lead's own): left alone
+constexpr double kSameWithin = 60.0;      // "soon": back within this long of the last fix (a save loaded much later is a new relapse, not this)
+constexpr double kRetryHidden = 600.0;    // a hidden ped's read that failed is tried again after this long (and at once on your own Restore)
+constexpr int kGuardMost = 4;             // more fixes than this in kGuardWindow: paused (kept) until Restore, and said
+constexpr double kGuardWindow = 300.0;
+constexpr double kSelfSaveEvery = 30.0;   // what they wear without the look, written at most this often
 
 struct State { uint64_t model = 0; int look = 0; bool on = false; };
 State g_st[2];                      // 0 Lucia, 1 Jason
@@ -70,20 +82,36 @@ struct Back {
     std::vector<uint32_t> base;       // body pieces every ped of the lead's own model has: never taken off
     std::vector<metaped::Worn> self;  // what they wore when last seen with nothing of the look on them (the guard puts this back)
     double selfSaved = -1e9;
+    bool selfDirty = false;           // `self` changed since it was last written
     std::vector<metaped::Worn> before;  // every piece on them just before their first look went on: what Restore puts back exactly,
                                         // and pieces that are always theirs (a piece the look shares with them is never taken off)
     bool restored = false;              // Restore has put them back in `before` once: from then on it's them as last seen clean
-    std::vector<uint32_t> wardrobe;   // what their wardrobe says they wear (read again every few seconds)
+    std::vector<uint32_t> wardrobe;   // what their wardrobe says they wear (read when a piece of the look is seen, not on a timer)
     double wardrobeAt = -1e9;
+    bool wardrobeOk = false;          // the last read worked
     int bad = 0;                      // samples in a row with a piece of the look on them
-    int fixes = 0;                    // put-backs in the current minute
+    int fixes = 0;                    // the guard's put-backs in the current window (kGuardWindow)
     double winStart = 0;
     bool paused = false;
-    bool learning = false;              // the look's pieces are being read (once a session)
+    bool learning = false;              // the look's pieces are being read
+    double learnedAt = -1e9;            // when that was last asked (asked again after kRetryHidden if it found nothing)
     std::vector<uint32_t> chosen;     // clothes, accessories and hair you put on since (an outfit): never the look's to take off
+    // 0.11.1: pieces the guard fixed kSameAgain times and the game put straight back (the lead's own record has them, or a
+    // scripted outfit): never acted on by the guard again (Restore Original Character still takes them off). Cleared
+    // when a new look goes on.
+    std::vector<uint32_t> settled;
+    std::vector<uint32_t> lastFixed;  // the pieces the guard's last fix was for
+    int sameAgain = 0;                // times in a row those same pieces came back soon after a fix
+    double lastFixAt = -1e9;          // when the guard's last fix finished
+    int fixFailedInRow = 0;           // the guard's fixes in a row that didn't hold even at the time (restoreLead false)
+    uint64_t cleanSig = 0;            // what they wore when the guard last found them clean (nothing to do while it holds)
+    double baseTriedAt = -1e9;        // their own model's hidden ped last asked (a failure isn't retried on every fix)
+    uint64_t donorTried = 0;          // the look whose hidden ped was last asked (model ^ look), and when
+    double donorTriedAt = -1e9;
 };
 Back g_back[2];
 double g_backNext = 0;
+bool g_rebuildRefused = false;  // the last restoreLead's fresh build was refused (dead, no record): not the record's doing
 
 const char* whoName(int w) { return w == 1 ? "Jason" : "Lucia"; }
 std::wstring path() { return util::dataDir() + L"wear_look.ini"; }
@@ -137,8 +165,10 @@ void load() {
         g_back[w].base = items(k + "_base");
         g_back[w].before = pieces(k + "_before");
         g_back[w].restored = ini.geti(k + "_restored", 0) != 0;
+        g_back[w].paused = ini.geti(k + "_paused", 0) != 0;
         g_back[w].self = pieces(k + "_self");
         g_back[w].chosen = items(k + "_chosen");
+        g_back[w].settled = items(k + "_settled");
     }
 }
 std::string snapList(const std::vector<metaped::Worn>& v) {
@@ -173,8 +203,10 @@ void save() {
         ini.set(k + "_base", list(g_back[w].base));
         ini.set(k + "_before", snapList(g_back[w].before));
         ini.seti(k + "_restored", g_back[w].restored ? 1 : 0);
+        ini.seti(k + "_paused", g_back[w].paused ? 1 : 0);
         ini.set(k + "_self", snapList(g_back[w].self));
         ini.set(k + "_chosen", list(g_back[w].chosen));
+        ini.set(k + "_settled", list(g_back[w].settled));
     }
     ini.save(path(), "# Kerosene: Wear Their Look (Model Changer). Jason and Lucia each wear a character's look and stay themselves.\n");
 }
@@ -311,20 +343,30 @@ bool hiddenPieces(uint64_t model, int look, std::vector<metaped::Worn>* out) {
 void know(int w, const Ped& p) {
     Back& b = g_back[w];
     const State& st = g_st[w];
-    if (st.model && (b.donor.empty() || b.donorModel != st.model || b.donorLook != st.look)) {
+    // Each hidden ped is a ped built and deleted (a stall of its own): one that found nothing is asked again after
+    // kRetryHidden, or at once on your own Restore or Revert (0.11.1: it was tried again on every guard fix too).
+    const uint64_t lookKey = st.model ^ (uint64_t(uint32_t(st.look) + 1) * 0x9E3779B97F4A7C15ull);
+    const double t = util::now();
+    if (st.model && (b.donor.empty() || b.donorModel != st.model || b.donorLook != st.look) &&
+        (b.donorTried != lookKey || t - b.donorTriedAt > kRetryHidden)) {
+        b.donorTried = lookKey;
+        b.donorTriedAt = t;
         std::vector<metaped::Worn> v;
         if (hiddenPieces(st.model, st.look, &v)) {
             b.donor = itemsOf(v);
             b.donorModel = st.model;
             b.donorLook = st.look;
+            b.cleanSig = 0;  // checked again against the pieces just learned
             util::log("way back: %s's look %d is %zu pieces: %s", modelLabel(st.model).c_str(), st.look, v.size(), named(v).c_str());
             save();
         }
     }
-    if (b.base.empty() && game::exists(p)) {
+    if (b.base.empty() && t - b.baseTriedAt > kRetryHidden && game::exists(p)) {
+        b.baseTriedAt = t;
         std::vector<metaped::Worn> v;
         if (hiddenPieces(game::modelOf(p), -1, &v)) {
             b.base = itemsOf(v, true);
+            b.cleanSig = 0;
             util::log("way back: %s's model has %zu body pieces of its own", whoName(w), b.base.size());
             save();
         }
@@ -333,25 +375,43 @@ void know(int w, const Ped& p) {
 const std::vector<uint32_t>& wardrobeOf(int w, bool fresh) {
     Back& b = g_back[w];
     if (fresh || util::now() - b.wardrobeAt > 5.0) {
-        b.wardrobe = wardrobe::wornItems();
+        b.wardrobe = wardrobe::wornItems(&b.wardrobeOk);
         b.wardrobeAt = util::now();
     }
     return b.wardrobe;
 }
+// A piece the way back can do something about: clothing, accessories and hair (off by item), and the head and body (a
+// fresh build). Tattoos, make-up and skin detail of the categories Kerosene has no name for come with the game's dressing
+// and a build doesn't change them (diffBefore: "never worth a build"); counted here they sent the guard into rebuilding
+// the lead for a piece no build removes (0.11.1).
+bool countable(uint32_t cat) { return metaped::listable(cat) || metaped::bodyPart(cat); }
+bool wasBefore(const Back& b, uint32_t item) {
+    return std::any_of(b.before.begin(), b.before.end(), [item](const metaped::Worn& y) { return y.item == item; });
+}
+// The look's pieces among `on` that aren't theirs, before their wardrobe is asked: not their base, not what they wore
+// before the look, not chosen since. For the guard (its checks and its own fixes) also only what it can do something
+// about (countable) and not what it left alone (settled); your own Restore and Revert still try everything, as before.
+void lookPieces(const Back& b, const std::vector<metaped::Worn>& on, std::vector<metaped::Worn>* out, bool guard) {
+    out->clear();
+    for (const metaped::Worn& x : on)
+        if (has(b.donor, x.item) && !has(b.base, x.item) && !has(b.chosen, x.item) && !wasBefore(b, x.item) &&
+            !(guard && (!countable(x.cat) || has(b.settled, x.item))))
+            out->push_back(x);
+}
 // What's on p (lead w) that is the look's and not theirs: a piece of the look's that isn't their base, their wardrobe's or
 // one they wore before the look went on. -1: nothing known to check by (the look's pieces not read yet), or the
-// ped unreadable now; else how many, listed in *left.
-int leftOver(int w, const Ped& p, std::vector<metaped::Worn>* left, bool freshWardrobe = false) {
+// ped unreadable now; else how many, listed in *left. The wardrobe (a walk of the whole inventory) is only read when
+// a piece of the look is there to check against it.
+int leftOver(int w, const Ped& p, std::vector<metaped::Worn>* left, bool freshWardrobe = false, bool guard = false) {
     left->clear();
     const Back& b = g_back[w];
     if (b.donor.empty()) return -1;  // (an exact list from a hidden ped, or one Restore worked out for itself just now)
     std::vector<metaped::Worn> on;
     if (!piecesOn(p, &on)) return -1;
+    lookPieces(b, on, left, guard);
+    if (left->empty()) return 0;
     const std::vector<uint32_t>& mine = wardrobeOf(w, freshWardrobe);
-    for (const metaped::Worn& x : on)
-        if (has(b.donor, x.item) && !has(b.base, x.item) && !has(mine, x.item) && !has(b.chosen, x.item) &&
-            !std::any_of(b.before.begin(), b.before.end(), [&x](const metaped::Worn& y) { return y.item == x.item; }))
-            left->push_back(x);
+    left->erase(std::remove_if(left->begin(), left->end(), [&mine](const metaped::Worn& x) { return has(mine, x.item); }), left->end());
     return int(left->size());
 }
 // Worker fiber: the look's pieces off lead w (on p): clothes, accessories and hair one by one, by item. False when a piece
@@ -371,8 +431,19 @@ bool takeOffPieces(int w, const Ped& p, const std::vector<metaped::Worn>& left) 
 // fresh build can change). False when the ped can't be read now.
 // body: a head or body piece differs (a fresh build's job); other: a piece of a category with no name differs (tattoos,
 // makeup, skin detail: the game's dressing brings them, a build doesn't change them, and they're never worth a build).
-struct Diff { std::vector<metaped::Worn> extra, missing; bool body = false, other = false; bool empty() const { return extra.empty() && missing.empty() && !body && !other; } };
-bool diffBefore(const std::vector<metaped::Worn>& want, const Ped& p, Diff* d) {
+// missingBody: body parts a build doesn't decide (nails, eyes, teeth, lashes, colouring) worn then and not now: put back
+// by their key like clothes. A nail job applied with Kerosene isn't in the story record, so no build ever gives it back:
+// counted as "the head or body differs" it failed every Restore and sent the guard into rebuilding the lead every half
+// second, every session (#116, nathanielpj90-ctrl: 15 fps and 675 hitches). One of those on them that isn't what they
+// wore is the build's (their record's): never worth a build either, unless it's the look's own (`b`: its pieces, less
+// the ones every ped of their model has).
+struct Diff {
+    std::vector<metaped::Worn> extra, missing, missingBody;
+    bool body = false, other = false;
+    bool kept = false;  // a body part the build gave them stays (it's the build's, or theirs wouldn't go back on): never redressed for
+    bool empty() const { return extra.empty() && missing.empty() && missingBody.empty() && !body && !other; }
+};
+bool diffBefore(const std::vector<metaped::Worn>& want, const Ped& p, Diff* d, const Back* b = nullptr) {
     *d = Diff{};
     std::vector<metaped::Worn> on;
     if (!piecesOn(p, &on)) return false;
@@ -380,32 +451,45 @@ bool diffBefore(const std::vector<metaped::Worn>& want, const Ped& p, Diff* d) {
     // A piece of a category that isn't clothing, an accessory or hair (the body, and the categories Kerosene has no name
     // for: tattoos, makeup, skin detail) comes with the build and the game's dressing, not one by one: in game
     // (2026-12-11) eight of them "didn't go back on" by key, 4 s of loads, and the next dressing brought them all.
-    auto sort = [d](const metaped::Worn& x, std::vector<metaped::Worn>& list) {
-        if (metaped::bodyPart(x.cat)) d->body = true;
+    for (const metaped::Worn& x : on) {
+        if (in(want, x.item)) continue;
+        if (metaped::buildPart(x.cat)) d->body = true;
+        else if (metaped::bodyPart(x.cat)) (b && has(b->donor, x.item) && !has(b->base, x.item) ? d->body : d->kept) = true;  // the look's: a build takes it
         else if (!metaped::listable(x.cat)) d->other = true;
-        else list.push_back(x);
-    };
-    for (const metaped::Worn& x : on)
-        if (!in(want, x.item)) sort(x, d->extra);
-    for (const metaped::Worn& x : want)
-        if (!in(on, x.item)) sort(x, d->missing);
+        else d->extra.push_back(x);
+    }
+    for (const metaped::Worn& x : want) {
+        if (in(on, x.item)) continue;
+        if (metaped::buildPart(x.cat)) d->body = true;
+        else if (metaped::bodyPart(x.cat)) d->missingBody.push_back(x);
+        else if (!metaped::listable(x.cat)) d->other = true;
+        else d->missing.push_back(x);
+    }
     return true;
 }
 // Worker fiber: lead w (on p) made to wear exactly what they wore before their first look, piece by piece: extra pieces
 // off by item, missing ones back on by their own key (loaded first). True when only the head or body (if anything)
 // still differs; *d says what's left.
+bool g_saidKept = false;  // said once per way back (each dressing checks again)
 bool exact(int w, const std::vector<metaped::Worn>& want, const Ped& p, Diff* d) {
     std::vector<uint32_t> tried;  // a piece that didn't go on isn't tried again (each try waits for its files)
+    const Back* look = &g_back[w];
+    auto untried = [&tried](std::vector<metaped::Worn>& v) {
+        v.erase(std::remove_if(v.begin(), v.end(), [&tried](const metaped::Worn& x) { return std::find(tried.begin(), tried.end(), x.item) != tried.end(); }),
+                v.end());
+    };
     for (int pass = 1; pass <= 3; ++pass) {
-        if (!diffBefore(want, p, d)) return false;
-        d->missing.erase(std::remove_if(d->missing.begin(), d->missing.end(),
-                                        [&tried](const metaped::Worn& x) { return std::find(tried.begin(), tried.end(), x.item) != tried.end(); }),
-                         d->missing.end());
-        if (d->extra.empty() && d->missing.empty()) break;
-        util::log("way back: %s against what they wore (pass %d): off %s; back on %s", whoName(w), pass,
-                  named(d->extra).c_str(), named(d->missing).c_str());
+        if (!diffBefore(want, p, d, look)) return false;
+        untried(d->missing);
+        untried(d->missingBody);
+        if (d->extra.empty() && d->missing.empty() && d->missingBody.empty()) break;
+        util::log("way back: %s against what they wore (pass %d): off %s; back on %s%s%s", whoName(w), pass,
+                  named(d->extra).c_str(), named(d->missing).c_str(), d->missingBody.empty() ? "" : "; body parts back on ",
+                  d->missingBody.empty() ? "" : named(d->missingBody).c_str());
         for (const metaped::Worn& x : d->extra) metaped::removeItem(p, x.item, nullptr);
-        for (const metaped::Worn& x : d->missing) {
+        std::vector<metaped::Worn> back = d->missing;
+        back.insert(back.end(), d->missingBody.begin(), d->missingBody.end());
+        for (const metaped::Worn& x : back) {
             tried.push_back(x.item);
             metaped::PieceKey k = x.key;
             if (x.keyAt < 0 && !metaped::pieceKey(p, x.item, &k)) {
@@ -420,11 +504,21 @@ bool exact(int w, const std::vector<metaped::Worn>& want, const Ped& p, Diff* d)
         }
         WAIT(300);
     }
-    // Only clothing, accessories and hair count against the result: a body piece differing is d->body (a fresh build's job)
-    if (!diffBefore(want, p, d)) return false;
+    // Only clothing, accessories and hair count against the result: a head or body differing is d->body (a fresh build's
+    // job). A body part they wore that wouldn't go back on (not in their story record, and no key for it on this body) is
+    // left as the build made it, and said: no build gives it back, so it never fails the way back.
+    if (!diffBefore(want, p, d, look)) return false;
     d->missing.erase(std::remove_if(d->missing.begin(), d->missing.end(),
                                     [](const metaped::Worn& x) { return !(metaped::listable(x.cat) || metaped::hair(x.cat)); }),
                      d->missing.end());
+    if (!d->missingBody.empty()) {
+        if (!g_saidKept)
+            util::log("way back: %s: %s didn't go back on and no build brings them (not in their story record): left as built",
+                      whoName(w), named(d->missingBody).c_str());
+        g_saidKept = true;
+        d->missingBody.clear();
+        d->kept = true;
+    }
     return d->extra.empty() && d->missing.empty();
 }
 
@@ -438,6 +532,8 @@ bool exact(int w, const std::vector<metaped::Worn>& want, const Ped& p, Diff* d)
 // `toTarget` false (an outfit goes on next): only the look comes off; what they wore before isn't put back.
 bool restoreLead(int w, Ped p, bool rebuild, double watchSeconds, const char* why, bool toTarget = true) {
     struct NotKept { NotKept() { wardrobe::recordHeld(false); } ~NotKept() { wardrobe::recordHeld(true); } } notKept;
+    g_rebuildRefused = false;
+    g_saidKept = false;
     know(w, p);
     Back& b = g_back[w];
     std::vector<metaped::Worn> now, left;
@@ -448,6 +544,8 @@ bool restoreLead(int w, Ped p, bool rebuild, double watchSeconds, const char* wh
     // put-back that needs no fresh build only takes the look's pieces off: what else they wear now is theirs.
     const bool first = !b.before.empty() && !b.restored;
     std::vector<metaped::Worn> target = !toTarget ? std::vector<metaped::Worn>{} : first ? b.before : rebuild ? b.self : std::vector<metaped::Worn>{};
+    // never a piece the guard left alone (it's the look's): an earlier build could have kept one as them
+    target.erase(std::remove_if(target.begin(), target.end(), [&b](const metaped::Worn& x) { return has(b.settled, x.item); }), target.end());
     if (!target.empty()) util::log("way back: %s %s: %s", whoName(w), first ? "before the look" : "as last seen without the look", named(target).c_str());
     // The look's pieces couldn't be read off a hidden ped: worked out here, for this Restore only (never kept: a guess
     // could take a piece of theirs for the look's). What's on them that the target doesn't have, or failing that, what
@@ -464,14 +562,15 @@ bool restoreLead(int w, Ped p, bool rebuild, double watchSeconds, const char* wh
     }
     struct Forget { Back& b; bool on; ~Forget() { if (on) { b.donor.clear(); b.donorModel = 0; b.donorLook = -1; } } } forget{b, guessed};
     const uint32_t lead = w ? kJason : kLucia;
+    const bool guard = std::string(why) == "the guard";  // the guard's own put-backs: one build (it comes again if needed)
     auto clean = [&](Diff* d) {  // true when nothing of the look is on them and (with a target) they wear exactly that
         p = game::me();
         if (!target.empty()) return exact(w, target, p, d) && !d->body;
-        int n = leftOver(w, p, &left, true);
+        int n = leftOver(w, p, &left, true, guard);
         for (int pass = 0; pass < 3 && n > 0; ++pass) {
             if (!takeOffPieces(w, p, left)) break;
             WAIT(400);
-            n = leftOver(w, p, &left);
+            n = leftOver(w, p, &left, false, guard);
         }
         d->body = n > 0;
         d->extra = left;
@@ -483,13 +582,12 @@ bool restoreLead(int w, Ped p, bool rebuild, double watchSeconds, const char* wh
     // later (in game, 2026-12-11: override 51181400 after each build, the head or body of the look with it), so the
     // outfit it holds is cleared and they're dressed from their wardrobe again, in place (no second build, nothing seen),
     // up to three times. A second build only when that doesn't do it.
-    const bool guard = std::string(why) == "the guard";  // the guard's own put-backs: one build (it comes again if needed)
     for (int round = 1; round <= (guard ? 1 : 2) && !ok; ++round) {
         wardrobe::clearHeldOutfit();  // the outfit the game holds for them (it can hold the look): kept for Restore Story Outfit
         if (rebuild) {
             const bool rebuilt = game::rebuildStoryCharacter(lead);
             util::log("way back: %s built afresh from their story record: %s", whoName(w), rebuilt ? "ok" : "FAILED");
-            if (!rebuilt) break;  // another try would build them again from wherever this one left control
+            if (!rebuilt) { g_rebuildRefused = true; break; }  // another try would build them again from wherever this one left control
         }
         for (int dress = 1; dress <= (guard ? 2 : 3) && !ok; ++dress) {
             WAIT(dress == 1 ? 150 : 300);
@@ -498,7 +596,7 @@ bool restoreLead(int w, Ped p, bool rebuild, double watchSeconds, const char* wh
             WAIT(250);
             ok = clean(&d);
             util::log("way back: %s, build %d, dressing %d (wardrobe %s): %s", whoName(w), round, dress, dressed ? "dressed" : "not dressed",
-                      ok ? (d.other ? "clean but for tattoos, makeup or skin detail" : "clean")
+                      ok ? (d.other ? "clean but for tattoos, makeup or skin detail" : d.kept ? "clean but for body parts the build gives them" : "clean")
                          : (d.body ? "the head or body differs" : ("left: " + named(d.extra) + "; missing: " + named(d.missing)).c_str()));
             if (ok && d.other && dress < (guard ? 2 : 3)) { ok = false; continue; }  // those come with the next dressing
             if (!ok && !d.body) break;  // clothes the game won't change: dressing again won't either
@@ -512,7 +610,7 @@ bool restoreLead(int w, Ped p, bool rebuild, double watchSeconds, const char* wh
         WAIT(500);
         if (who(game::me()) != w) return true;  // a switch or a cutscene took control: the guard carries on
         Diff now2;
-        const bool off = !target.empty() ? (diffBefore(target, game::me(), &now2) && (now2.body || !now2.extra.empty() || !now2.missing.empty())) : leftOver(w, game::me(), &left) > 0;
+        const bool off = !target.empty() ? (diffBefore(target, game::me(), &now2, &b) && (now2.body || !now2.extra.empty() || !now2.missing.empty())) : leftOver(w, game::me(), &left, false, guard) > 0;
         if (off) {
             util::log("way back: the game changed %s again after %.1f s: %s", whoName(w), t + 0.5,
                       !target.empty() ? ("off " + named(now2.extra) + "; back on " + named(now2.missing) + (now2.body ? "; head or body" : "")).c_str() : named(left).c_str());
@@ -539,6 +637,8 @@ bool restoreLead(int w, Ped p, bool rebuild, double watchSeconds, const char* wh
         return false;
     }
     b.self = now;
+    b.self.erase(std::remove_if(b.self.begin(), b.self.end(), [&b](const metaped::Worn& x) { return has(b.settled, x.item); }), b.self.end());
+    b.selfDirty = false;
     save();
     util::log("way back: %s is back exactly as %s: they wear %s", whoName(w), !target.empty() ? "they were" : "they are without the look's pieces",
               named(now).c_str());
@@ -588,8 +688,8 @@ std::string status() {
     load();
     const int w = who(game::basePed());
     if (w < 0) return i18n::tr("-");
-    if (!g_st[w].on) return util::fmt(i18n::tr("%s as themselves").c_str(), whoName(w));
-    return util::fmt(i18n::tr("%s as %s").c_str(), whoName(w), modelLabel(g_st[w].model).c_str()) +
+    if (!g_st[w].on) return util::fmt(i18n::tr("%s as themselves").c_str(), i18n::tr(whoName(w)).c_str());
+    return util::fmt(i18n::tr("%s as %s").c_str(), i18n::tr(whoName(w)).c_str(), modelLabel(g_st[w].model).c_str()) +
            (g_paused[w] ? " " + i18n::tr("(paused)") : std::string());
 }
 uint64_t model() { load(); const int w = who(game::basePed()); return w >= 0 && g_st[w].on ? g_st[w].model : 0; }
@@ -617,7 +717,7 @@ int start(uint64_t model, int index, std::string* why) {
         if (!game::switchLead(fits == 1, &sw)) {
             util::notify(i18n::tr("%s's look is made for %s's body, and Kerosene couldn't switch you to %s: %s. Try again on foot "
                                   "in free roam, or turn Match Body off (Model Changer > Wear Their Look) to wear it as %s").c_str(),
-                         modelLabel(model).c_str(), whoName(fits), whoName(fits), sw.c_str(), whoName(w));
+                         modelLabel(model).c_str(), i18n::tr(whoName(fits)).c_str(), i18n::tr(whoName(fits)).c_str(), sw.c_str(), i18n::tr(whoName(w)).c_str());
             return -1;
         }
         switched = true;
@@ -644,23 +744,28 @@ int start(uint64_t model, int index, std::string* why) {
     if (!apply(w, me, false)) {
         g_st[w] = before;
         if (switched) {  // you're the other lead now: say so, and don't become the model instead
-            util::notify(i18n::tr("You're %s now, but the game didn't put %s's look on: try again").c_str(), whoName(w), modelLabel(model).c_str());
+            util::notify(i18n::tr("You're %s now, but the game didn't put %s's look on: try again").c_str(), i18n::tr(whoName(w)).c_str(), modelLabel(model).c_str());
             return -1;
         }
         if (why) *why = i18n::tr("the game didn't put the look on");
         return 0;
     }
+    // A new look: what the guard learned to leave alone was about the last one.
+    g_back[w].settled.clear();
+    g_back[w].lastFixed.clear();
+    g_back[w].sameAgain = 0;
+    g_back[w].cleanSig = 0;
     save();
-    if (switched) util::notify(i18n::tr("Switched to %s: %s's look is made for %s's body").c_str(), whoName(w), modelLabel(model).c_str(), whoName(w));
+    if (switched) util::notify(i18n::tr("Switched to %s: %s's look is made for %s's body").c_str(), i18n::tr(whoName(w)).c_str(), modelLabel(model).c_str(), i18n::tr(whoName(w)).c_str());
     util::notify(i18n::tr("%s now looks like %s (look %d). Still %s to the game: missions, phone, shops and money work. Revert: Model Changer > Wear Their Look").c_str(),
-                 whoName(w), modelLabel(model).c_str(), g_st[w].look, whoName(w));
+                 i18n::tr(whoName(w)).c_str(), modelLabel(model).c_str(), g_st[w].look, i18n::tr(whoName(w)).c_str());
     if (body == 'k' || body == 'i')
-        util::notify(i18n::tr("%s's look is made for a child's body: on %s it can look stretched").c_str(), modelLabel(model).c_str(), whoName(w));
+        util::notify(i18n::tr("%s's look is made for a child's body: on %s it can look stretched").c_str(), modelLabel(model).c_str(), i18n::tr(whoName(w)).c_str());
     else if (body == 'M' || body == 'F' || body == 'b')
-        util::notify(i18n::tr("%s's look is made for a bigger body: on %s some of it can look off").c_str(), modelLabel(model).c_str(), whoName(w));
+        util::notify(i18n::tr("%s's look is made for a bigger body: on %s some of it can look off").c_str(), modelLabel(model).c_str(), i18n::tr(whoName(w)).c_str());
     else if (fits >= 0 && fits != w)
         util::notify(i18n::tr("Match Body is off: %s's look is made for %s's body, so on %s it can look stretched").c_str(),
-                     modelLabel(model).c_str(), whoName(fits), whoName(w));
+                     modelLabel(model).c_str(), i18n::tr(whoName(fits)).c_str(), i18n::tr(whoName(w)).c_str());
     ui::refresh();
     return 1;
 }
@@ -689,7 +794,7 @@ void revert() {
     load();
     const int w = who(game::me());
     if (w < 0) return util::notify("%s", i18n::tr("Revert works as Jason or Lucia: Restore Original Character first").c_str());
-    if (!g_st[w].on) return util::notify(i18n::tr("%s already looks like themselves").c_str(), whoName(w));
+    if (!g_st[w].on) return util::notify(i18n::tr("%s already looks like themselves").c_str(), i18n::tr(whoName(w)).c_str());
     g_st[w].on = false;
     g_paused[w] = false;
     g_expect[w].clear();
@@ -697,13 +802,19 @@ void revert() {
     save();
     g_back[w].guard = true;
     g_back[w].paused = false;
+    g_back[w].sameAgain = 0;
+    g_back[w].lastFixed.clear();
+    g_back[w].cleanSig = 0;
+    g_back[w].fixFailedInRow = 0;
+    g_back[w].donorTriedAt = g_back[w].baseTriedAt = -1e9;
+    g_back[w].learning = false;
     save();
     jobs::post(i18n::tr("Back to your own look").c_str(), [w] {
         const bool ok = restoreLead(w, game::me(), true, 1.5, "Revert");
-        if (ok) { g_back[w].restored = true; save(); }
-        if (ok) util::notify(i18n::tr("%s looks like themselves again").c_str(), whoName(w));
+        if (ok) { g_back[w].restored = true; g_back[w].settled.clear(); save(); }
+        if (ok) util::notify(i18n::tr("%s looks like themselves again").c_str(), i18n::tr(whoName(w)).c_str());
         else util::notify(i18n::tr("The game keeps dressing %s in that look: press Restore Original Character again outside a mission "
-                                   "or cutscene (ViceHook.log, \"way back\")").c_str(), whoName(w));
+                                   "or cutscene (ViceHook.log, \"way back\")").c_str(), i18n::tr(whoName(w)).c_str());
         ui::refresh();
     });
 }
@@ -763,6 +874,12 @@ int takeOff(std::string* whoOut, bool forOutfit) {
         g_back[i].paused = false;
         g_back[i].fixes = 0;
         g_back[i].bad = 0;
+        g_back[i].sameAgain = 0;
+        g_back[i].lastFixed.clear();
+        g_back[i].cleanSig = 0;
+        g_back[i].fixFailedInRow = 0;
+        g_back[i].donorTriedAt = g_back[i].baseTriedAt = -1e9;  // your own Restore asks a hidden ped again at once
+        g_back[i].learning = false;
     }
     save();
     if (w < 0) return wasOn ? 1 : 0;  // you're neither lead: the saved looks are off, the guard sees to them later
@@ -771,64 +888,164 @@ int takeOff(std::string* whoOut, bool forOutfit) {
     const bool ok = forOutfit ? restoreLead(w, me, true, 0.0, "an outfit", false) : restoreLead(w, me, true, 1.5, "Restore Original Character");
     if (ok) {  // put back once: later wardrobe changes are theirs (the snapshot only protects their pieces now)
         g_back[w].restored = true;
+        if (!forOutfit) g_back[w].settled.clear();  // your own Restore worked: the guard watches everything again
         save();
     }
     if (!ok)
         util::notify(i18n::tr("The game keeps dressing %s in that look: press Restore Original Character again outside a mission "
-                              "or cutscene (ViceHook.log, \"way back\")").c_str(), whoName(w));
+                              "or cutscene (ViceHook.log, \"way back\")").c_str(), i18n::tr(whoName(w)).c_str());
     ui::refresh();
     return ok ? 1 : -1;
 }
 
-// The guard (UI fiber, from tick): a lead who has worn a look and wears none now is looked at twice a second; a piece of
-// the look on them two looks in a row (1 s) and it comes off (a job): clothes and hair by item, a head or body by
-// building them afresh. More than 4 times in a minute: paused, and said.
+// What they wear, as one number: the same items in any order give the same number (0 never comes back).
+uint64_t outfitSig(const std::vector<metaped::Worn>& on) {
+    std::vector<uint32_t> v = itemsOf(on);
+    std::sort(v.begin(), v.end());
+    uint64_t h = 1469598103934665603ull;
+    for (uint32_t i : v) { h ^= i; h *= 1099511628211ull; }
+    return h ? h : 1;
+}
+bool sameItems(const std::vector<metaped::Worn>& a, const std::vector<metaped::Worn>& b) {
+    std::vector<uint32_t> x = itemsOf(a), y = itemsOf(b);
+    std::sort(x.begin(), x.end());
+    std::sort(y.begin(), y.end());
+    return x == y;
+}
+
+// The guard (UI fiber, from tick): a lead who has worn a look and wears none now is looked at once a second; a piece of
+// the look on them two looks in a row and it comes off (a job): clothes and hair by item, a head or body by building them
+// afresh. 0.11.1 (#116 #119 #123): what it costs while nothing happens is one read of the pieces on them a second. What
+// they wore when last found clean is remembered, and while it's still that, nothing else is done; their wardrobe (a walk
+// of the inventory) is only read when a piece of the look is really on them. The same pieces back after kSameAgain fixes
+// are left alone for good (settled: the game, or the lead's own record, keeps them), and more than kGuardMost fixes in
+// five minutes pause it until your own Restore, Revert or the next look (kept in wear_look.ini); both are said.
 void backTick(double now) {
     if (now < g_backNext) return;
-    g_backNext = now + 0.5;
+    g_backNext = now + kGuardEvery;
+    for (Back& d : g_back)  // what each lead wears without the look, written when it's been a while (whatever happens below)
+        if (d.selfDirty && now - d.selfSaved > kSelfSaveEvery) {
+            for (Back& e : g_back) e.selfDirty = false, e.selfSaved = now;  // one write holds both
+            save();
+            break;
+        }
     const Ped me = game::me();
     const int w = who(me);
     if (w < 0 || g_st[w].on || !g_back[w].guard || g_back[w].paused || g_applying || jobs::busy()) return;
     if (now - g_controlSince < kAfterControl || CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) return;
-    if (g_back[w].donor.empty() && g_st[w].model && !g_back[w].learning) {
-        // The look's pieces not read yet (a look worn before this build, or the other lead): read once, as a job.
-        g_back[w].learning = true;
+    Back& b = g_back[w];
+    {   // A look of the lead's own model (Jason in one of Jason's looks): its pieces are their own head and body, nothing of
+        // another model's to take off, and guarding them rebuilt the lead every few seconds, on every save, until the pause
+        // (#124, GoodSmarts). The guard is dropped (wearing another model's look turns it on again).
+        const uint64_t own = game::modelOf(me), worn = b.donorModel ? b.donorModel : g_st[w].model;
+        if (own && worn == own) {
+            util::log("way back: %s's look was of their own model: nothing to guard", whoName(w));
+            b.guard = false;
+            b.donor.clear(), b.donorModel = 0, b.donorLook = -1;
+            save();
+            return;
+        }
+    }
+    if (b.donor.empty() && g_st[w].model && (!b.learning || now - b.learnedAt > kRetryHidden)) {
+        // The look's pieces not read yet (a look worn before this build, or the other lead): read as a job (again after
+        // kRetryHidden if that found nothing).
+        b.learning = true;
+        b.learnedAt = now;
+        b.donorTriedAt = b.baseTriedAt = -1e9;  // this ask is itself held back by learnedAt: the read goes ahead
         jobs::post(i18n::tr("Back to your own look").c_str(), [w, me] { if (game::me() == me) know(w, me); });
         return;
     }
-    std::vector<metaped::Worn> left;
-    const int n = leftOver(w, me, &left);
-    if (n <= 0) {
-        g_back[w].bad = 0;
-        // nothing of the look on them: this is them now (a wardrobe change included), what the guard puts back
-        std::vector<metaped::Worn> on;
-        if (n == 0 && piecesOn(me, &on) && itemsOf(on) != itemsOf(g_back[w].self)) {
-            g_back[w].self = on;
-            if (now - g_back[w].selfSaved > 5.0) { g_back[w].selfSaved = now; save(); }
+    std::vector<metaped::Worn> on, left;
+    if (b.donor.empty()) { b.bad = 0; return; }  // nothing to check by
+    const bool timed = perflog::on();  // perf_log: which part of the guard's look costs what
+    double t0 = timed ? util::now() : 0;
+    const bool read = piecesOn(me, &on);
+    if (timed) perflog::add("wearlook: way back, reading the pieces", (util::now() - t0) * 1000.0);
+    if (!read) { b.bad = 0; return; }  // unreadable now (loading)
+    const uint64_t sig = outfitSig(on);
+    if (sig == b.cleanSig) { b.bad = 0; return; }  // what they wore when last found clean: nothing changed
+    if (timed) t0 = util::now();
+    lookPieces(b, on, &left, true);
+    if (timed) perflog::add("wearlook: way back, the look's pieces", (util::now() - t0) * 1000.0);
+    if (!left.empty()) {  // a piece of the look on them: their wardrobe has the last word (read at most every 5 s)
+        if (timed) t0 = util::now();
+        const std::vector<uint32_t>& mine = wardrobeOf(w, false);
+        if (timed) perflog::add("wearlook: way back, the wardrobe", (util::now() - t0) * 1000.0);
+        if (b.wardrobeOk) {
+            left.erase(std::remove_if(left.begin(), left.end(), [&mine](const metaped::Worn& x) { return has(mine, x.item); }), left.end());
+        } else {
+            // It couldn't be read: clothes are never taken off on a guess (asked again in 5 s); a head or body piece of the
+            // look still is, as the wardrobe never holds those.
+            left.erase(std::remove_if(left.begin(), left.end(), [](const metaped::Worn& x) { return !metaped::bodyPart(x.cat); }), left.end());
+            if (left.empty()) { b.bad = 0; return; }  // not known to be clean: checked again next time
+        }
+    }
+    if (left.empty()) {
+        // nothing of the look on them: this is them now (a wardrobe change included), what the guard puts back. Never with
+        // a piece it left alone: that one is the look's, and Restore would put it back on them.
+        b.bad = 0;
+        b.cleanSig = sig;
+        std::vector<metaped::Worn> them = on;
+        them.erase(std::remove_if(them.begin(), them.end(), [&b](const metaped::Worn& x) { return has(b.settled, x.item); }), them.end());
+        if (!sameItems(them, b.self)) {
+            b.self = them;
+            b.selfDirty = true;
+            if (now - b.selfSaved > kSelfSaveEvery) { b.selfDirty = false; b.selfSaved = now; save(); }
         }
         return;
     }
-    if (++g_back[w].bad < 2) return;
-    g_back[w].bad = 0;
-    Back& b = g_back[w];
-    if (now - b.winStart > 60.0) b.winStart = now, b.fixes = 0;
-    if (++b.fixes > 4) {
-        b.paused = true;
-        util::log("way back: the game put the look's pieces back on %s %d times in a minute: paused (%s)", whoName(w), b.fixes - 1, named(left).c_str());
+    if (++b.bad < 2) return;
+    b.bad = 0;
+    std::vector<uint32_t> items = itemsOf(left);
+    std::sort(items.begin(), items.end());
+    // The same pieces back soon after the last fix (within kSameWithin of it finishing) count toward leaving them alone; a
+    // relapse much later (a save made in the look, loaded again) starts the count over and is fixed as usual.
+    if (items == b.lastFixed && now - b.lastFixAt < kSameWithin) ++b.sameAgain;
+    else b.lastFixed = items, b.sameAgain = 0;
+    bool bodyIn = false;
+    for (const metaped::Worn& x : left) bodyIn |= metaped::bodyPart(x.cat);
+    // A head or body is only left alone when the fixes didn't hold even at the time (the lead's own record builds it): one
+    // that came off and came back is fought, and the pause below caps what that costs.
+    if (b.sameAgain >= kSameAgain && (!bodyIn || b.fixFailedInRow >= 2)) {  // straight back every time: the game's, not something to fight
+        for (uint32_t i : items)
+            if (!has(b.settled, i)) b.settled.push_back(i);
+        if (b.settled.size() > 400) b.settled.erase(b.settled.begin(), b.settled.end() - 400);
+        b.sameAgain = 0;
+        b.lastFixed.clear();
+        save();
+        util::log("way back: the game put the same pieces of the look back on %s after %d fixes: left alone from now on (%s)", whoName(w),
+                  kSameAgain, named(left).c_str());
         util::notify(i18n::tr("The game keeps dressing %s in a look they wore: press Restore Original Character outside a mission or cutscene").c_str(),
-                     whoName(w));
+                     i18n::tr(whoName(w)).c_str());
         return;
     }
-    bool body = false;
-    for (const metaped::Worn& x : left) body |= metaped::bodyPart(x.cat);
+    if (now - b.winStart > kGuardWindow) b.winStart = now, b.fixes = 0;
+    if (++b.fixes > kGuardMost) {
+        // Paused until you press Restore Original Character or Revert, or wear a look: kept in wear_look.ini, so a restart
+        // doesn't start the same fixes over every session (#116: 15 fps in every session from a pause that didn't last).
+        b.paused = true;
+        save();
+        util::log("way back: the game put the look's pieces back on %s %d times in %.0f minutes: paused (%s); until Restore Original Character",
+                  whoName(w), b.fixes - 1, kGuardWindow / 60.0, named(left).c_str());
+        util::notify(i18n::tr("The game keeps dressing %s in a look they wore: press Restore Original Character outside a mission or cutscene").c_str(),
+                     i18n::tr(whoName(w)).c_str());
+        return;
+    }
+    const bool body = bodyIn;
     util::log("way back: pieces of the look they wore are on %s again: %s", whoName(w), named(left).c_str());
     jobs::post(i18n::tr("Back to your own look").c_str(), [w, me, body] {
         if (game::me() != me) return;
-        restoreLead(w, me, body, 2.0, "the guard");
+        const bool held = restoreLead(w, me, body, 2.0, "the guard");
+        Back& g = g_back[w];
+        g.lastFixAt = util::now();
+        // a fix that didn't hold although the lead was built afresh: their record (or the game) builds it back. A build
+        // that was refused (dead, no record) says nothing about that.
+        if (held) g.fixFailedInRow = 0;
+        else if (!g_rebuildRefused) ++g.fixFailedInRow;
     });
 }
 
-// UI fiber, every frame (cheap: a look at the character twice a second while a look is worn).
+// UI fiber, every frame (cheap: a look at the character once a second while a look is worn).
 void tick(double now) {
     load();
     if (now < g_next) return;
@@ -836,18 +1053,24 @@ void tick(double now) {
     const Ped me = game::me();
     const int w = who(me);
     if (me != g_lastMe) { g_lastMe = me; g_controlSince = now; }  // a new ped (a load, a switch): give the game a moment
+    const bool timed = perflog::on();
+    double t0 = timed ? util::now() : 0;
     backTick(now);  // the way back: a lead who wears no look kept in their own
+    if (timed) perflog::add("wearlook: the way back", (util::now() - t0) * 1000.0);
     if (w < 0 || !g_st[w].on || !g_keep || g_paused[w] || g_applying || jobs::busy()) return;
     if (now - g_controlSince < kAfterControl || now - g_lastApply < kAgainAfter) return;
     if (CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) return;
-    if (showing(w, me)) return;
+    if (timed) t0 = util::now();
+    const bool shown = showing(w, me);
+    if (timed) perflog::add("wearlook: is the look on", (util::now() - t0) * 1000.0);
+    if (shown) return;
     // The game dressed them again (or the look was never put on this session): put it back.
     if (now - g_winStart > 60.0) g_winStart = now, g_winCount = 0;
     if (++g_winCount > kMostPerMinute) {
         g_paused[w] = true;
         util::log("wear look: the game put %s's own look back %d times in a minute: paused", whoName(w), g_winCount - 1);
         util::notify(i18n::tr("Wear Their Look paused: the game keeps dressing %s itself (a mission outfit?). Wear Again in Model Changer > Wear Their Look").c_str(),
-                     whoName(w));
+                     i18n::tr(whoName(w)).c_str());
         return;
     }
     const bool first = !g_watching[w];

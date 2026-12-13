@@ -90,6 +90,7 @@ typedef BOOL (*WNDENUMPROC)(HWND, LPARAM);
 inline BOOL EnumWindows(WNDENUMPROC, LPARAM){ return 1; }
 inline int GetClassNameW(HWND, wchar_t* b, int n){ if(n>0) b[0]=0; return 0; }
 inline BOOL IsWindowVisible(HWND){ return 1; }
+inline BOOL IsWindow(HWND h){ return h != nullptr; }
 inline BOOL GetWindowRect(HWND h, RECT* r){ return GetClientRect(h, r); }
 typedef struct { DWORD cbSize; RECT rcMonitor, rcWork; DWORD dwFlags; } MONITORINFO;
 #define MONITOR_DEFAULTTONEAREST 2

@@ -229,3 +229,42 @@ started, no "Clone Key"), Vehicle Options > Unlock (No Key), Refuel (gauge full)
   It's used only when the catalog's entry for one of the car's own parts is the address the car holds; else #70's
   search. Not yet seen in game which way it goes: the `siren: definitions found in ... (the item catalog | a memory
   search)` log line says.
+
+## 0.11.1 (2026-12-12): every version, every part, wheels and tyres (the Vehicles overhaul)
+- **The list is complete, twice over.** DurtyFree's gta-vi-data-dumps `vehicles.json` (1.0.2.1, read from the running
+  game) has 327 models with exactly the names of `data/vehicles.txt`. What players call "missing cars" are kit versions.
+- **The catalog's vehicles.** `catalog_sp.zmt` (tools/re/cat.py + dec.py) has 388 items of class `vehicle` (DD245B9C)
+  with English names. Each model's `vehicleinfo.zmt` ties them to its kits: a kit record `{kit, x, 1, item id, model key
+  (2 words)}`, and before the kit's item block `{item h40, kit, ...}`. 362 products map to a model and kit; 34 models
+  have two or more (Lowline: Lowline A547B790, Police Lowline 5542604E; Stanier G2: plain, Police, Taxi; Verus: plain,
+  Lifeguard, Police). The 26 unmapped are catalog-only names (Wyman '64 Mamba GT, Police Valkyrie, Buzzard Military...)
+  with no kit in any vehicleinfo. The first kit record in a file is the model's own kit.
+- **English names.** The game's text label of a model is joaat(model name) (263 of 327 in the base English text); the
+  rest come from their catalog product ("Streamer 216-C"). `'90 Elegy` style becomes `Elegy (1990)`, as the locales have it.
+- **Mod items.** The catalog's 14,401 `vehiclemod` (7A5E4819) items: field +40 (`h40`) is the hash the fit / remove
+  natives take (NITROUS_BOOST_BASIC 0x587B20F4, the trackers), labels 1E32A1BB (name) and 73186832 (variant / colour).
+  The catalog's `type` (h12) is not the slot.
+- **Slots.** A slot's hash is joaat of its name, the names being `_common` table names in `_common/modtypes.zmt`
+  (196 resolved: `bumper_f`, `bonnet`, `wheel_size_front`, `tyres_wall`, `power_mod_camshafts`...; `engine`, `brakes`,
+  `transmission`, `suspension`, `boost`, `tracker`, `paint1_colour` too). A numeric table's record (0x48 bytes) has the
+  slot at +0x04 (wheel_widths: AFF34718 = joaat("wheel_width")).
+- **Wheel and tyre tables** (`_common/wheel_*`, `tyre*`, `suspension_*`): 0x48-byte records from +0x68, +0x00 item hash.
+  wheel_sizes / wheel_size_fronts / rears: an inline float at +0x18, 0.0125 m steps (+1 in of diameter each) from -8 to
+  +15 in, then x1.2, x0.8, x0.6; wheel_rim_offsets: +-0.02, 0.04, 0.06 m. The others keep their values in a pool
+  (+0x28 count, +0x30 `(offset << 20) | 5`) that doesn't decode as floats yet: the menu numbers them in table order.
+  `tyre_presets` holds the 81 named tyre sets (Drift, Drag, Lowrider, Off-Road, Mud, Rally, Race, Sport...).
+- **Hidden parts.** The presets of all of a model's kits list about 333 distinct parts a model (109,016 in all):
+  `data/vehicle_model_parts.txt`, the Mod Shop's Parts for This Vehicle.
+- **In the menu (src/vehshop.cpp, src/vehsaved.cpp).** #133's slot and part lists for every slot; fits checked in
+  their slot 0.4 s later and retried with the game's add routine (vmods::addPart). The whole mod item catalog is walked
+  once (vmods::catalog) for Every Part in the Game; each item's meta slot is used when it agrees with the slot native
+  0xAC7E989CA0303B7A on a sample of 64. The `mod shop:` log lines say which.
+
+### In-game check (any layer, ViceHook.log open)
+1. In a sports car, Vehicle > Mod Shop: the groups show counts; open Performance > Engine and pick a stage (`mod shop:
+   Engine ...: fit native`, no "didn't show"). Full Upgrade: "Full Upgrade: N of N parts on".
+2. Wheels & Tires > Wheel Size: step through +1 in ... +15 in; then Tires: Drift / Drag tires.
+3. Body > Spoiler > Every Part in the Game: search "wing", pick one not listed (`the game's add`), and see whether it shows.
+4. Saved Vehicles: Save Current Vehicle, change a few parts, Right on the slot (Put On This Vehicle), then spawn the slot:
+   the `saved vehicles:` lines give the slots and parts; the notification "N of N parts on".
+5. Spawner > Police & Service > Police Rhode / Lifeguard Verus; Right on the Elegy (1990): its 19 presets.

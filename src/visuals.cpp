@@ -268,7 +268,7 @@ std::pair<int, std::string> vehInfo(uint64_t key) {
     auto it = g_vehInfo.find(key);
     if (it != g_vehInfo.end()) return it->second;
     int cat = CARS;
-    std::string name = "Vehicle";
+    std::string name = i18n::tr("Vehicle");
     if (const models::Model* m = models::find(models::VEHICLES, key)) {
         const std::string& c = m->category;
         if (c == "Motorcycles & Bicycles") cat = BIKES;
@@ -276,7 +276,7 @@ std::pair<int, std::string> vehInfo(uint64_t key) {
         else if (c == "Boats") cat = BOATS;
         else if (c == "Emergency & Military") cat = EMERGENCY;
         else if (c == "Trailers & Trains") cat = TRAILERS;
-        name = i18n::name("vehicle", m->name, models::prettyName(m->name));
+        name = models::vehicleName(*m);
     }
     return g_vehInfo[key] = {cat, name};
 }
@@ -296,6 +296,10 @@ constexpr double kSettle = 10.0;
 double g_readySince = -1;
 Handle g_lastPlayer;
 constexpr size_t kKnownCap = 400;
+
+// The fade by distance in 16 steps (0.11.1): a ped walking a few centimetres changed its alpha, so the overlay repainted
+// for a change nobody could see.
+float fadeStep(float a) { return std::round(a * 16.f) / 16.f; }
 
 void addUnique(std::vector<Handle>& v, const Handle& h) {
     if (!h.valid() || v.size() >= kKnownCap) return;
@@ -524,7 +528,7 @@ void drawPeds(Vec3 me) {
         if (d > float(S.pedDist)) continue;
         ++drawn;
         const uint32_t c = e.hostile ? colour(S.colHostile) : colour(S.colPed[e.cat]);
-        const float a = baseAlpha() * (S.fade ? 1.f - 0.55f * d / float(S.pedDist) : 1.f);
+        const float a = baseAlpha() * (S.fade ? fadeStep(1.f - 0.55f * d / float(S.pedDist)) : 1.f);
         float hx, hy, fx, fy;
         const bool headOk = engine::screen::project({p.x, p.y, p.z + 0.85f}, &hx, &hy);
         const bool footOk = engine::screen::project({p.x, p.y, p.z - 1.0f}, &fx, &fy);
@@ -564,7 +568,7 @@ void drawVehicles(Vec3 me) {
         const float d = engine::dist(p, me);
         if (d > float(S.vehDist)) continue;
         ++drawn;
-        const float a = baseAlpha() * (S.fade ? 1.f - 0.55f * d / float(S.vehDist) : 1.f);
+        const float a = baseAlpha() * (S.fade ? fadeStep(1.f - 0.55f * d / float(S.vehDist)) : 1.f);
         // The 8 corners of a box the size of this kind of vehicle, turned with it; the 2D box encloses them.
         const float* dim = kVehDims[e.cat];
         const float hd = ent::heading(e.h);
@@ -657,7 +661,8 @@ void drawRadar(Vec3 me) {
     ui::rect(x, y, w, ui::PY(2), alpha(frame, a));
     ui::rect(x, y + h * 0.5f, w, ui::PY(1), alpha(0xFFFFFFFF, 0.10f * a));
     ui::rect(x + w * 0.5f, y, ui::PX(1), h, alpha(0xFFFFFFFF, 0.10f * a));
-    label(kRangeNames[S.radarRange], x + w - textW(kRangeNames[S.radarRange], textSize()) * 0.5f - ui::PX(6), y + h - textSize() * 0.8f, 0xFFFFFFFF, 0.6f * a);
+    const std::string rangeName = i18n::tr(kRangeNames[S.radarRange]);
+    label(rangeName, x + w - textW(rangeName, textSize()) * 0.5f - ui::PX(6), y + h - textSize() * 0.8f, 0xFFFFFFFF, 0.6f * a);
     const float range = radarRange();
     const float yaw = S.radarRotate ? engine::screen::cameraYaw() : 0.f;
     const float cs = std::cos(yaw), sn = std::sin(yaw);
@@ -991,29 +996,37 @@ const char* compass(float deg) {  // GTA heading: 0 north, counter-clockwise
 }
 
 void drawInfo(Vec3 me, const Handle& player) {
-    std::vector<std::string> lines;
-    if (S.infoCoords) lines.push_back(util::fmt("X %.1f  Y %.1f  Z %.1f", me.x, me.y, me.z));
-    if (S.infoHeading) {
-        const float deg = std::fmod(ent::heading(player) * 57.29578f + 360.f, 360.f);
-        lines.push_back(util::fmt("%s %.0f° %s", i18n::tr("Heading").c_str(), deg, compass(deg)));
-    }
-    if (S.infoSpeed) {
-        const Handle v = engine::world::playerVehicle();
-        const float mps = ent::speed(v.valid() ? v : player);
-        lines.push_back(util::fmt("%s %.0f %s", i18n::tr("Speed").c_str(), mps * (S.infoUnits == 0 ? 2.2369363f : 3.6f), kUnitNames[S.infoUnits]));
-    }
-    if (S.infoTime) {
-        int hh = 0, mm = 0;
-        engine::world::clock(&hh, &mm);
-        lines.push_back(util::fmt("%s %02d:%02d", i18n::tr("Time").c_str(), hh, mm));
-    }
-    if (S.infoFps) lines.push_back(util::fmt("%s %.0f", i18n::tr("FPS").c_str(), g_fps));
-    if (S.infoWanted) lines.push_back(util::fmt("%s %d", i18n::tr("Wanted").c_str(), engine::world::wantedLevel()));
-    if (S.infoCounts) {
-        int p = 0, v = 0;
-        for (const PedEntry& e : g_peds) p += e.d <= float(S.pedDist);
-        for (const VehEntry& e : g_vehs) v += e.d <= float(S.vehDist);
-        lines.push_back(util::fmt("Peds %d  Vehicles %d", p, v));
+    // The lines are worked out 10 times a second (0.11.1): coordinates and speed changed every frame, so the overlay
+    // repainted every frame while the panel was on. Ten a second still reads as live (FPS was already every 0.5 s).
+    static std::vector<std::string> lines;
+    static double s_at = -1;
+    const double now = util::now();
+    if (now - s_at >= 0.1 || now < s_at) {
+        s_at = now;
+        lines.clear();
+        if (S.infoCoords) lines.push_back(util::fmt("X %.1f  Y %.1f  Z %.1f", me.x, me.y, me.z));
+        if (S.infoHeading) {
+            const float deg = std::fmod(ent::heading(player) * 57.29578f + 360.f, 360.f);
+            lines.push_back(util::fmt("%s %.0f° %s", i18n::tr("Heading").c_str(), deg, i18n::tr(compass(deg)).c_str()));
+        }
+        if (S.infoSpeed) {
+            const Handle v = engine::world::playerVehicle();
+            const float mps = ent::speed(v.valid() ? v : player);
+            lines.push_back(util::fmt("%s %.0f %s", i18n::tr("Speed").c_str(), mps * (S.infoUnits == 0 ? 2.2369363f : 3.6f), i18n::tr(kUnitNames[S.infoUnits]).c_str()));
+        }
+        if (S.infoTime) {
+            int hh = 0, mm = 0;
+            engine::world::clock(&hh, &mm);
+            lines.push_back(util::fmt("%s %02d:%02d", i18n::tr("Time").c_str(), hh, mm));
+        }
+        if (S.infoFps) lines.push_back(util::fmt("%s %.0f", i18n::tr("FPS").c_str(), g_fps));
+        if (S.infoWanted) lines.push_back(util::fmt("%s %d", i18n::tr("Wanted").c_str(), engine::world::wantedLevel()));
+        if (S.infoCounts) {
+            int p = 0, v = 0;
+            for (const PedEntry& e : g_peds) p += e.d <= float(S.pedDist);
+            for (const VehEntry& e : g_vehs) v += e.d <= float(S.vehDist);
+            lines.push_back(util::fmt("Peds %d  Vehicles %d", p, v));
+        }
     }
     if (lines.empty()) return;
     const float size = textSize(), line = size * 1.35f, pad = ui::PY(8);
@@ -1262,7 +1275,7 @@ int buildMenu() {
         .integer("Max Vehicle Blips", &S.mmMaxVehs, 1, 30, 1, "%d", "The nearest this many vehicles get a blip.", sv)
         .link("Blip Look", lookM, "Style (colour) and icon for people, police, hostile, bodyguards, dead, and each kind of vehicle.")
         .info("Blips On The Map", "How many blips Kerosene has on the game's map now.",
-              [] { return S.mm ? util::fmt("%d", int(g_mm.size())) : std::string("Off"); })
+              [] { return S.mm ? util::fmt("%d", int(g_mm.size())) : i18n::tr("Off"); })
         .action("Refresh Blips", "Takes Kerosene's blips off the map; they come back on the next scan.", [] { mmClear(); });
 
     const int radarOvM = ui::create("Overlay Radar");
@@ -1332,7 +1345,7 @@ int buildMenu() {
         .toggle("Show In Clean Mode", &S.showInClean,
                 "Keep drawing the visuals while Clean Recording Mode is on. Use it with Hide From Capture, or they will be recorded.", sv)
         .info("Clean Recording Mode", "Hides everything Kerosene draws (menu closed). Switch it with its hotkey or in Creator & Freecam.",
-              [] { return std::string(ui::settings.cleanMode ? "On" : "Off") + "  (" + ui::keyName(ui::hotkey(ui::Hotkey::CleanMode)) + ")"; });
+              [] { return i18n::tr(ui::settings.cleanMode ? "On" : "Off") + "  (" + ui::keyName(ui::hotkey(ui::Hotkey::CleanMode)) + ")"; });
 
     const int id = ui::create("Visuals");
     ui::get(id)

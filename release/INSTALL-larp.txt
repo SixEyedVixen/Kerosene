@@ -186,9 +186,14 @@ CONTROLS
 
 Controllers: Xbox, PlayStation (DualShock 4, DualSense, Edge) and Switch Pro pads work the menu, USB or Bluetooth,
 with nothing else to install, plus every other pad larp reads (GIMZZY's build, larp-amd, Nerr, Vodka and MiniXS too).
-In the game, larp reads PlayStation and Switch pads through SDL3.dll in its bin folder: plain larp's package has none,
-so install.bat puts this zip's sdl3\SDL3.dll (SDL 3.4.22, from libsdl.org) there when there is none (a larp build's own
-SDL3.dll is never replaced). By hand: copy sdl3\SDL3.dll into bin only if bin has no SDL3.dll. A layer that still can't
+In the game: LarpCity, larp-amd, Vodka, bandaid and the other forks of larp read DualSense and DualShock 4 pads
+themselves, with their adaptive triggers, light bar and PS5 rumble, but only while there is no SDL3.dll in bin: with
+it, they read every pad through SDL and those effects are off. So install.bat adds this zip's sdl3\SDL3.dll (SDL
+3.4.22, from libsdl.org) there only for a pad connected that the layer can't read itself (an 8BitDo in D-input mode, a
+generic pad), and takes out the copy it added before (to the Kerosene-backup folder). Plain larp, which reads
+PlayStation and Switch pads only through SDL3.dll, gets it when bin has none. A larp build's own SDL3.dll is never
+touched. An empty SDL3.keep file beside SDL3.dll keeps whatever is there. By hand: copy sdl3\SDL3.dll into bin only
+for plain larp or such a pad (and add SDL3.keep, so update.bat leaves it). A layer that still can't
 read your pad gets it from Kerosene as an Xbox pad (only then, and never next to a real Xbox pad, DS4Windows or Steam
 Input): no DS4Windows or Steam Input needed. settings.ini: pad_emulation=0 turns that off.
 
@@ -233,7 +238,7 @@ UNINSTALL
 ---------
 
 Delete bin\xinput1_4.dll and the mods folder from larp's folder. larp is then as before (bin\SDL3.dll, if
-install.bat put it there, can stay: larp uses it for pads; delete it too to have larp exactly as it came).
+install.bat put it there, can stay where larp needs it for your pad; delete it too to have larp exactly as it came).
 Nerr: see NERR above (keep runtime\mods\Menyoo). Vodka: delete xinput1_4.dll and mods beside vodka.exe.
 
 

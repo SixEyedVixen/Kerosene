@@ -3,12 +3,19 @@
 These need a native function GTA VI 1.0.2.1 doesn't have, or one nobody has found yet. The rows are in the menu,
 marked **N/A**, and say what to use instead.
 
-- Liveries and part upgrades (engine power and top speed work). Custom paint and nitrous are in Vehicle > Vehicle
+- Liveries. Custom paint and nitrous are in Vehicle > Vehicle
   Modifications (Vehicle Mods, since 0.10.2): they fit the game's own mod items with the four-cell fit (vehicle, item, false). Paint is matched to the
   nearest of the game's own paints (about 4,000 in 1.0.2.1), so an exact RGB value can land a shade off. A vehicle with
-  no mod component (some can't be modded) ignores the calls: the menu says so. Performance parts are items of each
-  model's own kit, still to be mapped. Unlimited Nitrous is EXP: its natives come from VISE's static research, not yet
+  no mod component (some can't be modded) ignores the calls: the menu says so. Mod Shop (0.11.1, build 1.0.2.1 only):
+  Full Upgrade picks the highest "Stage" / "Level" by name, else the last part listed, which may not be the strongest
+  in a slot with many parts. Parts for This Vehicle, Every Part in the Game and Show Every Slot use the game's add
+  routine without the shop's kit check: a part made for another model may not show, or sit in the wrong place. Wheel
+  and tire steps other than wheel size and rim offset are numbered (Width 1, 2...) in the game's order: their values
+  aren't decoded yet. Part names are the game's English ones in every language; the game names only the 11,461 parts its shops sell. A colour without a name shows by its colour and hex, and a model's own part with no name anywhere in the game's files (about 15,900) as its slot and place, "Spoiler 3 (factory)". Saved Vehicles can't save the dirt
+  (no getter in this build) beyond a dirt slot, or a plate's text (no plate natives). Unlimited Nitrous is EXP: its natives come from VISE's static research, not yet
   checked in game here.
+- Police Siren (#126): traffic and NPCs don't pull over for it. A police car's siren is the engine's own code with its
+  parts; no native makes ambient drivers react to another vehicle's siren.
 - Wardrobe for NPCs, spawned peds and models you became (0.10.0, EXP, build 1.0.2.1 only): NPC Inspector > Clothing, Spawner >
   Ped Spawner > Clothing and the Wardrobe while you're a model work on the ped's live look through the game's own loader.
   The catalog is Jason's and Lucia's: a piece made for another body may not show (the notification says so). The game
@@ -62,7 +69,7 @@ marked **N/A**, and say what to use instead.
   the top: up to about 20 m you get close to Jump Height, above that less (50 m reaches about 38 m). A wall in the way
   stops the push along the ground.
 - Heat (0.11.0, build 1.0.2.1 only; Player > Wanted Level > Heat): Clear Heat and the clothing, appearance and vehicle
-  icons work on the police records in the game's memory, which have no fixed address: the first option looks for them
+  icons work on the police records in the game's memory, with the wanted stars still on too (0.11.1, #114), which have no fixed address: the first option looks for them
   (a few seconds), in writable memory below 8 GB, where every record seen in game was. If a heat is on and an option says
   there's none, they weren't there: tell us (ViceHook.log has a `heat: searched` line). The weapon icon isn't stored: the
   game checks it live (a weapon in your hands in the area), so it can't be cleared. The heat level can only be ended:
@@ -117,6 +124,13 @@ marked **N/A**, and say what to use instead.
   pad buttons always reach the game, as the hotkeys' do. A row is found by its page and English label: a row whose label
   changes with what it shows (a saved slot's name) can't be found once it changes, and the binding says so. Checked in
   the simulator; in game only #109's own keys so far.
+- The menu is ViceHook's own window over the game (GTA VI has no drawing natives), not part of the game's picture:
+  screenshots and recordings show it unless Visuals > Hide From Capture is on. Lossless Scaling and Magpie are handled
+  since ViceHook 0.3.4 (the menu is kept out of their capture and drawn over their picture: #61); another scaler or
+  frame-generation tool that captures the screen can still show it twice (its WGC capture, which takes the game's
+  window alone, avoids that). On Linux, a separate window over the game isn't always shown: under Wayland use the game
+  borderless (Alt+Enter) or `PROTON_ENABLE_WAYLAND=1` (#22, #87); under Gamescope set `UseTakeFocus=N` in the prefix's
+  `HKCU\Software\Wine\X11 Driver` (#38). Drawing the menu inside the game's picture comes with the move to VISE.
 - Reload Plugins (0.11.0): its key is ViceHook's, changed only with the ViceHook.dll of Kerosene 0.11.0 (ViceHook 0.3.3);
   another ViceHook.dll keeps Insert. Each mods folder's ViceHook has its own `ViceHook.ini`.
 - Addons (0.10.0): ViceHook loads plugins only when the game starts or on its reload key (Insert unless moved), so a new addon copied in
@@ -191,7 +205,11 @@ marked **N/A**, and say what to use instead.
   Drive, like VIctory, never holds the game's input back, so what the game gets decides rightly there. It needs the layer to read pads through XInput imports (VIctory, Ocean
   Drive, larp without `SDL3.dll`) and the game's GameInput to be found. Not tried in game yet: the Switch Pro pad under
   a layer with its own PlayStation reader (emulated while no pad the layer reads is connected).
-  `SDL3.dll` goes only into a larp that has none, so a larp build that ships an old one keeps it.
+  `SDL3.dll` goes only where it's needed (0.11.1, #108): into a larp that has none and no PlayStation reader of its own,
+  or for a pad connected that neither the layer nor Kerosene reads (an 8BitDo in D-input mode, a generic pad: looked
+  for when `install.bat` or `update.bat` runs, so plug such a pad in before, or add `SDL3.dll` and an empty `SDL3.keep`
+  by hand). Where larp reads PlayStation pads itself, `SDL3.dll` turns that reader off, and with it a DualSense's
+  adaptive triggers, light bar and PS5 rumble; Kerosene's own copy is taken out there, a layer's own is never touched.
 - MiniXS (0.10.2): Kerosene's menu is on F4 there (clean recording F2, Ghost Observer Home, First Person End): MiniXS
   keeps F1 and F10 (its menu), F3 (its panel), F5 (force on-foot), F6, F7, F8 and F12 (read in its source). Its mods
   folder is `%LOCALAPPDATA%\larp\mods`. Works in game (0.10.2).
@@ -257,8 +275,14 @@ marked **N/A**, and say what to use instead.
   holds for them (kept for Restore Story Outfit), builds them afresh from their story record, dresses them from their
   wardrobe and then puts back exactly the pieces they wore before: extra ones off by item, missing ones on by their key,
   a fresh build again when the head or body differs, watched for 6 s. A guard then takes a piece of the look off within
-  a second if the game puts it back (pieces they wore before, their wardrobe's and their body's are never touched), and
-  stops with a notice after 4 times in a minute. A piece with no key of its own on this body (some of a story model's
+  a couple of seconds if the game puts it back (pieces they wore before, their wardrobe's and their body's are never
+  touched). Since 0.11.1 it costs one read a second (nothing more while their outfit doesn't change), never fights
+  tattoos, make-up or skin detail, leaves alone for good a piece the game puts straight back after three fixes
+  (`<lead>_settled`; a head or body only when no fix held at all; cleared by your own Restore, Revert or the next look),
+  and pauses with a notice after 4 fixes in five minutes, kept until your own Restore. Only the head and body need a
+  fresh build: nails, eyes, teeth, lashes and colouring go back on piece by piece, and one with no key (a nail job put on
+  with Kerosene isn't in the story record) is left as the build made it, logged. After a look of the lead's own model
+  (Jason in one of Jason's looks) the guard steps aside: its pieces are their own (0.11.1, #124). A piece with no key of its own on this body (some of a story model's
   own) can't be put back by itself (logged). Looks worn before this build have no "before": the first Restore builds the
   lead afresh from their record and wardrobe instead. Every step and piece is in ViceHook.log (`way back:`).
 - Fighting as another ped (0.11.0): the ped you become gets your brawling style, attributes, the player's health
@@ -279,7 +303,9 @@ marked **N/A**, and say what to use instead.
 - World: Clear Area clears with Kerosene's own deletion and works; its **Spare Story Missions** check (by the game's
   population type) and the game's own `CLEAR_AREA` flags aren't confirmed in game yet, and Traffic / Pedestrian Density,
   Peds Flee, No Random Police and Gravity are EXP (never checked in game). Density changes how many *new* cars and
-  people appear; Clear Area removes what's already there.
+  people appear; Clear Area removes what's already there. None (0.11.1, #111) also switches the game's random trains and
+  boats off and removes the traffic or people that still appear within 100 m every second; how much it takes in game
+  hasn't been measured yet.
 - Teleports onto water (rivers, canals, the sea) ask the game for the water height (GET_WATER_HEIGHT_NO_WAVES), not
   checked in game yet. Without an answer you land on the river bed (and swim up), or at sea level where the ground is
   below it. Interiors still land on the building (often the roof) until their spot is fixed.

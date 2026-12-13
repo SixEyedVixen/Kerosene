@@ -78,7 +78,9 @@ set "VHLIBDIR=%~dp0build"
 
 rem ---- 3. Kerosene.asi -------------------------------------------------------------------------
 echo Building Kerosene.asi...
-cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /D_CRT_SECURE_NO_WARNINGS /I"%VICEHOOK_SDK%\inc" /Isrc /Fobuild\ src\*.cpp /link /LIBPATH:"%VHLIBDIR%" ViceHook.lib user32.lib gdi32.lib /OUT:build\Kerosene.asi
+rem /Brepro: the same source always builds the same Kerosene.asi, byte for byte (no time stamps), so a build checked
+rem (or sent to an antivirus vendor) before a release is the very file the release ships.
+cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /Brepro /D_CRT_SECURE_NO_WARNINGS /I"%VICEHOOK_SDK%\inc" /Isrc /Fobuild\ src\*.cpp /link /Brepro /LIBPATH:"%VHLIBDIR%" ViceHook.lib user32.lib gdi32.lib /OUT:build\Kerosene.asi
 if errorlevel 1 goto fail
 
 echo.

@@ -20,7 +20,11 @@ std::string fmt(const char* f, ...) { char b[1024]; va_list ap; va_start(ap, f);
 std::wstring dataDir() { return L".\\"; }
 bool Ini::load(const std::wstring&) { return false; }
 int Ini::geti(const std::string&, int def) const { return def; }
+bool Ini::save(const std::wstring&, const char*) const { return true; }  // sdlNoteTick's sdl3_note=1 (0.11.1)
+void Ini::seti(const std::string&, int) {}
+void notify(const char* f, ...) { va_list ap; va_start(ap, f); printf("  notify: "); vprintf(f, ap); printf("\n"); va_end(ap); }
 }
+namespace i18n { std::string tr(std::string_view s) { return std::string(s); } }
 extern "C" void* getGameBase() { return GetModuleHandleW(nullptr); }
 static uint32_t g_vhBlock = 0;  // what was asked of ViceHook
 extern "C" void blockGameInput(uint32_t what) { g_vhBlock |= what; }

@@ -63,7 +63,7 @@ void waypoint() {
     teleport::Request r;
     r.to = MAP::_GET_WAYPOINT_COORDS();
     r.mode = teleport::Mode::Ground;
-    r.label = "the waypoint";
+    r.label = i18n::tr("the waypoint");
     teleport::go(r);
 }
 
@@ -134,7 +134,7 @@ int buildMenu() {
                 "Go to Ped, Move Player to Camera, teleport gun). Press again to keep going back, up to 10 jumps.",
                 [] { undoTeleport(); })
         .val([] {
-            if (g_undo.empty()) return std::string("none");
+            if (g_undo.empty()) return i18n::tr("none");
             const float d = game::dist(game::coords(game::mover()), g_undo.back().pos);
             return d < 1000.f ? util::fmt("%.0f m back", d) : util::fmt("%.1f km back", d / 1000.f);
         })

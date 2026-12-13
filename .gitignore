@@ -48,6 +48,7 @@ scripthook-vi-main/
 test_build.cmd
 test_build.cmd.*
 release_*.cmd
+release_*.ps1
 build_vicehook_only.cmd
 _to_delete/
 research/*
