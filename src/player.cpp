@@ -475,9 +475,9 @@ void addCash() {
         if (r == wallet::Result::Ok) {
             noteCashChanged();
             util::notify("Cash %s -> %s. The game shows it after your next purchase or shop visit", money(before).c_str(), money(after).c_str());
-            if (after < before + amount) util::notify("The wallet holds at most %s; bigger purchases come out of your BuckMe account", money(wallet::kWalletCap).c_str());
+            if (after < before + amount) util::notify("The wallet holds at most %s; bigger purchases come out of your BuckMe account", money(wallet::walletLimit()).c_str());
         } else if (r == wallet::Result::AtLimit) {
-            util::notify("The wallet is already at %s, the most it holds", money(wallet::kWalletCap).c_str());
+            util::notify("The wallet is already at %s, the most it holds", money(wallet::walletLimit()).c_str());
         } else {
             util::notify("Cash not changed: %s", wallet::text(r));
         }
@@ -489,7 +489,7 @@ void cashChange(bool absolute) {
     const wallet::Result r = absolute ? wallet::set(amount, &before, &after) : wallet::add(amount, &before, &after);
     if (r == wallet::Result::Ok) {
         util::notify("Cash %s -> %s. The game shows it after your next purchase or shop visit", money(before).c_str(), money(after).c_str());
-        if (after < before + amount && !absolute) util::notify("The wallet holds at most %s; bigger purchases come out of your BuckMe account", money(wallet::kWalletCap).c_str());
+        if (after < before + amount && !absolute) util::notify("The wallet holds at most %s; bigger purchases come out of your BuckMe account", money(wallet::walletLimit()).c_str());
     }
     else util::notify("Cash not changed: %s", wallet::text(r));
     if (r == wallet::Result::Ok) noteCashChanged();
@@ -1019,6 +1019,7 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
         .toggle("Freeze Player", &S.freeze, "Locks your character in place.", changed(&State::freeze))
         .noSave();  // never frozen by itself at a game start (Remember Options)
     more_player::movementRows(ui::get(movementM));
+    more_style::walkRows(ui::get(movementM));
     // ---- First Person ----
     firstperson::rows(ui::get(firstPersonM));
     // ---- Jason & Lucia ----
@@ -1152,6 +1153,7 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
             util::notify("Cash locked on %s", money(g_lockedCash).c_str());
         });
         if (ok) ui::get(cashM).exp(); else ui::get(cashM).na();
+        more_mapmoney::cashRows(ui::get(cashM));
         const char* buckTail = "Your bank balance is BuckMe plus any savings account; Add raises BuckMe. The row above shows the new balance at once; the "
                                "game's bank screens catch up when you open them. At most $999,999,999. Works through the game's inventory code on game build 1.0.2.1 only.";
         ui::get(cashM)

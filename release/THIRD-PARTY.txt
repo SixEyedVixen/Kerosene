@@ -142,7 +142,8 @@ Wanted, police and more - worldsmith by worldsmithh (GPL-3.0-or-later)
   of the calls are worldsmith's findings; Kerosene's code (src/extras.cpp, src/player.cpp) is its own.
   https://github.com/worldsmithh/WorldSmithTrainerVI
 
-More options (src/more_player.cpp, more_vehicle.cpp, more_world.cpp, more_tpweap.cpp, more_chaos.cpp)
+More options (src/more_player.cpp, more_vehicle.cpp, more_world.cpp, more_tpweap.cpp, more_chaos.cpp, more_mapmoney.cpp,
+more_guns.cpp, more_style.cpp, more_props.cpp)
   Methods only: the native ids, their arguments and the order of the calls are these projects' findings; Kerosene's
   code is its own.
   - worldsmith by worldsmithh (GPL-3.0-or-later): damage proofs, no fall damage, never drown, seatbelt, damage
@@ -150,12 +151,16 @@ More options (src/more_player.cpp, more_vehicle.cpp, more_world.cpp, more_tpweap
     sirens, no dents or fires, get into / bring the nearest vehicle, flying car, aircraft in the air, hide the HUD,
     skip cutscenes, clock speed and date, no trains / boats, aggressive traffic, waves and flood, screen looks, radio
     next track, teleport to the mission objective / nearest road, nudges, weapon wear, nuke / airstrike / vehicle
-    cannon rounds, kill everyone nearby, nuke the waypoint, hostile and armed NPCs, anyone can die, spawn enemies.
+    cannon rounds, kill everyone nearby, nuke the waypoint, hostile and armed NPCs, anyone can die, spawn enemies,
+    lifting the $20,000 cash cap (its withheld slot-table offsets found independently), no bullet spread (its withheld
+    call site found by its bytes), the mod shop's remove-then-add order, the object spawner's named list idea.
     https://github.com/worldsmithh/WorldSmithTrainerVI
   - Based on GotTwoApples by TideOPL and contributors: https://github.com/TideOPL/GotTwoApples (GPL-3.0-or-later):
     ped behaviour flag numbers, neon on all four sides, vehicle opacity, door break, auto-teleport to the waypoint,
     shockwave, black hole, anti-gravity traffic, launch nearby cars and peds, explode nearby vehicles, meteor shower,
-    jump around, nearby peds surrender, clock presets.
+    jump around, nearby peds surrender, clock presets; the waypoint manager and teleport to the nearest map blip,
+    rapid fire, gun light / laser, cycle ammo type, walk styles, the mod shop's slot and part listing, the object
+    spawner's spawn-ahead and attach arguments.
   - VImenu by PEVsufferer (GPL-3.0): anti-gravity, God Mode extras, sprint multiplier, targeting mode, clean up, instant
     brake, settling the car on the ground, the vehicle density cap, the game's own area clear, remove all weapons,
     infinite ammo for all weapons. https://github.com/PEVsufferer/VImenu

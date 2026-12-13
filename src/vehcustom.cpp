@@ -301,8 +301,8 @@ int buildMenu(const std::function<void(ui::Menu&)>& afterPaint) {
         })
         .exp()
         .action("Upgrade Parts (Engine, Brakes, Gearbox)",
-                "Not yet: performance parts are mod items of each model's own kit, still to be mapped. Engine Power and "
-                "Top Speed Boost in Vehicle > Performance work on any vehicle.", {})
+                "Use Mod Shop > Max Out above: it fits the top Engine, Brakes, Transmission and Suspension parts of the car's "
+                "own kit. Engine Power and Top Speed Boost in Vehicle > Performance work on any vehicle.", {})
         .na();
     return id;
 }

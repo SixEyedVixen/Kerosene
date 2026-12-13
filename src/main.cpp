@@ -50,6 +50,7 @@ void buildMenus() {
         .link("Ped Spawner", peds::spawnerMenu(), "Any ped in front of you: story characters, police, gangs, animals, by "
               "category or by name, and dressed as you like.")
         .link("Bodyguards", guardsM, "Armed guards that follow you, ride with you and fight anyone who comes for you.");
+    more_props::rows(ui::get(spawnerM));  // Object Spawner
     ui::get(creator)
         .toggle("Clean Recording Mode", &ui::settings.cleanMode,
                 "For OBS: while the menu is closed, Kerosene draws nothing (no marker, freecam bar or notifications). Hotkey: "
@@ -62,7 +63,7 @@ void buildMenus() {
             .link("Vehicle", vehicleM, "Repair and flip, Auto Drive, Vehicle Modifications (paint, presets, a police siren, nitrous), performance, "
                   "Grip, Vehicle Jump, fuel and keys, the speedometer.")
             .link("Teleport", teleportM, "The waypoint, Undo Last Teleport, 1,400+ named places, your saved locations, coordinates.")
-            .link("Spawner", spawnerM, "Vehicles, peds and bodyguards.")
+            .link("Spawner", spawnerM, "Vehicles, peds, objects and bodyguards.")
             .link("World", worldM, "Time and weather, clear the area, freeze traffic, riot mode, traffic and peds, gravity, "
                   "reveal the map.")
             .link("NPC Inspector", npcM, "Director mode: scan, select and mark the peds around you, then command them, give them "
@@ -154,6 +155,10 @@ void uiMain() {
             more_world::tick(now);
             more_tpweap::tick(now);
             more_chaos::tick(now);
+            more_mapmoney::tick(now);
+            more_guns::tick(now);
+            more_style::tick(now);
+            more_props::tick(now);
             remember::tick(now);
             updates::tick(now);
             weapons::tick(now);

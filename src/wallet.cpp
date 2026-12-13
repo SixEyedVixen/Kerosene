@@ -312,8 +312,8 @@ Result apply(Bucket bucket, bool absolute, int64_t v, int64_t* beforeOut, int64_
     if (!check()) return Result::Unsupported;
     if (v < 1) return Result::Invalid;  // never ask for 0: the game may delete an emptied item, and then there is nothing left to change
     const bool isWallet = bucket == Bucket::Wallet;
-    const int64_t limit = isWallet ? kWalletCap : kBuckMeCap;
-    if (v > limit && absolute) v = limit;
+    const int64_t limit = isWallet ? walletLimit() : kBuckMeCap;
+    if (v > limit && absolute && !isWallet) v = limit;  // the wallet is checked below, once what it holds is known
 
     uint64_t ped = 0;
     if (!guardedPed(&ped)) return Result::NoPlayer;
@@ -349,7 +349,7 @@ Result apply(Bucket bucket, bool absolute, int64_t v, int64_t* beforeOut, int64_
 
     if (!absolute && now >= limit) return Result::AtLimit;
     int64_t target = absolute ? v : now + v;
-    if (target > limit) target = limit;
+    if (target > limit && !(absolute && target <= now)) target = limit;  // lowering (Remove, Lock) is never cut to the cap
     // Change the first stack by the difference. Bank (BuckMe plus any savings stack): when "set" is below what the other stacks
     // hold, they are lowered too (each keeps at least 1) so the total the game shows is the amount.
     int64_t nq[8] = {};
@@ -515,8 +515,9 @@ Result credit(const Ped& who, int64_t amount, int64_t* beforeOut, int64_t* after
     if (before < 0 || before > kMaxCash) return Result::Invalid;
     if (beforeOut) *beforeOut = before;
     if (afterOut) *afterOut = before;
-    if (before >= kWalletCap) return Result::AtLimit;
-    const int64_t pay = std::min(amount, kWalletCap - before);
+    const int64_t cap = walletLimit();
+    if (before >= cap) return Result::AtLimit;
+    const int64_t pay = std::min(amount, cap - before);
     const int paid = guardedPay(p, pay);
     if (paid == 3) return faulted("the payment call");
     if (paid == 1) return Result::NotReady;
@@ -559,5 +560,7 @@ bool creditSupported(std::string* why) { return supported(why); }
 Result cashOf(const Ped&, int64_t*) { return Result::Unsupported; }
 Result credit(const Ped&, int64_t, int64_t*, int64_t*) { return Result::Unsupported; }
 #endif
+
+int64_t walletLimit() { return more_mapmoney::cashCapLifted() ? kMaxCash : kWalletCap; }
 
 }  // namespace wallet

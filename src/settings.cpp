@@ -447,6 +447,10 @@ int buildMenu() {
             more_world::reset();
             more_tpweap::reset();
             more_chaos::reset();
+            more_mapmoney::reset();
+            more_guns::reset();
+            more_style::reset();
+            more_props::reset();
             bodyshape::off();
             addons::shutdown();
             ui::close();
@@ -512,6 +516,10 @@ int buildMenu() {
             more_world::reset();
             more_tpweap::reset();
             more_chaos::reset();
+            more_mapmoney::reset();
+            more_guns::reset();
+            more_style::reset();
+            more_props::reset();
             util::notify("All Kerosene effects off");
             addons::event(KEROSENE_EVENT_EFFECTS_OFF);
         })
@@ -649,7 +657,7 @@ int buildMenu() {
               "Status, Weapons Anywhere, Always Clean, Make It Filthy and Auto-Skip When You Fail follow the methods of worldsmith "
               "by worldsmithh (GPL-3.0-or-later); Remove Cash, Remove BuckMe, Partner Icon and Heat Snapshot: SixEyedVixen. The "
               "crime state lookup in Heat Snapshot is KillianG's (gta6-mod-sdk, MIT). See THIRD-PARTY.txt.")
-        .info("More Options", "The rows from more_player, more_vehicle, more_world, more_tpweap and more_chaos follow the "
+        .info("More Options", "The rows from the more_* files (player, vehicle, world, teleport & weapons, chaos, map & money, guns, style, objects) follow the "
               "methods of worldsmith by worldsmithh (GPL-3.0-or-later); Based on GotTwoApples by TideOPL and contributors: "
               "https://github.com/TideOPL/GotTwoApples; VImenu by PEVsufferer; palmline by Raxu14; menyoo-dx12 by joeplenty. "
               "Kerosene's code is its own. See THIRD-PARTY.txt.")

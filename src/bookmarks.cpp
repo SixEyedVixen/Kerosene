@@ -161,6 +161,7 @@ int buildMenu() {
             return util::fmt("%.1f  %.1f  %.1f", p.x, p.y, p.z);
         });
     more_tpweap::teleportRows(ui::get(teleportM));
+    more_mapmoney::waypointRows(ui::get(teleportM));
     ui::get(g_listMenu).rebuild = [](ui::Menu& m) {
         m.action("Save Current Location...", "Name it, and it's saved to bookmarks.txt (vehicle position when driving).", [] {
              ui::textInput("Name this location:", util::fmt("Spot %zu", g_marks.size() + 1), [](const std::string& s) {

@@ -164,6 +164,7 @@ namespace wallet {
 enum class Result { Ok, Unsupported, NoPlayer, NotReady, NoCashItem, Invalid, AtLimit, Faulted, NoOwnWallet, Refused, Unconfirmed };
 enum class Bucket { Wallet, Bank, Stash };  // the game's three money containers; BuckMe is one of Bank / Stash (research\cash\NOTES.md)
 constexpr int64_t kBuckMeCap = 999999999;  // the most Kerosene puts in BuckMe (VISE's cap; the game's own account limits only apply to deposits)
+int64_t walletLimit();  // kWalletCap, or the game's own ceiling while Lift the $20,000 Cash Cap (more_mapmoney) has the cap raised
 constexpr int64_t kWalletCap = 20000;       // pocket cash is capped by the game at $20,000 per character; above it, shops reject purchases
 const char* text(Result r);
 bool supported(std::string* why = nullptr);
@@ -743,3 +744,7 @@ int slot();
 #include "more_world.h"
 #include "more_tpweap.h"
 #include "more_chaos.h"
+#include "more_mapmoney.h"
+#include "more_guns.h"
+#include "more_style.h"
+#include "more_props.h"

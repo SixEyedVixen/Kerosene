@@ -885,6 +885,7 @@ int buildOptions() {
             if (v.valid()) siren::add(v);
         })
         .markNew("0.11.0");  // works in game (2026-12-11): no EXP
+        more_style::modShopRows(m);  // Mod Shop
     });
     std::vector<std::string> powers(std::begin(kPowerNames), std::end(kPowerNames));
     ui::get(id)

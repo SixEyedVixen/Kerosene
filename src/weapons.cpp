@@ -807,6 +807,7 @@ int buildMenu() {
         .toggle("One-Hit Kills", &g_oneHit, "Any ped you shoot dies at once.");
     extras::weaponRows(ui::get(gun));  // Weapons Anywhere
     more_tpweap::gunModeRows(ui::get(gun));
+    more_guns::rows(ui::get(gun));  // Weapon Tweaks
     return id;
 }
 
