@@ -125,3 +125,24 @@ Not done: bank and stash buckets (their hashes are VISE's, not tried), the HUD r
 - 17:08: after Set BuckMe 999,999,999 the game's getters read bank 999,999,999 (stacks [999998098,1]) but the user saw about 1.9 billion on every
   screen (about double). Suspect: the HUD "wallet updated" message (0x00B7CA60) adds to the shown bank. It is no longer posted for bank
   changes (wallet still posts it). If the screens still double, the cause is elsewhere; compare Set BuckMe $100,000 (does it show 100,000 or 200,000?).
+
+## BuckMe through the game's own transaction (0.12.0, issue #53, pull requests #98 and #125)
+- Why the old Add BuckMe failed: writing the Bank item's quantity changes only the balance the game shows. While that and the
+  real balance differ, the game refuses every bank transaction (purchases charged to BuckMe, the ATM, family savings
+  transfers) until a reload puts the real one back (Kerosene-VN's notes, 2026-12-09). Since the account's limit rose with the
+  story (#53: $500,000 in Dantasstic's game), a written number above it didn't even show.
+- The fix pays in the way the game's cash credit does (0x02EC47E0, `kPayRva`), but with the bank's currency definition
+  (0x545AA73A through 0x03338D40) given to the slot search: new transaction (0x02EC2410, query, reason 0xBC9403C8, 0, 0),
+  slot search (0x008F8C70: each slot and how much of the amount fits in it, the account's limit included), one change per
+  slot (0x02EBA520 into a zeroed 0x200-byte record, added with 0x015A4F20, freed with 0x00BFE920), commit (0x00DAABA0), or
+  the transaction's own destructor (vtable slot 3) when nothing fits; a heap slot list is freed with 0x04D9C130. The 12
+  first bytes of each function are checked (`kBankPaySigs`), every call is under SEH, and the bank getter (0x00B7C910) must
+  rise within 3 s.
+- #98 (realKarasu) and #125 (Størm) found the same sequence independently. Merged: #98's version (the story character's
+  inventory, the account-full result, Lock BuckMe through it) with #125's fourth argument to the new transaction (0, so r9
+  is defined either way) and zeroed change record. Not taken: #98's Set BuckMe (the account written down to $1 by hand
+  first: that's a hand-written balance again) and #125's raw-write fallback into the last bank stack (that stack is the
+  savings account, above).
+- Set BuckMe pays the difference up to the amount and never lowers the balance. Lab: `wallet bank pay N`, `wallet bank topup N`.
+- To check in game: Add BuckMe below and above the chapter's limit, then a purchase charged to BuckMe, an ATM withdrawal and
+  a transfer to family savings; Lock BuckMe through a purchase.

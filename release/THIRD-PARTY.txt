@@ -124,8 +124,13 @@ Ped bodies (data) - DurtyFree/gta-vi-data-dumps, https://github.com/DurtyFree/gt
   each human model in peds.txt, the body it's built on (its FragName) and its scale, so Match Body can put a woman's
   look on Lucia and a man's on Jason. Its ped data also showed which brawling style and health config the leads use.
 
+Ped categories (data) - DurtyFree/gta-vi-data-dumps, https://github.com/DurtyFree/gta-vi-data-dumps
+  Kerosene\peds.txt (0.12.0) is sorted by tools/gen_ped_categories.py from its peds.json (game build 1.0.2.1): each
+  ped's personality, relationship group and loadout put mission peds with gangs, police, security, military and the
+  rest; 2,164 of its unnamed records were named by matching their hashes against the name list below.
+
 Model names (MIT) - ViceViewerVI / OpenVI-CE public GTA VI name list.
-  Kerosene\vehicles.txt and Kerosene\peds.txt.
+  Kerosene\vehicles.txt and Kerosene\peds.txt; the drawable names behind the NPC gear names in Extra Pieces (0.12.0).
 
 Blip natives and names (MIT) - openrage, https://github.com/ragetools/openrage
   Game Minimap Blips use what openrage's GTA VI NativeDB and name lists (assets/gta6_script_names) record for
@@ -188,6 +193,21 @@ Armour Vest - worldsmith by worldsmithh (GPL-3.0-or-later)
   The Armour Vest (0.11.0, from SixEyedVixen's pull request #68) sets the player's armour profile the way worldsmith
   does: the unnamed native 0x3A50383585BB93AA with joaat("standard_player_armour"), after the Wardrobe's Body Armor
   vest is on. Only that call and its argument are used; Kerosene's code (src/player.cpp) is its own.
+  https://github.com/worldsmithh/WorldSmithTrainerVI
+
+Objects (Spawn by Hash, 0.12.0) - ViceHook's spawning notes, with ScriptHook VI's (CC BY 4.0)
+  Objects are created the way ViceHook's spawnObject creates them (https://github.com/ACDevkit/vicehook, docs/SPAWNING.md:
+  the object create task 0x5A67CA801EB43EC7 and VI_CREATE_OBJECT_ASYNC's cells), which builds on ScriptHook VI's
+  published notes (https://github.com/modpapi/scripthook-vi). Kyuhl wrote the same create for Kerosene first, for his
+  Spooner (github.com/Kyuhl, pull request #106). Kerosene's code (src/spawn.cpp, src/game.cpp) is its own.
+
+Training Levels: muscle and weight - worldsmith by worldsmithh (core/src/body.rs, GPL-3.0-or-later, used as research)
+  Health & Fitness (0.12.0) reads Jason's and Lucia's muscle (stat 29) and weight (stat 14) through the reader
+  0x5BEA2E0B99571F5A, the stats worldsmith documents; strength changes set the muscle with 0xC9441974E6FA0BD7, which
+  Syarx found for Kerosene (github.com/Syarx, pull request #100). Max health (30), max stamina (31) and the +10 per
+  level are codeApe-7's research (pull request #160), checked against the 1.0.2.1 Game Modes and Shared script
+  listings on leonidapedia.wiki. Only those numbers are used; no worldsmith code is included, and Kerosene's code
+  (src/training_data.cpp, src/training_menu.cpp, from Daniel210191's pull request #134) is its own.
   https://github.com/worldsmithh/WorldSmithTrainerVI
 
 Heat tier hashes - worldsmith by worldsmithh (core/src/wanted.rs, GPL-3.0-or-later)

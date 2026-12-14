@@ -414,9 +414,10 @@ std::vector<std::string> cashLabels() {
     for (int64_t a : kCashSteps) v.push_back(money(a));
     return v;
 }
-bool g_lockCash = false, g_lockBuck = false, g_refilling = false;
+bool g_lockCash = false, g_lockBuck = false, g_refilling = false, g_buckRefilling = false;
 int64_t g_lockedCash = -1, g_lockedBuck = -1;
-double g_nextMoneyLock = 0;
+double g_nextMoneyLock = 0, g_nextBuckRefill = 0;
+bool g_buckBusy = false;  // Add / Set BuckMe queued or running: more presses wait for it instead of paying in twice
 int64_t walletNow() {  // your story character's wallet, -1 when it can't be read (or holds no cash item)
     uint64_t g[2] = {};
     uint32_t q = 0;
@@ -449,18 +450,27 @@ std::string buckText() {
     int64_t all[4] = {};
     return s_text = wallet::balances(all) == wallet::Result::Ok ? money(all[1]) : i18n::tr("n/a");
 }
+// Add / Set BuckMe (0.12.0, issue #53): paid in through the game's own transaction, as a deposit, so the money can be spent,
+// withdrawn and moved to family savings (realKarasu's #98, with Storm's #125). A job: it waits for the game to book it. Set
+// only raises the balance to the amount (the game takes money out only through a spend or a transfer).
 void buckChange(bool absolute) {
     const int64_t amount = kBuckSteps[std::max(0, std::min(g_buckIdx, int(sizeof kBuckSteps / sizeof *kBuckSteps) - 1))];
-    int64_t before = 0, after = 0;
-    const wallet::Result r = absolute ? wallet::set(amount, &before, &after, wallet::Bucket::Bank)
-                                      : wallet::add(amount, &before, &after, wallet::Bucket::Bank);
-    if (r == wallet::Result::Ok) {
+    if (g_buckBusy) return util::toast("BuckMe is being paid in...");
+    g_buckBusy = true;
+    const bool posted = jobs::post("Paying into BuckMe", [amount, absolute] {
+        struct Done { ~Done() { g_buckBusy = false; } } done;
+        int64_t before = 0, after = 0;
+        const wallet::Result r = absolute ? wallet::topUpBank(amount, &before, &after) : wallet::creditBank(amount, &before, &after);
+        if (r == wallet::Result::AtLimit) return util::notify("BuckMe is already at %s", money(wallet::kBuckMeCap).c_str());
+        if (r == wallet::Result::Ok && absolute && after == before)
+            return util::notify("BuckMe is already at %s", money(after).c_str());
+        if (r != wallet::Result::Ok) return util::notify("BuckMe not changed: %s", i18n::tr(wallet::text(r)).c_str());
         if (g_lockBuck) g_lockedBuck = std::max(g_lockedBuck, after);
         util::notify("BuckMe %s -> %s. The game's bank screens show it once you open them", money(before).c_str(), money(after).c_str());
-        if (after < before + amount && !absolute) util::notify("BuckMe holds at most %s here", money(wallet::kBuckMeCap).c_str());
-    }
-    else if (r == wallet::Result::AtLimit) util::notify("BuckMe is already at %s", money(wallet::kBuckMeCap).c_str());
-    else util::notify("BuckMe not changed: %s", i18n::tr(wallet::text(r)).c_str());
+        const int64_t wanted = absolute ? std::min(amount, wallet::kBuckMeCap) : std::min(before + amount, wallet::kBuckMeCap);
+        if (after < wanted) util::notify("That's all BuckMe holds for now: the game's limit for it grows with the story");
+    });
+    if (!posted) g_buckBusy = false;
 }
 // Add Cash (0.10.1): the game pays the character you control (a job: it waits for the game to book it). It works from $0,
 // and for an NPC or model you play as that has a wallet of its own. Where that can't run, the wallet's own change.
@@ -561,11 +571,24 @@ void moneyLockTick(double now) {
                 g_refilling = false;
         }
     }
-    if (g_lockBuck && g_lockedBuck >= 0) {
+    // BuckMe (0.12.0): what was spent is paid back in through the game's transaction (writing the number made the game refuse
+    // bank transactions), as a job, one at a time; after a refill that didn't take, it waits 10 s before trying again, so a
+    // payment the game books late is never paid twice. Only as your story character (its account is the one read).
+    if (g_lockBuck && g_lockedBuck >= 0 && !g_buckRefilling && !g_buckBusy && now >= g_nextBuckRefill && !game::transformed() &&
+        wallet::bankCreditSupported()) {
         const int64_t b = buckNow();
         if (b >= 0 && b < g_lockedBuck) {
-            util::log("player: BuckMe %lld while locked: back to %lld", (long long)b, (long long)g_lockedBuck);
-            wallet::add(g_lockedBuck - b, nullptr, nullptr, wallet::Bucket::Bank);
+            g_buckRefilling = jobs::post("Refilling locked BuckMe", [] {
+                struct Done { ~Done() { g_buckRefilling = false; } } done;
+                const int64_t b2 = buckNow();
+                if (!g_lockBuck || b2 < 0 || b2 >= g_lockedBuck) return;
+                int64_t after = b2;
+                const wallet::Result r = wallet::creditBank(g_lockedBuck - b2, nullptr, &after);
+                util::log("player: BuckMe %lld while locked on %lld: now %lld (%s)", (long long)b2, (long long)g_lockedBuck, (long long)after, wallet::text(r));
+                if (r == wallet::Result::AccountFull || (r == wallet::Result::Ok && after < g_lockedBuck))
+                    g_lockedBuck = after;  // no more than the account holds now
+                if (r != wallet::Result::Ok) g_nextBuckRefill = util::now() + 10.0;
+            });
         }
     }
 }
@@ -889,6 +912,7 @@ void applyOffs(const State& b) {
 }
 
 void reset() {
+    trainingMenu::reset();
     State before = S;
     S = State{};
     applyOffs(before);
@@ -935,6 +959,39 @@ std::string focusText() {
 double g_nextFocus = 0;
 }  // namespace
 
+namespace {
+// Swap Character (0.12.0): control into the other lead where you stand (game::switchLead, the swap Match Body uses). One
+// at a time: more presses while it runs wait for it. When Match Body had swapped you, this is the swap back, and it's
+// forgotten (game::swapBack).
+bool g_swapping = false;
+void swapCharacter() {
+    if (g_swapping) return util::toast("%s", i18n::tr("Swapping character...").c_str());
+    if (game::transformed())
+        return util::notify("%s", i18n::tr("You're playing as a model: Restore Original Character first, then swap").c_str());
+    const int l = game::lead();
+    if (l < 0) return util::notify("%s", i18n::tr("Swap Character works as Jason or Lucia").c_str());
+    g_swapping = true;
+    util::toast("%s", i18n::tr("Swapping character...").c_str());
+    const bool posted = jobs::post("Swapping character", [l] {
+        struct Done { ~Done() { g_swapping = false; } } done;
+        const char* to = l ? "Lucia" : "Jason";
+        std::string why;
+        const bool undo = game::swappedFrom() == 1 - l;  // Match Body had swapped you here: this swaps back
+        const bool ok = undo ? game::swapBack(&why) > 0 : game::switchLead(l == 0, &why);
+        if (!ok) {
+            if (why.empty()) why = i18n::tr("the game didn't switch");
+            util::notify(i18n::tr("Couldn't swap to %s: %s. Try on foot, outside a vehicle or mission").c_str(), i18n::tr(to).c_str(), why.c_str());
+        } else {
+            util::notify(i18n::tr("You're %s now. A save keeps you as %s: swap back first if this part of the story is %s's").c_str(),
+                         i18n::tr(to).c_str(), i18n::tr(to).c_str(), i18n::tr(l ? "Jason" : "Lucia").c_str());
+        }
+        ui::refresh();
+    });
+    if (!posted) g_swapping = false;
+}
+}  // namespace
+void testSwap() { swapCharacter(); }  // the simulator: Swap Character, as the row does
+
 int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
     int id = ui::create("Player", "player");
     // Each toggle remembers the state before the change so applyOffs() can undo exactly that.
@@ -976,7 +1033,8 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
         .link("First Person", firstPersonM, "The game's own first-person view, also in vehicles (hotkey: Settings > Hotkeys).")
         .val([] { return i18n::tr(firstperson::on() ? "On" : "Off"); })
         .link("Cash & Bank", cashM, "Your wallet and your BuckMe bank balance: see them, add to them, set the wallet.")
-        .link("Jason & Lucia", storyM, "Their Criminal Profile, their Relationship, and bringing the other one to you.");
+        .link("Jason & Lucia", storyM, "Their Criminal Profile, their Training Levels and fitness, their Relationship, and "
+              "bringing the other one to you.");
     // ---- Health & Abilities ----
     ui::get(abilitiesM)
         .toggle("Fast Health Regeneration", &S.regen, "Your health refills by itself, fast: 1.5 s after the last hit, from empty to "
@@ -1023,9 +1081,12 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
     // ---- First Person ----
     firstperson::rows(ui::get(firstPersonM));
     // ---- Jason & Lucia ----
+    const int trainingM = trainingMenu::buildMenu();
     ui::get(storyM)
         .link("Criminal Profile", criminalM, "Jason's and Lucia's criminal profile, from Professional to Irredeemable: set it, "
               "fine-tune its score, or lock it.")
+        .link("Training Levels", trainingM, "Adjust strength, cardio, focus and progress for each character.")
+        .markNew("0.12.0")
         .link("Relationship", relationM, "Jason and Lucia's relationship, from 0 to 100: see it, set it past what the story "
               "allows, or lock it.")
         .val([] {
@@ -1044,7 +1105,19 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
             if (!game::exists(o)) return util::notify("The other character is not available");
             game::teleport(o, game::offset(game::me(), 0, 2.5f, 0));
             util::notify("Brought the other character");
-        });
+        })
+        // 0.12.0: the swap itself, as a button. Before it the only way was Match Body (a look made for the other body), so
+        // a player Match Body swapped and who saved then loaded as the other lead and had nothing that swapped back
+        // (Bring Other Protagonist only moves them, and Lucia counts as "your own character" for Restore).
+        .action("Swap Character", "Swap to the other story character where you stand, as the game's own character swap "
+                "does: on foot, in free roam, when the story lets you switch. The one you leave stays beside you as your partner. "
+                "A save keeps whoever you play when you save, so swap back first if this part of the story is the other one's.",
+                [] { swapCharacter(); })
+        .val([] {
+            const int l = game::lead();
+            return l < 0 ? std::string("-") : i18n::tr(l ? "to Lucia" : "to Jason");
+        })
+        .markNew("0.12.0");
     more_player::storyRows(ui::get(storyM));
     // ---- Cash & Bank page ----
     // ---- Wanted Level page (0.10.1, Gamen0ut, pull request #58) ----
@@ -1154,18 +1227,18 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
         });
         if (ok) ui::get(cashM).exp(); else ui::get(cashM).na();
         more_mapmoney::cashRows(ui::get(cashM));
-        const char* buckTail = "Your bank balance is BuckMe plus any savings account; Add raises BuckMe. The row above shows the new balance at once; the "
-                               "game's bank screens catch up when you open them. At most $999,999,999. Works through the game's inventory code on game build 1.0.2.1 only.";
+        // 0.12.0 (#53): BuckMe is paid in through the game's own transaction; where that can't run (another game build), the rows
+        // are N/A rather than writing the number, which the game wouldn't let you spend and which blocks the bank until a reload.
+        std::string buckWhy;
+        const bool buckOk = wallet::bankCreditSupported(&buckWhy);
+        const char* buckTail = "The game books it as a deposit, so you can spend it, withdraw it and move it to family savings. The account's own "
+                               "limit grows with the story (at most $999,999,999 here). The game's bank screens catch up when you open them. Game build 1.0.2.1 only.";
         ui::get(cashM)
             .info("BuckMe", "Your bank balance as the game counts it (BuckMe plus any savings account), refreshed once a second. n/a while it can't be read.", buckText).exp()
-            .list("BuckMe Amount", &g_buckIdx, buckLabels(), "The amount Add BuckMe adds to, or Remove BuckMe takes from, your BuckMe balance.").exp()
-            .action("Add BuckMe", ok ? i18n::tr("Adds the BuckMe Amount to your BuckMe balance.") + " " + i18n::tr(buckTail) : util::fmt("Not available: %s.", i18n::tr(why).c_str()), [] { buckChange(false); });
-        if (ok) ui::get(cashM).exp(); else ui::get(cashM).na();
-        ui::get(cashM)
-            .action("Remove BuckMe", ok ? i18n::tr("Takes the BuckMe Amount out of your bank balance (any savings account first, then "
-                    "BuckMe; each account keeps at least $1, and a little money the game holds outside the accounts can't be removed).") + " " +
-                    i18n::tr(buckTail) : util::fmt("Not available: %s.", i18n::tr(why).c_str()), [] { removeBuck(); });
-        if (ok) ui::get(cashM).exp(); else ui::get(cashM).na();
+            .list("BuckMe Amount", &g_buckIdx, buckLabels(), "The amount Add BuckMe adds to your BuckMe balance.").exp()
+            .action("Add BuckMe", buckOk ? i18n::tr("Pays the BuckMe Amount into your story character's BuckMe account.") + " " + i18n::tr(buckTail)
+                                         : util::fmt("Not available: %s.", i18n::tr(buckWhy).c_str()), [] { buckChange(false); });
+        if (buckOk) ui::get(cashM).exp(); else ui::get(cashM).na();
         ui::get(cashM).toggle("Lock BuckMe", &g_lockBuck, "Keeps your BuckMe balance from going down: what you spend from it is put "
                               "back within a couple of seconds (money you earn stays). Add BuckMe raises the amount it keeps.", [] {
             if (!g_lockBuck) return;
@@ -1173,10 +1246,12 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
             if (g_lockedBuck < 0) { g_lockBuck = false; return util::notify("BuckMe can't be locked now (it can't be read)"); }
             util::notify("BuckMe locked on %s", money(g_lockedBuck).c_str());
         });
-        if (ok) ui::get(cashM).exp(); else ui::get(cashM).na();
+        if (buckOk) ui::get(cashM).exp(); else ui::get(cashM).na();
         ui::get(cashM)
-            .action("Set BuckMe", "Not available yet: setting the BuckMe balance doesn't work reliably, so it's switched off. Use Add BuckMe.", [] {})
-            .na();
+            .action("Set BuckMe", buckOk ? i18n::tr("Raises your BuckMe balance to the BuckMe Amount by paying in the difference. It never lowers it: the game "
+                                                    "takes money out only when you spend or transfer it.") + " " + i18n::tr(buckTail)
+                                         : util::fmt("Not available: %s.", i18n::tr(buckWhy).c_str()), [] { buckChange(true); });
+        if (buckOk) ui::get(cashM).exp(); else ui::get(cashM).na();
     }
     return id;
 }

@@ -3,6 +3,12 @@
 // Write commands to mods\Kerosene\lab.run (one per line); they run in order on the worker fiber each time
 // the file changes. Results go to ViceHook.log, prefixed "lab:". Nothing here runs unless that file exists.
 //
+// Developer builds only (0.12.0): `build.bat lab` (or build_lab.cmd) defines KEROSENE_LAB and builds it in; a plain
+// build.bat and release.bat leave it out. A plugin that takes commands from a file, captures the screen (GetDC,
+// StretchBlt, PrintWindow) and presses keys (SendInput) is what antivirus engines flag as remote-control malware, and
+// every player's game checked for lab.run every 3 s. release.bat refuses a Kerosene.asi that still imports SendInput,
+// PrintWindow or StretchBlt. Without KEROSENE_LAB, lab::tick only says once that a lab.run it finds is ignored.
+//
 //   shot NAME            save the game window as Kerosene\lab\NAME.bmp (960 px wide)
 //   key VK MS            hold a key (hex or decimal virtual-key code) for MS milliseconds
 //   wait MS              wait
@@ -25,6 +31,7 @@
 //   switch A:B [b3 b4 b5]  the change-player-ped native on an entity reference (or $ped)
 //   wallet [bank|stash] [add|set N]   log the story wallet (item 7C407083) as the inventory natives and the game's cash getter report it
 //                        (the Player > Cash row); with add / set, change it through wallet.cpp first and log it again
+//   wallet bank pay N | wallet bank topup N   BuckMe paid in through the game's own transaction (0.12.0, #53), as Add / Set BuckMe
 //   (The memory-scan commands walletfind/walletfind2/walletset/walletset2 and statscan froze or crashed the game and are
 //   gone; their code is kept in research\cash\lab_memscan_archive.cpp.txt.)
 //   money [N]            cash research: log GET_PED_MONEY for you and your base ped; with N, SET_PED_MONEY then read back
@@ -66,8 +73,20 @@
 //   bg trace [on|off]        log each guard's fight every 2 s (bg fight: our target, the game's target, firing, in that fight)
 #include "kerosene.h"
 
-#ifndef _WIN32
-namespace lab { void tick(double) {} }  // the simulator has no window, input or files to watch
+#if !defined(_WIN32) || !defined(KEROSENE_LAB)
+// Release builds, plain build.bat builds and the simulator: no lab. One look for a lab.run left from a developer build,
+// on the first tick only, so whoever wrote it knows why nothing runs (the simulator has no files to look at).
+namespace lab {
+void tick(double) {
+#ifdef _WIN32
+    static bool looked = false;
+    if (looked) return;
+    looked = true;
+    if (util::fileExists(util::dataDir() + L"lab.run"))
+        util::log("lab: the command file is ignored: this build has no lab (build it with build.bat lab)");
+#endif
+}
+}  // namespace lab
 #else
 namespace lab {
 namespace {
@@ -928,6 +947,13 @@ void run(const std::vector<std::string>& lines) {
                 util::log("lab: wallet %s %s %lld: %s, %lld -> %lld", ai == 2 ? arg(1).c_str() : "wallet", arg(ai).c_str(), (long long)n, wallet::text(r), (long long)b, (long long)a);
                 if (player::walletRecord(g, &q)) util::log("lab: wallet after, as the inventory natives report it: %u", q);
             }
+            // wallet bank pay N / wallet bank topup N (0.12.0, #53): BuckMe through the game's own transaction, as Add / Set BuckMe
+            if (arg(1) == "bank" && (arg(2) == "pay" || arg(2) == "topup")) {
+                int64_t b = 0, a = 0;
+                const int64_t n = int64_t(parseU64(arg(3)));
+                const wallet::Result r = arg(2) == "pay" ? wallet::creditBank(n, &b, &a) : wallet::topUpBank(n, &b, &a);
+                util::log("lab: wallet bank %s %lld: %s, bank %lld -> %lld", arg(2).c_str(), (long long)n, wallet::text(r), (long long)b, (long long)a);
+            }
         } else if (cmd == "bset") {
             // bset N clear | bset N OFF VAL...: write 32-bit values into scratch buffer N from byte offset OFF
             int n = int(parseU64(arg(1))) & 3;
@@ -1256,4 +1282,4 @@ void tick(double now) {
     jobs::post("Lab", [lines] { run(lines); });
 }
 }  // namespace lab
-#endif  // _WIN32
+#endif  // _WIN32 && KEROSENE_LAB

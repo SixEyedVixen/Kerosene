@@ -5,6 +5,377 @@ Kerosene was called Vice VI up to 0.4.2-alpha; entries before 0.5.0 use the old 
 Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-beta`). The version lives in
 `src/version.h`; bump it and add an entry here for every build you hand out.
 
+## 0.12.0-alpha (2026-12-13)
+
+**Jason and Lucia train from the menu, the Spooner places objects, vehicles and peds from a free camera, a Sandbox
+page brings 24 toys, anything the game has spawns, goes on or is fitted by its hash, and the Wardrobe gets every piece
+the game's NPCs wear: strength, cardio and focus with max health and stamina; Spooner Mode on its own key, with an
+object browser in the camera, rotating and full controller support, and no more walking on the spot in it, the freecam
+or Noclip; Tornado, Black Hole, Vehicle Gun, Super Punch, Ground Slam and 19 more; Spawn by Hash for vehicles, peds,
+objects, clothing, parts and weapons; police, SWAT and military gear, novelty masks and animal costumes; masks the game put on stay on and
+save with your outfits; a restore point that brings back an invisible Jason or Lucia when nothing else does; Swap
+Character, and a way back when Match Body swapped you; BuckMe money you can spend; and Reset Kerosene, every setting
+and both characters back as they were.**
+
+<!-- highlights: Training Levels: strength, cardio, focus, max health and stamina | The Spooner: place objects, vehicles and peds from a free camera | The Spooner on a controller, with rotating and an object browser | The Sandbox: Tornado, Black Hole, Vehicle Gun and 21 more toys | Spawn by Hash: anything the game has, by its hash or name | Every piece NPCs wear, in the Wardrobe | Restore Character (Failsafe) and Reset Kerosene | Swap Character, and no more getting stuck as the other lead | BuckMe money you can spend (#53) | No more walking on the spot in the Spooner, the freecam and Noclip -->
+
+### Added
+
+- **Training Levels** (Player > Jason & Lucia > Training Levels, game 1.0.2.1). For each lead: Strength, Cardio and
+  Focus Level (1 to 4 as the Fitness app shows them, Lucia's strength to her special 5), Strength and Cardio Workouts
+  (0 to 3 toward the next level), the points of each, and Lock Current Strength / Cardio / Focus, kept in
+  `training.ini` across sessions. A level changed here sets the game's record, its statistic and, for strength, the
+  body type and muscle; save and reload once to see the new body. From Daniel210191's #134; asked for by
+  EgoHeroic (#168); works in game (2026-12-13).
+- **Health & Fitness.** Max Health, Max Stamina and Muscle / Weight for either lead, and your
+  health for the one you play. A strength or cardio level set from the menu gives or takes the +10 max health or
+  stamina the game's own workouts give. Max health and stamina and the reward per level from codeApe-7's #160; the
+  muscle and weight attributes and the setter Kerosene writes them with from Syarx's #100 (after worldsmith by
+  worldsmithh).
+- **Max Out Training.** Strength, cardio and focus at level 4 in one press, progress at zero; Lucia's special strength
+  stays. On #134 by Daniel210191 and #160 by codeApe-7.
+- **Levels at a glance.** Training Levels shows each lead's strength / cardio / focus levels beside their name (#134).
+- **Spawn by Hash** (Spawner > Spawn by Hash; Wardrobe > Clothing > Wear by Hash). Type or paste a hash or a name:
+  `0x8AB4E6C3`, `8AB4E6C3`, a 16-digit model key, a decimal hash, or `banshee`, `a_c_alligator_01`, "aviator". Type
+  Auto asks the game what it is (or force Vehicle, Ped / Character, Object / Prop, Clothing & Accessory, Vehicle Part,
+  Weapon, Vehicle Preset); Found names it before anything happens, or says why not ("the game has no model with this
+  key", "that's a vehicle, not a ped"). Then only what that kind can do: spawn a vehicle (the Spawner's rules), spawn or
+  become a ped (Model Changer's Wear Their Look or Become Them), spawn an object on the ground in front of you (Freeze,
+  Delete Last / All), wear a piece or take it off, or put it on the NPC Inspector's ped, fit a part to your vehicle in
+  the slot the game names, give a weapon, apply a preset. A name that matches several things lists them all (clothing,
+  weapons, parts, vehicles, peds); Recent keeps the last 20 between sessions (`spawn_by_hash.ini`). Works in game
+  (2026-12-13). A model key the
+  game doesn't answer for straight away is asked again with the model loaded (as the Ped Spawner loads before it
+  asks), so a model that isn't streamed in yet is still found; the answer is kept for the session.
+- **Objects.** Props spawn from the menu (Spawn by Hash, the Spooner, the Sandbox's Money Gun): the game's object
+  create, through Kerosene's own script slot as vehicles and peds are, with ViceHook's `spawnObject` as the fallback;
+  the create Kyuhl wrote for his Spooner (#106), after ViceHook's spawning notes.
+- **Spooner** (main menu, by [Kyuhl](https://github.com/Kyuhl), pull request #106; first released as his
+  [Spooner addon](https://github.com/Kyuhl/spooner-kerosene)). Place objects, vehicles and peds from a free camera, in
+  the spirit of Menyoo's Object Spooner. **Spooner Mode** has its own hotkey (Settings > Hotkeys: F6, F12 under darner,
+  Home under larp, End under Nerr, F9 under MiniXS, F1 under Vodka): a free camera with a crosshair and a box around
+  what's under it; left click selects an object, vehicle or ped (a map prop, traffic, or one you spawned), holding drags
+  it with the camera, the wheel pushes it nearer or farther (or flies faster), and Shift / Alt / Ctrl with the wheel
+  turn it. Keys for place on ground, freeze, level, copy, spawn again, attach and delete; every key can be changed on
+  Spooner > Controls. **Spawn:** objects from the new `objects.txt`, and every vehicle and ped in Kerosene's lists, at
+  the crosshair, settled on the ground. `objects.txt` is **not every object in the game**: GTA VI's lists of model names
+  are obfuscated, so it holds about 4,800 names read from the running game, each checked with `IS_MODEL_VALID`; Spawn by
+  Model Name takes any other name or key. **Selected:** exact position and rotation, frozen, collision, visible,
+  opacity, duplicate, delete. **Attach to Vehicle:** Solid (the default: the Spooner moves it with the vehicle every
+  frame, so other vehicles hit it) or the game's own attach (smooth, but other vehicles pass through). On merge: Spooner
+  Mode is never brought back at the start by Remember Options, Turn Everything Off, Unload and Reset Kerosene leave it,
+  Key Bindings stand aside while it's on (G, F, C, V and T are its keys), its settings are written off the game's
+  frame, and the mouse works under Vodka as under larp.
+- **Spooner on a controller.** Every pad Kerosene reads: the left stick flies, the right stick looks (finer near the
+  middle, faster the wider the view), LT / RT fly down and up, the left stick's click switches fast on and off; A selects
+  (hold it to drag), B deselects; LB / RB turn the selection by the Turn Step, d-pad up / down push a dragged thing
+  nearer or farther (else change the speed); X places on the ground, Start freezes, the right stick's click levels,
+  d-pad left copies, d-pad right attaches, View deletes (press it twice), Y opens the object browser. The bar at the
+  bottom shows the pad's buttons, in its own labels (Cross, Circle on a PlayStation pad), once you use it. The camera
+  eases in and out of moving, on the keyboard too.
+- **Rotating in the Spooner.** Hold LB with the right stick to turn the selection round (left / right) and tip it (up /
+  down), hold RB with it to roll it and push a dragged thing farther or nearer, up to 120 degrees a second and finer near
+  the stick's middle; a tap of LB / RB is one Turn Step. On the keyboard, Shift / Alt / Ctrl with the wheel (or Page Up /
+  Page Down) turn, tip and roll it. The selection's label shows how it stands (pitch / roll / yaw) while you turn it.
+- **The Spooner's object browser.** Tab (pad: Y) in Spooner Mode opens a panel where the menu sits, in the menu's
+  theme, without leaving the camera: **Recent** (the last 24 you spawned, kept between sessions), **Objects**,
+  **Vehicles** and **Peds** by category with their counts, and **Placed** (what the Spooner spawned or took over, with
+  how far away it is). Type to search the tab (every word, in any order: "cone road" finds the road cones); Enter / A
+  spawns at the crosshair, marked "Spawns here", and the browser stays open for the next one; on Placed, Enter / A
+  selects it and turns the camera to it, Delete / X deletes it. The sticks still fly and look while it's open; arrows,
+  d-pad, the wheel, Page Up / Down and Home / End move in it, Left / Right or LB / RB change tabs, Backspace / B go back,
+  Esc / Tab / Y close it. Only the rows in view are drawn, and they point into the lists instead of copying them, so it
+  costs next to nothing with all 4,760 objects.
+- **Sandbox** (main menu after the Spooner, by Gamen0ut, pull request #174; asked for by Randomx6hype in #126). 24
+  toys for the world around you, each with its own settings page: **Tornado** (forms 40 m ahead; what it reaches spins,
+  rises and is thrown out at the top; it wanders, follows you or stays put, drawn with the game's own dust and smoke),
+  **Black Hole** (opens where you look and pulls everything in; what reaches the core is deleted or piles up there;
+  Collapse closes it with a blast), **Vehicle Gun** (every shot also fires a vehicle of the chosen class the way you
+  aim; Launch Vehicle fires one without a gun), **Super Punch** and **Ground Slam**, **Telekinesis** (grab what you look
+  at and throw it), **Shockwave**, **Force Field** and **Gravity Inverter**, **Car Rain**, **Ped Rain** and **Meteor
+  Shower**, the **Freeze, Gravity, Ragdoll and Money Guns**, **Earthquake** and **Low-Gravity Cars**, and **Ejector
+  Seat**, **Dash**, **Fire Trail**, **Ignition Touch**, **Chain Explosions** and **Zombie Mode**. Your vehicle and your
+  bodyguards are never caught, and a story mission's peds and vehicles are never deleted. Shockwave, Ejector Seat and
+  the rest can go on a key with Key Bindings. On merge: the toys that act on the world by themselves aren't kept by
+  Remember Options (none starts at the next load), Turn Everything Off, Unload and Reset Kerosene stop them all, and
+  what the Sandbox made is cleaned up after a hot reload only in the same run of the game. Tested in game by Gamen0ut
+  (2026-12-12 to 2026-12-14, Vodka).
+- **NPC gear in the Wardrobe** (Wardrobe > Clothing > Extra Pieces, EXP). The 10,001 pieces only the game's NPCs wear
+  (5,887 men's, 4,114 women's), read from the game's 2,715 ped kit files, in the colours NPCs wear them: police and SWAT
+  armor, duty belts and holsters, tactical helmets, military and coast guard uniforms, security and work wear, the
+  animal costumes (furry suits) and their heads, named after what they are ("SWAT Torso Armor 1 (style 3)", "Police
+  Duty Belt 1", "Animal Costume 5 (style 1)"), each in its category and wearable on Jason, Lucia, any model and the NPC
+  Inspector's ped. Each goes on by the key the game itself uses for NPCs; when one loads or shows nothing, the piece's
+  other keys for the same look are tried and the one that shows is kept for the session. Asked for by TheAngryPenguin.
+  Shoes and the animal costume checked in game (Vodka); the rest in the simulator.
+- **Extra Pieces groups.** Extra Pieces opens with groups that gather pieces from every category (they stay in their
+  own lists too): **Tactical & Military Gear** (453: body armor, tactical, army and combat pieces, ski masks,
+  respirators), **Police & Security Gear** (159), **Novelty Masks** (79: the Senator Mask, Creepy, Old Person,
+  Caricature, Bigness, Luchador and Hockey masks), **Costumes** (64: the animal suits and the masks that are their heads,
+  the onesie, the bondage suit) and **Uniforms & Workwear** (144: hazmat suit, surgical mask, flight helmet, work wear). Spawn by Hash and Wear by Hash
+  find them by name, or by a group's name ("tactical military", "novelty masks"). Asked for by TheAngryPenguin.
+- **Peds in 27 categories** (Model Changer, Ped Spawner, Spawn by Hash). 2,540 peds: 2,236 people and 304 animals, sorted
+  by their names and the game's own ped data (personality, relationship group, loadout) instead of 809 in Mission &
+  Other (now 222). New lists: **Celebrities & Cameos** (Kodak Black `cs_tal_kb`, Sexyy Red `cs_tal_sr`, four cameos,
+  Jimmy De Santa), SWAT & Tactical, Military & Coast Guard, Security & Guards, Fire & Medical, Criminals & Prisoners,
+  Arcade Games, Beach & Water, Sports & Fitness, Nightlife & Entertainment, Shops & Retail, Food & Drink, Tattoo &
+  Salons, Trades & Labor, Drivers & Transport, Story Missions, Random Events, Exploration & Secrets and Mannequins;
+  mission peds the game calls gang members or cops join Gangs and Police & Law. 11 models that weren't listed:
+  player_story000_01 (Jason), cs_bret_vogel, cs_isabella, cs_jose_bermudez, cs_mister_mangrove, cs_party_exassist,
+  cs_yasmani_cabrera, ag_beuz_f_00, ag_beuz_m_00, ex_dtchdt_m_01, m_clb_tower_m_01. ESP groups follow (security, SWAT,
+  military and coast guard count as police). From DurtyFree's gta-vi-data-dumps (the game's ped data) and the Vice
+  Viewer VI name list.
+- **Ctrl+V pastes into every text box**: Spawn by Hash, Spawn by Model Name, the searches, names, coordinates. The
+  clipboard's first line, up to the box's 40 characters (a longer paste is cut, and a notification says so); other
+  Ctrl+letters no longer type a letter. From Gamen0ut's #121.
+
+- **Reset Kerosene** (Settings > Reset Kerosene, issue #101 by tomycrosound). **Reset Settings to Defaults** puts every
+  option back to how Kerosene comes: the switches, numbers and lists, Remembered Options, hotkeys and pad combos, Key
+  Bindings, the menu's position, size, colours, theme and language, NEW tags, Experimental Options, the Training Levels
+  locks and Body Shape. Effects are switched off first (Body Shape's own body back), ViceHook's Reload Plugins key goes
+  back to Insert, the files that hold them (settings.ini, training.ini, bodyshape.ini) are moved into
+  `Kerosene\backup\reset-<date>-<time>\`, and Kerosene reloads, so every option starts from the default it has built in;
+  until then nothing can write the old files back. With a ViceHook that can't reload plugins it finishes at the next game
+  start. **Reset Characters to Original** puts Jason and Lucia back as they were before Kerosene: Stay Undressed, Body
+  Shape and the training locks off, out of any model or character's look, each from their first good restore point.
+  **Reset Everything** does both. Each asks for a second press. Saved outfits, Saved NPCs, saved vehicles, places,
+  loadouts, Saved Character Looks, Spawn by Hash's Recent and the restore points stay; the game's own progress is never
+  set back.
+- **Restore Character (Failsafe)** (Player > Model Changer, and the Wardrobe). Kerosene keeps a restore point for Jason
+  and Lucia by itself: once a session when they're settled in your control, and again right before the first change
+  you make (a Wardrobe piece, Take Off Everything, an outfit, Wear Their Look, a model change, Character Looks, Body
+  Shape) if the look changed since. Every piece 1:1 with its key (a keyless piece gets the key the Wardrobe builds for
+  it), their wardrobe's worn pieces and their model, only from a whole look: a head and a body, never invisible, in a
+  character's look, as a model or mid-rebuild. Each lead keeps the latest point and the first good one, which later
+  sessions never replace, so a session that starts on a damaged save still has the good look. Kept in
+  `restore_point.ini` (a few KB, written in the background only when it changed), one log line per point, nothing on
+  screen, and no reads once the session's point is taken. Restore Jason / Restore Lucia (from the latest or the first
+  good point) works when the character is invisible and nothing else restores them: Stay Undressed and Wear Their Look
+  stand down, you're put back in the lead in their own body, their wardrobe goes back as it was, the game builds them
+  once from their story record, a head and body it leaves out go back on by their keys (else with their own model's
+  look 0, the #149 workaround), then every saved piece 1:1; the result is checked and kept as their clean look, and
+  you're told to save the game so the fix replaces the damaged look in your save. Restore Both Characters does both
+  leads (and Reset Kerosene's characters part, #101); Save Current As Restore Point keeps what you wear now. From the
+  reports of an invisible Jason in #149 by drako3333 and an invisible Lucia in discussion #140 by j4n3dyn4m1t3.
+- **Swap Character** (Player > Jason & Lucia). Swaps you to the other lead where you stand, the way the game's own
+  character swap does (on foot, in free roam, when the story lets you switch); the one you leave stays beside you as
+  your partner, and the row shows who you'd swap to. Before it, the only swap was Match Body's, and Bring Other
+  Protagonist, which only moves the other lead to you, was often pressed for it. A save keeps whoever you play when you
+  save, and the notice says so. From the reports of players stuck as Lucia on the Kerosene Discord.
+
+### Fixed
+
+- **No more walking on the spot in Spooner Mode, the Detached Freecam, Ghost Observer and Noclip** (in game, Vodka).
+  The left stick, the triggers and the pad's buttons still reached the game while your character was frozen, so they
+  walked (or drove) on the spot, and in Spooner Mode with the menu open WASD did too. Now the game gets none of the pad
+  in these modes (Kerosene's filter on the game's own pad reading leaves out the triggers and the left stick as well as
+  the buttons), nor the keyboard. In the freecam and Spooner Mode the right stick turns the camera itself (where the
+  game's pad reading can't be reached it still turns the game's camera, which they follow); in Noclip the game's camera
+  keeps the right stick. The freecam's right stick is curved like the Spooner's.
+
+- **BuckMe money you can spend** (Player > Cash & Bank, issue #53 by fulltunn101; pull requests #98 by realKarasu and
+  #125 by Størm). Add BuckMe wrote the number into the account's item: the balance showed, but the game refused purchases,
+  the ATM and transfers to family savings until a reload, and once the account's limit had risen with the story ($500,000
+  in Dantasstic's game) the number didn't show at all. Add BuckMe now pays in through the game's own transaction, as a
+  deposit (the steps of the game's cash credit, with the bank's currency definition, so the game itself spreads the money
+  over the account's slots), up to the account's own limit: "That's all BuckMe holds for now" says when it's reached, and
+  "the account is full for now" when nothing more fits. **Set BuckMe** is back: it raises the balance to the amount by
+  paying in the difference, and never lowers it (the game takes money out only through a spend or a transfer).
+  **Lock BuckMe** pays back what you spend the same way, as a job, waiting 10 s after a refill that didn't take so nothing
+  is paid twice. Your story character's account only (not a model's). Where the game's code isn't the expected one, the
+  rows are N/A instead of writing the number. Merged from #98 (the transaction, the account limit, Lock BuckMe) with #125's
+  call details (the new transaction's fourth argument passed as 0, the change record zeroed, the slot list checked);
+  left out: #98's Set BuckMe, which wrote the account down to $1 by hand before paying in (a hand-written balance is what
+  blocks the bank), and #125's fallback, which wrote extra money into the last bank stack (the savings account, per
+  `research/cash/NOTES.md`). Kerosene-VN's notes (Nihtmaere) on hand-written balances helped. Not checked in game yet.
+- **Match Body no longer leaves you stuck as the other character.** Wearing a woman's look as Jason (or a man's as
+  Lucia) with Match Body on swaps you to the lead whose body fits it, a real story swap. Nothing remembered it: Revert to
+  Yourself took the look off but left you the other lead, Restore Original Character said "You're already your own
+  character" (Lucia is one), and a save made then loaded you as Lucia with no button that swapped back. Now Kerosene
+  remembers the swap (in `state.ini`, across game runs) and undoes it: **Revert to Yourself** and **Restore Original
+  Character** take the look off and swap you back, Reset Kerosene's characters part ends on the lead you started as,
+  and the swap's notice says how to undo it. It's forgotten as soon as you're that lead again some other way (the
+  story's own switch, Swap Character, a reloaded save), so a swap the story makes is never undone. A swap that can't
+  happen now (in a vehicle, a mission) says why and is kept for the next press. A save made after a swap in an earlier
+  build has nothing remembered: Restore Original Character then names who you are and points to Swap Character.
+  Reported by players on the Kerosene Discord.
+
+- **A look without a head or body is never kept as the character** (#149 by drako3333, discussion #140 by
+  j4n3dyn4m1t3). After Wear Their Look, the way-back guard could store an invisible lead (only eyes, teeth and clothes)
+  as their clean look in `wear_look.ini`, and the way back then reported them "back exactly as they were" and put that
+  look back. Now the guard only keeps a lead with a head and a body, the way back repairs one without (by key, else
+  their own look 0) instead of keeping it, Original Outfit is never remembered from a worn look, a model or a broken
+  lead, and Restore Original Character on a headless or bodyless lead runs the repair instead of saying "You're already
+  your own character".
+- **No search in the background.** #134 searched the game's memory (up to 64 MiB) every few seconds even with no
+  Training page open and no lock; now it searches only while one is open or a lock is on.
+- **Locale-safe notifications.** Training's messages (#134) are translated once, not twice.
+- **Masks and the game's own pieces stay on, and save with your outfits** (TheAngryPenguin's report). A mask the game put
+  on (bought in its shop, from a mission) or an NPC piece was gone after any change made in the Wardrobe, after Put
+  Clothes Back, and after wearing a saved outfit, and Save Current As didn't keep it: the game rebuilds the look from
+  the wardrobe, and those pieces aren't in it or have no key in their record. Now they're put back by their key (or one
+  built for them) unless the new piece takes their place; outfits save every piece worn, whoever put it on, and wear
+  it back 1:1; Put Clothes Back after Take Off Everything brings back the game's pieces and the ones put on with
+  Kerosene too; Original Outfit is remembered 1:1. Opening and browsing the Wardrobe's pages takes nothing off (all 18
+  checked in the simulator).
+- **NPC gear that didn't go on** (in game, Vodka). Some Extra Pieces never loaded (the Bondage Suit: "didn't load. Try
+  again") and some were taken by the game but showed nothing (SWAT Torso Armor, Military Belt Gear: "nothing changed on
+  screen"): their keys named an item that holds no record of its own, or a family's top item no NPC wears. Every NPC
+  kit piece now goes on by the item that holds its record, the one NPC outfits reach first, and 577 kit table and story
+  pieces with the same fault by their record's holder. Keys carry the byte the game sets in its own (0x04), so a saved
+  piece matches what the game keeps.
+- **NPC gear that took 6 seconds and then didn't load.** The game only knows an NPC piece while the kit of a ped model
+  that wears it is registered; asking for the piece never brings that kit in. Its global kit is always in (the catalog
+  and about a third of the NPC pieces load at once). For the rest the Wardrobe now asks for the look of a ped model whose
+  kit defines the piece first, the way a ped of that model does, and keeps that kit registered while the piece is kept;
+  a piece the game can't know is never asked for, so nothing waits 6 s for nothing, and a piece whose kit didn't come
+  in says so.
+- **Extra Pieces slow to answer and taking pieces off** (in game, Vodka). A pick that didn't load held up the Wardrobe
+  for 6 s per item it could go on by, and every click on it queued another wait. Now all of a piece's items are asked
+  for together and waited for 6 s in all (only pieces the game knows: see above); a piece that didn't load fails at once when picked again this session and
+  says the game didn't load it earlier; a second click on a piece still loading is the same pick, and picking another
+  piece stops the wait for the first. A piece picked while it was already on was taken off as "nothing changed"; now it
+  stays on and the notification says it's already worn. Each pick gives one notification. The Extra Pieces pages work
+  out their lists once instead of going through all 11,379 pieces on every open, long pages have a search, and the page
+  in view isn't rebuilt after each piece goes on.
+- **Animal costumes without their heads.** The game's animal suit has no head of its own: the NPC outfits that wear one
+  put a novelty mask on with it. Animal Costume 1 (styles 2 and 3), 5 (style 2) and 6 (style 1) now go on with their
+  head, in place of any mask you had on ("with its head"), and the heads are listed as "Animal Costume N Head" in
+  Costumes and Novelty Masks. The game gives the other three no head.
+- **Six animals that don't exist** (the a_c_* models from an old name list, such as a_c_alligator_01) are gone from the
+  lists; the game's own are the cr*_ models (DurtyFree's ped data). An animal in Wear Their Look no longer counts as a
+  man's body.
+- **Wardrobe memory and lag over a long session.** A kit registered for an NPC piece stayed in the game's memory for the
+  rest of the session (up to 24, each asked for every 3 s); now it's let go once none of its pieces has been worn for
+  2 minutes, and registered again when one is picked. Put Clothes Back puts back a piece the game had put on with no key
+  in its record (a kit piece) instead of counting it as one that didn't load. The Peds page and Saved NPCs read
+  saved_npcs.ini once instead of once per slot (with the Peds page open, up to 200 reads a second). Dressing Jason or
+  Lucia no longer writes to freed memory when the game despawns them during the change. Training Levels' search for a
+  lead it can't find (a lock for a lead who isn't loaded) waits longer between passes, 2 s up to 30 s, instead of
+  reading 64 MiB of game memory every 2 s for the rest of the session.
+- **install.bat and update.bat work with a ^ in a folder's name.** A larp, Vodka or mods folder pasted, dragged in or
+  found with a ^ in its path (`C:\Games^1\larp`), or a zip extracted into one, reached the installer's checks with each
+  ^ doubled, so it said the folder wasn't larp's or couldn't copy there; update.bat had the same trouble handing such a
+  folder to install.bat. Now every path arrives exactly as it is. A path pasted with spaces before it works too, and
+  install.bat waits for foxhound and Ocean Drive to close (they load from VIctory's mods folder) as it does for VIctory.
+
+### Changed
+
+- **Release builds leave out the developer lab.** The lab (`lab.run` commands for testing in a running game) shipped in
+  every build: a part that takes commands from a file, captures the screen and presses keys is what antivirus engines
+  flag a DLL as remote-control malware for (the 0.11.1 report on VirusTotal), and every player's game looked for
+  `lab.run` every 3 seconds. Now only a developer build has it (`build.bat lab`, or `build_lab.cmd`), and `release.bat`
+  refuses a `Kerosene.asi` that still has it. Nothing in the menu changes. A `lab.run` left in your Kerosene folder is
+  ignored, and ViceHook.log says so once.
+- **Every file in the zips now says who made it and which version it is.** `Kerosene.asi`, `ViceHook.dll` and the larp
+  loader (`xinput1_4.dll`) had no publisher, product name or version, which antivirus engines count against an unknown
+  DLL. Now Properties > Details shows each one's name, version, makers, MIT license and source link, and Kerosene's
+  matches the version in its menu. The loader names ViceHook, not Microsoft (ViceHook 0.3.5, in both zips).
+- **install.bat no longer asks PowerShell to bypass its execution policy.** The flag did nothing there (the policy
+  covers script files, never the short commands the installer runs), but it is one of the phrases antivirus engines
+  flag a .bat file for. The installer works exactly as before.
+
+### Developer notes
+
+- The menu for the website: `docs/menu.json` is the whole menu as the code builds it (every page from the main menu,
+  each row's English label, description, kind, value, EXP / N/A and NEW of this release series), written by the
+  simulator (`KEROSENE_SIM_DUMP=json`, `menuExportJson` in `tests/sim/dump_test.cpp`) through `tools/export_menu.sh`.
+  The website's menu replica and its "What's in it" are built from it; run the script before a release when the menu
+  changed.
+- Restore failsafe: `src/failsafe.cpp` (`failsafe::tick`, `beforeChange`, `health`, `restoreNow`); hooks are one line
+  each in `wardrobe.cpp` (the change entry points, `rememberOriginal`, `buildKey` / `wearExactly` wrappers),
+  `wearlook.cpp` (`start`, the guard's clean state, `restoreLead`'s result; `lookLeft`, `standDown`, `adopt`),
+  `game.cpp` (`setPlayerModel`, `playAsNpc`), `bodyshape.cpp` (`touch`) and `peds.cpp`. Simulator: the restore failsafe
+  block after the Wear Their Look tests.
+- The lab: `src/lab.cpp` compiles only with `KEROSENE_LAB` (Windows); without it `lab::tick` is a one-time check for a
+  leftover `lab.run`. `build.bat lab` passes `/DKEROSENE_LAB` (the argument only: an environment variable can't slip it
+  into a release, since `release.bat` hands its environment to `build.bat`); `build_lab.cmd` runs that. `release.bat`
+  step 1b fails if `build\Kerosene.asi` holds the import names `SendInput`, `PrintWindow` or `StretchBlt` (only
+  `lab.cpp` uses them). The release `Kerosene.asi` no longer imports `SendInput`, `PrintWindow`, `StretchBlt`, `GetDC`
+  or `CreateCompatibleBitmap`.
+- Version info: `src/Kerosene.rc` (a `VERSIONINFO` made from `src/version.h`, so a version bump needs nothing else;
+  `version.h` skips its `#pragma once` under `RC_INVOKED`). `build.bat` compiles it with `rc.exe` (Windows SDK, on the
+  path in a VS developer prompt) into `build\Kerosene.res` and links it in; with no `rc.exe` it builds without and warns.
+  ViceHook 0.3.5 (`larp-support`): `src/version.h` is its version (`kHookVersion` in `core.cpp`, now 0x000305, and the
+  `VICEHOOK_VERSION_STRING` its `build_and_publish_vicehook.cmd` prints), and `src/version.rc` / `loader/xinput1_4.rc`
+  are in CMake's sources for `ViceHook` and `ViceHookLoader`. `release.bat` step 2b fails unless `Kerosene.asi`'s
+  ProductName is Kerosene and its FileVersion and ProductVersion are `KEROSENE_VERSION_STRING`, and both ViceHook DLLs
+  have ProductName ViceHook (Windows' own reader, as Properties shows it).
+- install.bat and update.bat (0.12.0): a path reaches a CALL as `"%%NAME%%"`, never `"%NAME%"` (CALL doubles every
+  `^` in its text and expands `%%NAME%%` after that); a FOR variable or `%1` goes into a variable first (`set
+  "KS_F=%%~fF" & call :x "%%KS_F%%"`; no variable named after a FOR letter on that line). update.bat starts install.bat
+  without CALL: its command line is in variables, run with delayed expansion as `cmd /d /c ""!KS_I!" ... "!KS_ARG!""`,
+  and `/list` lines reach `:add_copy` in `KS_1`..`KS_5`. No `-ExecutionPolicy` anywhere in the zips' scripts:
+  `release.bat` refuses one, and `tests\installer` checks it (U16). Tests C1 to C4: a ^ in a named, searched, zip and
+  updated folder (`:runq` starts install.bat the way update.bat does).
+- NEW tags: 0.12.0 is a new release series, so the 0.11.x tags no longer show; the Spooner and Sandbox pages are new
+  (`Menu::newIn`, NEW on their home rows until opened), and Training Levels, Swap Character, Restore Character
+  (Failsafe), Reset Kerosene, Spawn by Hash and the Spooner Mode hotkey are new rows. `KEROSENE_SIM_NEW` checks the
+  0.12.0 tags across two sessions.
+- BuckMe: `wallet::bankCreditSupported`, `creditBank`, `topUpBank` and `guardedBankPay` in `wallet.cpp` (seven
+  signature-checked RVAs, SEH-guarded, the same as #98 and #125); Add / Set / Lock BuckMe in `player.cpp` (`buckChange`,
+  `moneyLockTick`). Lab: `wallet bank pay N` and `wallet bank topup N`. `wallet::add` / `set` on the Bank bucket stay for
+  the lab only.
+- Lead swap: `game::swappedFrom` / `noteSwap` / `homeLead` / `swapBack` in `game.cpp` (`swapped_from` in `state.ini`,
+  dropped by `transformTick` once you're that lead again); `wearlook::start` notes Match Body's swap, `revert` and
+  `swapBackSaying` undo it, `peds::restoreOriginal` calls it after the look is off, `failsafe::restoreBothNow` ends on
+  `homeLead()`. Swap Character is `player.cpp` (`swapCharacter`, `testSwap`). Simulator: in the Match Body block.
+- `tests/sim`: the character attribute natives (0x0CDE8ACB5D22736D, 0x5BEA2E0B99571F5A, 0xC9441974E6FA0BD7) and the
+  ped's attribute ranks are simulated; `training_test.cpp` checks the rewards, Max Out Training and an idle search.
+  #160's promotion requests need a ViceHook export no release has (`requestStoryWorkout`), so only its attribute map
+  and research were taken; #100's Fitness page (muscle, weight, body type, Apply Body Now) isn't merged, only its
+  setter and character keys are used. `research/training/NOTES.md`, `release/THIRD-PARTY.txt`.
+- Wardrobe: `tools/re/wardrobe_audit/scripts/npc_kits.py` decodes the ped kit files (`character_kits_streamed.rpf`,
+  `.#kit`, a PSO-like resource: piece definitions with item id, parent, MetaPed category and records of pack, tint and
+  drawable, and the outfits as item and pack) into `npc_kit_items.json`; `tools/re/gen_wardrobe2.py` writes them to
+  `src/wardrobe_catalog.inc` as kind 4 with `kThemes` / `kThemeItems` for the groups (catalog rows, ids and string
+  numbers unchanged). `wardrobe.cpp`: `builtKey`, `keepWorn` (and Put Clothes Back), keyless pieces saved as keys,
+  `extra()` indexed. `research/wardrobe/NOTES.md`. Simulator: the groups, kit pieces on by their keys, every page
+  opened with a keyless mask on, Put Clothes Back before and after Take Off Everything.
+- Peds: `tools/gen_ped_categories.py` rebuilds `data/peds.txt` and `src/models_default.inc` from the model names and
+  DurtyFree's gta-vi-data-dumps `peds.json`, naming 2,164 of its unnamed records from the Vice Viewer VI name list;
+  `src/ped_bodies.inc` regenerated. `KEROSENE_SIM_KITS` points the simulator at another ped name list.
+- NPC kit loading (research/wardrobe/NOTES.md, KIT_LOADING_RE.md, KIT_LOADING_DATA.md): the game resolves a MetaPed item
+  only through its item database, filled by registered kits (the global character_kits_streamed.zmt always; a ped
+  model's kit while a look of it is asked for). `npc_kits.py` writes kit_pins.json (kKitPins), kit_record_holders.json
+  and the costume heads (kKitWith); `wardrobe.cpp` ensureKit / keepPin / pinTick / pinsInUse, `looks::pinKit`.
+  Simulator: `metaped::simUnregistered`, `looks::simPin`.
+- Reset Kerosene: `src/reset.cpp` (`resetkero::buildMenu`), `util::holdFiles` (writes to a moved-aside file dropped until
+  the reload), `ui::vhReloadable`, `bodyshape::resetAll`, `failsafe::restoreBothNow` / `havePoint`. Simulator: the main run
+  (no reload export: finishes at the next start) and the keybinds run (the reload asked for).
+- Credits: TheAngryPenguin (the NPC gear, masks and costumes, and the mask report); drako3333 (#149) and j4n3dyn4m1t3
+  (discussion #140), the invisible Jason and Lucia behind Restore Character (Failsafe); tomycrosound (#101), Reset
+  Kerosene; DurtyFree's gta-vi-data-dumps and the Vice Viewer VI name list (the ped categories). Daniel210191 (#134), codeApe-7 (#160), Syarx (#100); research: worldsmith by worldsmithh, and the Game
+  Modes and Shared script listings on leonidapedia.wiki that #160 checked its field map against. Asked for by EgoHeroic
+  (#168). Gamen0ut (#121, Ctrl+V; #174, the Sandbox, asked for by Randomx6hype in #126). realKarasu (#98) and Størm (AC-Storm-YT, #125), BuckMe through the game's own
+  transaction; fulltunn101 (#53) and Dantasstic, the BuckMe reports; Nihtmaere (Kerosene-VN), the notes on
+  hand-written balances. Players on the Kerosene Discord, stuck as Lucia after Match Body (Swap Character). Kyuhl (#106): the Spooner,
+  and the object create written first for it (`vspawn::object`, `game::createObject`, shared by Spawn by Hash, the
+  Spooner and the Sandbox).
+- Spooner: `src/spooner.cpp` (from #106; `spooner::tick` after `freecam::tick`, `drawHud`, `off`, `recoverAfterReload`,
+  `shutdown`), `data/objects.txt`, `ui::Hotkey::Spooner` (`spooner_key`, inserted before Reload Plugins with an
+  automatic key on every layer), `game::rotUnitsKnown`. Its pages set `Menu::remember = false`; its own settings are
+  `spooner_*` keys in settings.ini, and `spooner_active` in state.ini (the hot-reload recovery freecam and Noclip use).
+  Simulator: the Spooner block (F6 on and off, flying, the page, its settings, the Hotkeys row, the object browser by
+  keyboard) and the pad run (`KEROSENE_SIM_PAD=1`, now in `run_sim.sh`: flying, looking, the dead zone, the browser,
+  rotating). The object browser: `Browser`, `browserRebuild`, `browserInput`, `drawBrowser` in `spooner.cpp`, drawn with
+  `ui::panelLook()` / `panelHGrad` / `fitText` / `textWidth` (the theme in effect) and `ui::padButtonName`; Recent is
+  `spooner_recent` in settings.ini.
+- Pads: `pads::keepCameraPad(rightStick)` / `cameraPadKept()`. The GameInput `GetGamepadState` stub (v2, 147 bytes, its
+  nasm source in `pads.cpp`) zeroes the triggers and left stick while `zeroUntil` (+48) and the right stick while
+  `zeroRUntil` (+56) is ahead; an older copy's stub after a hot reload is told apart (`kStubV1`) and replaced by one that
+  calls what it called. The emulated Xbox pad leaves them out too.
+- Sandbox: `src/sandbox.cpp` (from #174; `sandbox::tick` after `world::tick`, `reset` in Turn Everything Off, Unload
+  and Reset Kerosene, `recoverAfterReload`), `research/sandbox/NOTES.md` (what each toy is built on, the particle
+  effects). `sandbox_state.ini` lists what it made, with the game's process id, for the cleanup after a hot reload.
+  Simulator: the Sandbox block (the page, Meteor Shower on and off, Remember Options, the reload cleanup).
+- Spawn by Hash (`src/hashspawn.cpp`) goes through each kind's existing path: `vehicles::spawnKey`, `peds::spawnKey` /
+  `becomeKey`, `wardrobe::wearItem` / `takeOffItem`, `vshop::fitByHash` (the slot from the game's item-slot native
+  0xAC7E989CA0303B7A), `weapons::giveMe`, `vpresets::applyKeepingBody`; objects through the new `vspawn::object` and
+  `game::createObject` (task type 0x5A67CA801EB43EC7, VI_CREATE_OBJECT_ASYNC, ViceHook's `docs/SPAWNING.md`).
+  `tests/sim/hashspawn_test.cpp` (`KEROSENE_SIM_HASH=1`, then `=2`): parsing, every kind, the page's actions, objects,
+  Recent across a restart, and every native's cell count (the Mod Shop's four-cell fit excepted, as in game).
+
 ## 0.11.1-alpha (2026-12-12)
 
 **Smooth again with Kerosene loaded: no more stutter after Wear Their Look, no more hitches on a steady beat, and one menu

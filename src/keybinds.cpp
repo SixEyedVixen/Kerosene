@@ -445,6 +445,9 @@ int buildMenu() {
 
 void tick(double) {
     if (g_binds.empty() || ui::isOpen() || ui::textInputActive() || ui::capturingKey() || ui::pickingRow()) return;
+    // Spooner Mode (0.12.0, Kyuhl's #106) has the keyboard: G, F, C, V, T and the rest are its own there, so a binding on
+    // one of them (G for God Mode) would fire as well
+    if (spooner::active()) return;
     bool anyWhen = false;
     for (const Binding& b : g_binds) anyWhen = anyWhen || b.when != Always;
     const bool vehicle = anyWhen && inVehicle();

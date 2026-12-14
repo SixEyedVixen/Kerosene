@@ -237,6 +237,7 @@ void tick(double now, float dt) {
         else grab(me, Ped{});
     }
     pads::block(VH_BLOCK_KEYBOARD | (ui::isOpen() ? VH_BLOCK_PAD_NAV : 0));  // WASD must not walk or drive
+    pads::keepCameraPad(false);  // 0.12.0: nor the left stick and triggers; the right stick still turns the game's camera
     fly(now, dt);
 }
 

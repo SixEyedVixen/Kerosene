@@ -5,9 +5,27 @@ set -e
 cd "$(dirname "$0")"
 VICEHOOK=${VICEHOOK:-../../../vicehook}
 python3 gen_native_db.py "$VICEHOOK/data/natives-1794606036.json"
-g++ -std=c++17 -O1 -w -Ishim -I"$VICEHOOK/sdk/inc" -I../../src sim.cpp addons_test.cpp bodyshape_test.cpp dump_test.cpp ../../src/*.cpp -o sim
+g++ -std=c++17 -O1 -w -Ishim -I"$VICEHOOK/sdk/inc" -I../../src sim.cpp training_test.cpp hashspawn_test.cpp addons_test.cpp bodyshape_test.cpp dump_test.cpp ../../src/*.cpp -o sim
 rm -rf run && mkdir -p run/mods/Kerosene && cp -r ../../data/* run/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run/" ./sim
+# Two sessions in a fresh trainer folder, including saved per-character lock targets.
+(
+training_run=$(mktemp -d)
+trap 'rm -rf -- "$training_run"' 0
+mkdir -p "$training_run/mods/Kerosene"
+cp -r ../../data/. "$training_run/mods/Kerosene/"
+KEROSENE_SIM_ROOT="$training_run/" KEROSENE_SIM_TRAINING=1 ./sim
+KEROSENE_SIM_ROOT="$training_run/" KEROSENE_SIM_LAYER=minixs KEROSENE_SIM_TRAINING=2 ./sim
+)
+# Spawn by Hash (0.12.0): every kind, the page's actions, and Recent across two sessions.
+(
+hash_run=$(mktemp -d)
+trap 'rm -rf -- "$hash_run"' 0
+mkdir -p "$hash_run/mods/Kerosene"
+cp -r ../../data/. "$hash_run/mods/Kerosene/"
+KEROSENE_SIM_ROOT="$hash_run/" KEROSENE_SIM_HASH=1 ./sim
+KEROSENE_SIM_ROOT="$hash_run/" KEROSENE_SIM_LAYER=minixs KEROSENE_SIM_HASH=2 ./sim
+)
 # Remember Options (0.10.3): three sessions on one Kerosene folder.
 rm -rf run_remember && mkdir -p run_remember/mods/Kerosene && cp -r ../../data/* run_remember/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_remember/" KEROSENE_SIM_REMEMBER=1 ./sim
@@ -42,6 +60,9 @@ KEROSENE_SIM_ROOT="$PWD/run_vjump/" KEROSENE_SIM_VJUMP=1 ./sim
 rm -rf run_padkeys && mkdir -p run_padkeys/mods/Kerosene && cp -r ../../data/* run_padkeys/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_padkeys/" KEROSENE_SIM_PADKEYS=1 ./sim
 KEROSENE_SIM_ROOT="$PWD/run_padkeys/" KEROSENE_SIM_PADKEYS=2 ./sim
+# The pad works the menu (0.10.2), and Spooner Mode on a pad: flying, looking, the object browser, rotating (0.12.0).
+rm -rf run_pad && mkdir -p run_pad/mods/Kerosene && cp -r ../../data/* run_pad/mods/Kerosene/
+KEROSENE_SIM_ROOT="$PWD/run_pad/" KEROSENE_SIM_PAD=1 ./sim
 # Key Bindings and Reload Plugins (0.11.0, Gamen0ut's #109): two sessions.
 rm -rf run_keybinds && mkdir -p run_keybinds/mods/Kerosene && cp -r ../../data/* run_keybinds/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_keybinds/" KEROSENE_SIM_KEYBINDS=1 ./sim

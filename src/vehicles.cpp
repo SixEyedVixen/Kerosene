@@ -831,6 +831,9 @@ void cycleVersion(int dir) {
 }
 }  // namespace
 
+// Spawn by Hash (0.12.0): the Spawner's spawn (its rules: Despawn Previous, Spawn Inside, No Trackers...) by key.
+void spawnKey(uint64_t key, const std::string& label) { spawn(key, label); }
+
 void spawnWith(uint64_t key, const std::string& label, const std::string& setup, std::function<void(const Vehicle&)> then) {
     spawn(key, label, setup, std::move(then));
 }

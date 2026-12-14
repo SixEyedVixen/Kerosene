@@ -675,6 +675,41 @@ std::string partName(uint32_t item) {
     return it == g_parts.end() ? util::fmt(i18n::tr("Part %08X").c_str(), item) : it->second;
 }
 
+// Spawn by Hash (0.12.0): a part by its item hash. The slot is the game's own answer (kItemSlot), so any part works,
+// named or not; 0 when the game says it's no mod part (or the native is missing off build 1.0.2.1).
+uint32_t slotOf(uint32_t item) {
+    if (!item || !game::nativeOk(kItemSlot)) return 0;
+    return vh::invoke<uint32_t>(kItemSlot, uint64_t(item));
+}
+bool named(uint32_t item) {
+    load();
+    return g_parts.count(item) > 0;
+}
+int fitByHash(uint32_t item) {
+    const uint32_t slot = slotOf(item);
+    if (!slot) return 0;
+    const Vehicle v = game::vehicle();
+    if (!game::exists(v)) return -1;
+    fit(v, slot, item, true);  // the game's own add first: a part this car's kit doesn't list goes on too
+    return 1;
+}
+std::vector<std::pair<uint32_t, std::string>> findParts(const std::string& text, size_t most) {
+    load();
+    std::vector<std::pair<uint32_t, std::string>> out;
+    std::vector<std::string> words;
+    for (const std::string& w : util::split(util::lower(util::trim(text)), ' ')) if (!w.empty()) words.push_back(w);
+    if (words.empty()) return out;
+    for (const auto& [item, name] : g_parts) {
+        const std::string l = util::lower(name);
+        bool all = true;
+        for (const std::string& w : words) if (l.find(w) == std::string::npos) { all = false; break; }
+        if (all) out.emplace_back(item, name);
+    }
+    std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+    if (out.size() > most) out.resize(most);
+    return out;
+}
+
 const std::vector<Kit>& kitsOf(const std::string& model) {
     static const std::vector<Kit> none;
     load();

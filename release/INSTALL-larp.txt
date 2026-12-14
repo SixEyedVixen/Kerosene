@@ -85,7 +85,7 @@ Nerr Launcher as usual (Play RT On or Play RT Off) and press F5.
 
 Nerr uses F1 to F4 (settings, FPS advisor, performance panel, pipeline panel), F7 (Menyoo) and F9
 (mouse) itself, so Kerosene's keys there are its own: menu F5, clean recording F8, Ghost Observer
-Home, Noclip F11, First Person F12. Leave Nerr's own "Load local DLL and ASI mods" setting off: Kerosene starts
+Home, Noclip F11, First Person F12, Spooner Mode End. Leave Nerr's own "Load local DLL and ASI mods" setting off: Kerosene starts
 through its own loader, and that setting could load it a second time.
 
 To uninstall from Nerr: delete runtime\bin\xinput1_4.dll, and ViceHook.dll, Kerosene.asi and the
@@ -112,8 +112,8 @@ Start the game with Play in the Vodka launcher and press F4.
 
 Vodka uses F5 (force on foot), F6 (cursor lock), F7 (its first-person view), F8 (vehicle camera
 auto-center), F9 (performance HUD) and F10 (its settings menu) itself, so under Vodka Kerosene's keys
-are F4 menu, F3 clean recording, F2 Ghost Observer, F11 Noclip and F12 First Person. Settings >
-Hotkeys > Emulator should say Vodka.
+are F4 menu, F3 clean recording, F2 Ghost Observer, F11 Noclip, F12 First Person and F1 Spooner Mode.
+Settings > Hotkeys > Emulator should say Vodka.
 
 To uninstall from Vodka: delete xinput1_4.dll and the mods folder beside vodka.exe.
 
@@ -134,7 +134,7 @@ By hand: copy everything in this zip's "mods" folder (not the bin folder) into
 Start the game with MiniXS and press F4. MiniXS uses F1 and F10 (its menu), F3 (its panel), F5 (force
 on-foot), F6 (mouse), F7 (first person), F8 (camera auto-center) and F12 (screenshot) itself, so
 Kerosene's keys there are: menu F4, clean recording F2, Ghost Observer Home, Noclip F11, First Person
-End. Settings > Hotkeys > Emulator should say MiniXS (larp).
+End, Spooner Mode F9. Settings > Hotkeys > Emulator should say MiniXS (larp).
 
 To uninstall from MiniXS: delete ViceHook.dll, Kerosene.asi and the Kerosene folder from
 %LOCALAPPDATA%\larp\mods.
@@ -183,6 +183,13 @@ CONTROLS
    Noclip             F11
    First Person       F12            (MiniXS: End)
    Clean recording    F3: hides everything Kerosene draws, for OBS (Nerr: F8; MiniXS: F2)
+   Spooner Mode       Home           (Nerr: End; MiniXS: F9; Vodka: F1): place objects, vehicles and
+                      peds from a free camera. WASD fly, mouse look, left click selects (hold to
+                      drag), the wheel nearer / farther; G ground, F freeze, R level, C copy, V spawn
+                      again, T attach, Delete (Spooner > Controls)
+                      Tab: the object browser (search, spawn at the crosshair). Controller: left
+                      stick fly, right stick look, LT / RT down / up, A select (hold: drag), B deselect,
+                      LB / RB turn (hold + right stick: rotate), Y object browser
 
 Controllers: Xbox, PlayStation (DualShock 4, DualSense, Edge) and Switch Pro pads work the menu, USB or Bluetooth,
 with nothing else to install, plus every other pad larp reads (GIMZZY's build, larp-amd, Nerr, Vodka and MiniXS too).

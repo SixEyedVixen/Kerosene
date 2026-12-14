@@ -216,7 +216,8 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
           frames(40);
           CHECK(gA.spawned == 1 && gA.spawnKind == KEROSENE_ENTITY_VEHICLE && gA.spawnModel == veh[0].key, "a vehicle Kerosene spawns is reported with its model (%d)", gA.spawned); }
         { const auto& peds = models::list(models::PEDS);
-          uint64_t key = 0; for (const auto& m : peds) if (m.state == 1) { key = m.key; break; }
+          uint64_t key = 0;  // an accepted model that isn't the one the player has (player_story000_00 comes first in peds.txt)
+          for (const auto& m : peds) if (m.state == 1 && m.key != game::modelOf(game::me())) { key = m.key; break; }
           const int before = gA.spawned;
           jobs::post("event test", [&] { Ped p; game::createPed(key, Vector3{101.f, 200.f, 30.f}, 0.f, &p); });
           frames(40);

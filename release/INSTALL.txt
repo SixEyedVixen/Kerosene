@@ -117,6 +117,13 @@ CONTROLS
    Noclip             F11
    First Person       F5
    Clean recording    F8  (F10 under darner): hides everything Kerosene draws, for OBS
+   Spooner Mode       F6  (F12 under darner, Home under larp, End under Nerr, F9 under MiniXS, F1 under
+                      Vodka): place objects, vehicles and peds from a free camera. WASD fly, mouse look,
+                      left click selects (hold to drag), the wheel pushes it nearer or farther; G ground,
+                      F freeze, R level, C copy, V spawn again, T attach, Delete (Spooner > Controls)
+                      Tab: the object browser (search, spawn at the crosshair). Controller: left
+                      stick fly, right stick look, LT / RT down / up, A select (hold: drag), B deselect,
+                      LB / RB turn (hold + right stick: rotate), Y object browser
 
 
 UPDATING

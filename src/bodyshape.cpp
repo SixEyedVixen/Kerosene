@@ -307,7 +307,11 @@ void save() {
                              "# base.* are the character's own body values, read before anything was changed: delete this file to start over.\n"))
         util::log("bodyshape: could not write bodyshape.ini");
 }
-void touch() { g_dirtySave = true; g_saveAt = util::now() + 1.0; }
+void touch() {
+    failsafe::beforeChange("Body Shape");  // 0.12.0: the lead's restore point, before their first change (a flag check after that)
+    g_dirtySave = true;
+    g_saveAt = util::now() + 1.0;
+}
 
 bool anyBody(const Shape& s) { for (float v : s.body) if (v != 0) return true; return false; }
 bool anyFace(const Shape& s) { for (float v : s.face) if (v != 0) return true; return false; }
@@ -2010,6 +2014,19 @@ int buildMenu() {
     };
     for (int id = firstPage; id < ui::menuCount(); ++id) ui::get(id).remember = false;
     return g_root;
+}
+
+// Reset Kerosene (0.12.0, #101): both characters' body, size, face, fit and bounce back to their own, saved at once.
+void resetAll() {
+    for (Shape& s : g_s) {
+        const auto base = s.base;
+        const float own = s.own;
+        s = Shape{};
+        s.base = base, s.own = own;
+    }
+    g_bodyDirty = g_faceDirty = g_fitDirty = g_bounceDirty = true;
+    g_dirtySave = true;
+    g_saveAt = util::now();
 }
 
 }  // namespace bodyshape

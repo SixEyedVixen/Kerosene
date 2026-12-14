@@ -13,8 +13,13 @@ tests/sim/run_drive/
 tests/sim/run_grip/
 tests/sim/run_vjump/
 tests/sim/run_padkeys/
+tests/sim/run_pad/
+tests/sim/run_menu/
 tests/sim/run_new/
 tests/sim/run_update/
+tests/sim/run_delete/
+tests/sim/run_keybinds/
+tests/sim/run_shop/
 tests/sim/sim
 *.obj
 *.pdb

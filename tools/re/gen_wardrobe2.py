@@ -3,6 +3,20 @@ pack (0.11.0: the story pack's text names 120 pieces the base text didn't). Opti
   overrides.json      per-item gender / category / name fixes (the 0.11.0 audit of every piece)
   display_names.json  per-category names for men and for women ("Swim & Dive Tops" for Jason, "Bras & Bikini Tops" for Lucia)
   flags.json          per-item flags: how the game hands the piece out (shop, award, unlock, never sold)
+  extra_items.json    pieces outside the catalog (kit table, story outfit sets, phone cases): kExtras
+  kit_styles.json     each kit group's style from its catalog pieces (kit_styles.py): "Hat 3 (like Army Cap)"
+  kit_pins.json       per item outside the catalog: up to two ped models whose kit defines it (kKitPins)
+  kit_record_holders.json  kit table / story pieces whose item holds no record of its own: the item that does
+  npc_kit_items.json  NPC kit pieces outside the catalog and the kit table (kind 4), from the ped kit files
+                      (wardrobe_audit/scripts/npc_kits.py):
+                      [{"item": "XXXXXXXX", "pack": "XXXXXXXX", "gender": "male"|"female", "drawable": family_body_index
+                        (e.g. "costumeanimal_mr1_004"; names it "Animal Costume 5" and picks category and group), and
+                        optionally "category", "name", "variant" ("style 2"), "group" (a kThemes name, or null for
+                        the drawable's / name's own), "also_groups" (more kThemes names: a costume's head), "alts"
+                        (other items for the same look and pack, best first: kKitAlts, tried in game when a key
+                        loads or shows nothing)}]
+The Extra Pieces groups that gather pieces across categories (Novelty Masks, Tactical & Military Gear...) come from
+wardrobe_audit/scripts/piece_names.py: kThemes and kThemeItems.
 usage: python3 gen_wardrobe2.py catalog_all.json text_en_all.json OUT.inc [--data DIR]
 """
 import json, os, sys, collections
@@ -32,6 +46,9 @@ def opt(name, default):
     p = os.path.join(data, name)
     return json.load(open(p)) if os.path.exists(p) else default
 EX = opt('extra_items.json', {}); OV = opt('overrides.json', {}); DN = opt('display_names.json', {}); FL = opt('flags.json', {}); RN = opt('renames.json', {})
+KS = opt('kit_styles.json', {}); NK = opt('npc_kit_items.json', []); RH = opt('kit_record_holders.json', {}); KP = opt('kit_pins.json', {})
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wardrobe_audit', 'scripts'))
+import piece_names as PN  # noqa: E402
 
 cats = [  # (game item type, category key, group 0 clothing / 1 hair & body)
 (0xe1452659,'T-Shirts & Tops',0),(0x290b0496,'Shirts',0),(0xdba10e76,'Sweatshirts',0),(0x5e5f46bd,'Hoodies',0),
@@ -138,6 +155,8 @@ for x in EX.get('story_only_pieces', []):
     who = '/'.join(x['characters'])
     gnum[('story', who)] += 1
     extras.append((int(x['id'], 16), 0x44E21C90, -1, '%s Story Piece %d' % (who, gnum[('story', who)]), 'from a story outfit set', g, 1))
+xthemes = {}  # (item, pack) -> theme indexes of an extra piece
+older_var = {}  # (item, pack) -> the variant a kit piece had before its style (0.11.0), to keep the string pool's order
 for x in EX.get('kit_metaped_items', []):
     g = 1 if x['gender'] == 'male' else 2
     lc = 'Bags' if x['item'] in bag_names else x.get('likely_category')
@@ -149,14 +168,58 @@ for x in EX.get('kit_metaped_items', []):
         nm = '%s %d' % (SINGX.get(lc, 'Kit Piece'), gnum[(lc, g)])
     pk = x.get('pack_name') or ''
     var = '' if pk == 'Base' else ('pack ' + pk if len(pk) == 8 and all(ch in '0123456789ABCDEF' for ch in pk) else pk.capitalize())
+    st = KS.get(x.get('group') or '') if x['item'] not in bag_names else None  # its group's style (kit_styles.json)
+    if st:
+        older_var[(int(x['item'], 16), int(x['pack'], 16))] = var
+        var = 'like ' + st + (', ' + var if var else '')
+        th = PN.themes_of_name(st, lc)
+        if th: xthemes[(int(x['item'], 16), int(x['pack'], 16))] = th
     extras.append((int(x['item'], 16), int(x['pack'], 16), c, nm, var, g, 2))
 for x in EX.get('phone_cases', []):
     g = 1 if x['gender'] == 'male' else 2
     extras.append((int(x['id'], 16), 0, -1, x['name'] or 'Phone Case', x.get('variant') or '', g, 3))
+# NPC kit pieces (kind 4): MetaPed items only the game's ped kits use, named from their drawable.
+have = {(r[0], r[1]) for r in extras}
+kit_alts = []  # (item, pack, another item for the same look and pack)
+kit_with = []  # (item, pack, the piece the game's outfits put on with it: an animal costume's head)
+in_catalog = {r[3] for r in out}
+for x in NK:
+    it, pk = int(x['item'], 16), int(x.get('pack') or '44E21C90', 16)
+    if (it, pk) in have or it in in_catalog: continue  # one item can come in several packs (looks)
+    have.add((it, pk))
+    fam, idx = (x.get('drawable') or '').rsplit('_', 2)[0::2] if x.get('drawable', '').count('_') >= 2 else ('', '0')
+    lc = x.get('category') or (PN.family_category(fam) if fam else 'Other')
+    nm = x.get('name') or (PN.piece_name(fam, idx) if fam else 'NPC Kit Piece')
+    th = [PN.THEMES.index(x['group'])] if x.get('group') in PN.THEMES else \
+        ([PN.theme_of_family(fam)] if fam and PN.theme_of_family(fam) is not None else PN.themes_of_name(nm, lc))
+    g = 1 if x['gender'] == 'male' else 2
+    th = th + [PN.THEMES.index(t) for t in x.get('also_groups', []) if t in PN.THEMES and PN.THEMES.index(t) not in th]
+    if th: xthemes[(it, pk)] = th
+    for a in x.get('alts', []):
+        kit_alts.append((it, pk, int(a, 16)))
+    if x.get('with'):
+        wi, wp = x['with'].split(':')
+        kit_with.append((it, pk, int(wi, 16), int(wp, 16)))
+    extras.append((it, pk, kidx.get((lc, 0), kidx.get((lc, 1), -1)), nm, x.get('variant') or '', g, 4))
+# kit table and story pieces whose own item holds no record: the item that does (npc_kits.py), tried first in game
+for r in extras:
+    h = RH.get('%08X:%08X' % (r[0], r[1]))
+    if h and r[6] in (1, 2):
+        kit_alts.append((r[0], r[1], int(h, 16)))
 extras.sort(key=lambda r: (r[6], r[2], r[5], NAT(r[3]), NAT(r[4]), r[0]))
-xrows = [(i, p_, c, S(n), S(v), g, k) for i, p_, c, n, v, g, k in extras]
+# The string pool in 0.11.0's order first (the extras' names and variants, then the catalog's), the strings added since
+# (kit styles, NPC kit pieces) after them: the catalog rows keep their string numbers, so a rebuild diffs small.
+for i, p_, c, n, v, g, k in extras:
+    if k != 4: S(n); S(older_var.get((i, p_), v))
+# Extra Pieces groups across categories: catalog pieces by name (piece_names.THEME_RULES), extras by their style or drawable.
+themed = []  # (theme, item, pack, 1 an extra / 0 a catalog piece)
+for c, n, v, i, g, fl, pc in out:
+    for t in PN.themes_of_name(n, keys[c][0], keys[c][1]): themed.append((t, i, 0, 0))
+for r in extras:
+    for t in xthemes.get((r[0], r[1]), []): themed.append((t, r[0], r[1], 1))
 
 rows = [(c, S(n), S(v), i, g, fl, pc) for c, n, v, i, g, fl, pc in out]
+xrows = [(i, p_, c, S(n), S(v), g, k) for i, p_, c, n, v, g, k in extras]
 with open(out_path, 'w', encoding='utf-8') as f:
     f.write("// GENERATED by tools/re/gen_wardrobe2.py from the game's item catalog (catalog_sp) and its English text (base game\n"
             "// and story pack), with the 0.11.0 audit's fixes. %d clothing and cosmetic items in %d categories. Do not edit by hand.\n"
@@ -173,9 +236,33 @@ with open(out_path, 'w', encoding='utf-8') as f:
     for c, n, v, i, g, fl, pc in rows: f.write('    {0x%08Xu, %d, %d, %d, %d, %d, %d},\n' % (i, c, n, v, g, fl, pc))
     f.write('};\n')
     f.write('// Extra pieces outside the catalog: {item, pack (0 the default), category (-1 none), name, variant, gender (1 men, 2 women),\n'
-            '//  kind (1 a story outfit piece, 2 a piece from the game\'s kit table, 3 a phone case)}\n')
+            '//  kind (1 a story outfit piece, 2 a piece from the game\'s kit table, 3 a phone case, 4 an NPC kit piece)}\n')
     f.write('static const ExtraItem kExtras[] = {\n')
     for i, p_, c, n, v, g, k in xrows: f.write('    {0x%08Xu, 0x%08Xu, %d, %d, %d, %d, %d},\n' % (i, p_, c, n, v, g, k))
+    f.write('};\n')
+    f.write('// Extra Pieces groups across categories (tools/re/wardrobe_audit/scripts/piece_names.py); a piece stays in its own category.\n')
+    f.write('static const char* const kThemes[] = {%s};\n' % ', '.join('"%s"' % esc(t) for t in PN.THEMES))
+    f.write('// {item, pack (an extra piece\'s, 0 for a catalog piece), group (kThemes), 1 an extra piece (kExtras) / 0 a catalog piece}\n')
+    f.write('static const ThemeItem kThemeItems[] = {\n')
+    for t, i, p_, x in themed: f.write('    {0x%08Xu, 0x%08Xu, %d, %d},\n' % (i, p_, t, x))
+    f.write('};\n')
+    f.write('// NPC kit pieces: other items for the same look and pack, best first (npc_kits.py). The Wardrobe tries them in turn\n'
+            '// when a piece\'s own key loads nothing or shows nothing. {item, pack, other item}\n')
+    f.write('static const KitAlt kKitAlts[] = {\n')
+    for i, p_, a in sorted(kit_alts): f.write('    {0x%08Xu, 0x%08Xu, 0x%08Xu},\n' % (i, p_, a))
+    if not kit_alts: f.write('    {0u, 0u, 0u},\n')
+    f.write('};\n')
+    f.write('// NPC kit pieces the game\'s outfits always put on with another (an animal costume and its head). {item, pack, with item, with pack}\n')
+    f.write('static const KitWith kKitWith[] = {\n')
+    for i, p_, wi, wp in sorted(kit_with): f.write('    {0x%08Xu, 0x%08Xu, 0x%08Xu, 0x%08Xu},\n' % (i, p_, wi, wp))
+    if not kit_with: f.write('    {0u, 0u, 0u, 0u},\n')
+    f.write('};\n')
+    f.write('// Kit pins: the ped models (keys) whose kit defines an item outside the catalog (npc_kits.py). The game knows a kit\n'
+            '// piece only while such a kit is registered; the Wardrobe asks for the model\'s look to register it. {item, model key}\n')
+    f.write('static const KitPin kKitPins[] = {\n')
+    pins_rows = sorted((int(i, 16), int(m, 16)) for i, ms in KP.items() for m in ms)
+    for i, m in pins_rows: f.write('    {0x%08Xu, 0x%016Xull},\n' % (i, m))
+    if not pins_rows: f.write('    {0u, 0ull},\n')
     f.write('};\n')
 # Locale lines: en-US (the template translators start from) and zh-CN from the game's own Chinese.
 loc_out = os.path.splitext(out_path)[0] + '_locale.json'
@@ -184,4 +271,6 @@ for c, n, v, i, g, fl, pc in out:
     en_lines['%08X' % i] = n + (' (' + v + ')' if v else '')
 json.dump({'en': en_lines, 'zh': zh_names}, open(loc_out, 'w', encoding='utf-8'), ensure_ascii=False)
 print(len(extras), 'extras', collections.Counter(r[6] for r in extras))
+print(len(themed), 'group entries', {PN.THEMES[t]: n for t, n in sorted(collections.Counter(t for t, *_ in themed).items())},
+      'of them extras', sum(r[3] for r in themed))
 print(len(out), 'items', len(keys), 'categories', dict(stats))

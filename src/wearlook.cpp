@@ -227,7 +227,7 @@ const BodyRow kBodies[] = {
 }  // namespace
 char bodyOf(uint64_t model) {
     const models::Model* m = models::find(models::PEDS, model);
-    if (!m) return 0;
+    if (!m || m->category.rfind("Animals", 0) == 0) return 0;  // an animal has no human body (crr_..._m_00 isn't a man)
     const uint32_t h = util::joaat(m->name.c_str());
     const BodyRow* end = kBodies + sizeof(kBodies) / sizeof(kBodies[0]);
     const BodyRow* r = std::lower_bound(kBodies, end, h, [](const BodyRow& a, uint32_t v) { return a.hash < v; });
@@ -630,6 +630,11 @@ bool restoreLead(int w, Ped p, bool rebuild, double watchSeconds, const char* wh
             }
         }
     }
+    if (ok && failsafe::health(game::me(), w) == 0) {  // 0.12.0 (#149): "clean" with no head or body: repaired, never kept so
+        util::log("way back: %s has no head or body after the way back: the failsafe repairs them", whoName(w));
+        failsafe::repair(w, game::me());
+        ok = failsafe::health(game::me(), w) != 0;
+    }
     piecesOn(game::me(), &now);
     if (!ok) {
         util::log("way back: %s isn't back as they were: %s; they wear %s", whoName(w),
@@ -700,6 +705,7 @@ int look() { load(); const int w = who(game::basePed()); return w >= 0 ? g_st[w]
 // then becomes the model instead, and says why).
 int start(uint64_t model, int index, std::string* why) {
     load();
+    failsafe::beforeChange("Wear Their Look");  // 0.12.0: the lead's restore point, before their first change of the session
     if (game::transformed() && !game::restoreOriginal()) { if (why) *why = i18n::tr("couldn't go back to your story character first"); return 0; }
     Ped me = game::me();
     int w = who(me);
@@ -712,6 +718,7 @@ int start(uint64_t model, int index, std::string* why) {
     const char body = bodyOf(model);
     const int fits = leadFor(body);
     bool switched = false;
+    const int wasLead = w;  // who you were before Match Body swapped you (Revert and Restore Original Character swap back)
     if (g_match && fits >= 0 && fits != w) {
         std::string sw;
         if (!game::switchLead(fits == 1, &sw)) {
@@ -724,6 +731,7 @@ int start(uint64_t model, int index, std::string* why) {
         me = game::me();
         w = who(me);
         if (w != fits) { util::notify("%s", i18n::tr("The character switch didn't finish: pick the character again").c_str()); return -1; }
+        game::noteSwap(wasLead);  // 0.12.0: remembered, so it can be undone (a save made now loads you as the other lead)
     }
 
     // What they wear now, before their first look: Restore puts exactly this back. Not taken while a look (or a piece of
@@ -756,7 +764,12 @@ int start(uint64_t model, int index, std::string* why) {
     g_back[w].sameAgain = 0;
     g_back[w].cleanSig = 0;
     save();
-    if (switched) util::notify(i18n::tr("Switched to %s: %s's look is made for %s's body").c_str(), i18n::tr(whoName(w)).c_str(), modelLabel(model).c_str(), i18n::tr(whoName(w)).c_str());
+    if (switched) {
+        util::notify(i18n::tr("Switched to %s: %s's look is made for %s's body").c_str(), i18n::tr(whoName(w)).c_str(), modelLabel(model).c_str(), i18n::tr(whoName(w)).c_str());
+        if (game::swappedFrom() == wasLead)
+            util::notify(i18n::tr("Revert to Yourself or Restore Original Character switches you back to %s. Swap back before saving if this part of the story is %s's").c_str(),
+                         i18n::tr(whoName(wasLead)).c_str(), i18n::tr(whoName(wasLead)).c_str());
+    }
     util::notify(i18n::tr("%s now looks like %s (look %d). Still %s to the game: missions, phone, shops and money work. Revert: Model Changer > Wear Their Look").c_str(),
                  i18n::tr(whoName(w)).c_str(), modelLabel(model).c_str(), g_st[w].look, i18n::tr(whoName(w)).c_str());
     if (body == 'k' || body == 'i')
@@ -789,12 +802,36 @@ void nextLook(int dir) {
     });
 }
 
-// Back to yourself (a job): Jason's or Lucia's own look, then the clothes their wardrobe says they wear.
+// 0.12.0, worker fiber: back into the lead Match Body swapped you from, saying what happened (Revert to Yourself and
+// Restore Original Character). False only when there was a swap to undo and the game refused it now.
+bool swapBackSaying() {
+    const int from = game::swappedFrom();
+    if (from < 0) return true;
+    std::string why;
+    const int r = game::swapBack(&why);
+    if (r > 0)
+        util::notify(i18n::tr("Back to %s: Match Body had switched you to %s for a look").c_str(), i18n::tr(whoName(from)).c_str(),
+                     i18n::tr(whoName(1 - from)).c_str());
+    else if (r < 0)
+        util::notify(i18n::tr("Couldn't switch you back to %s: %s. Press Restore Original Character again on foot, outside a vehicle or mission").c_str(),
+                     i18n::tr(whoName(from)).c_str(), why.c_str());
+    return r >= 0;
+}
+
+// Back to yourself (a job): Jason's or Lucia's own look, then the clothes their wardrobe says they wear; and back into the
+// lead Match Body swapped you from (0.12.0).
 void revert() {
     load();
     const int w = who(game::me());
     if (w < 0) return util::notify("%s", i18n::tr("Revert works as Jason or Lucia: Restore Original Character first").c_str());
-    if (!g_st[w].on) return util::notify(i18n::tr("%s already looks like themselves").c_str(), i18n::tr(whoName(w)).c_str());
+    if (!g_st[w].on) {
+        // 0.12.0: the look is off already, but Match Body left you in the other lead: swap back
+        if (game::swappedFrom() >= 0 && game::swappedFrom() != w) {
+            jobs::post(i18n::tr("Back to your own look").c_str(), [] { swapBackSaying(); ui::refresh(); });
+            return;
+        }
+        return util::notify(i18n::tr("%s already looks like themselves").c_str(), i18n::tr(whoName(w)).c_str());
+    }
     g_st[w].on = false;
     g_paused[w] = false;
     g_expect[w].clear();
@@ -813,7 +850,8 @@ void revert() {
         const bool ok = restoreLead(w, game::me(), true, 1.5, "Revert");
         if (ok) { g_back[w].restored = true; g_back[w].settled.clear(); save(); }
         if (ok) util::notify(i18n::tr("%s looks like themselves again").c_str(), i18n::tr(whoName(w)).c_str());
-        else util::notify(i18n::tr("The game keeps dressing %s in that look: press Restore Original Character again outside a mission "
+        if (ok) swapBackSaying();  // 0.12.0: and back into the lead Match Body swapped you from
+        if (!ok) util::notify(i18n::tr("The game keeps dressing %s in that look: press Restore Original Character again outside a mission "
                                    "or cutscene (ViceHook.log, \"way back\")").c_str(), i18n::tr(whoName(w)).c_str());
         ui::refresh();
     });
@@ -985,6 +1023,7 @@ void backTick(double now) {
         // a piece it left alone: that one is the look's, and Restore would put it back on them.
         b.bad = 0;
         b.cleanSig = sig;
+        if (failsafe::health(me, w) == 0) return;  // 0.12.0 (#149): no head or body is never kept as them (failsafe.cpp)
         std::vector<metaped::Worn> them = on;
         them.erase(std::remove_if(them.begin(), them.end(), [&b](const metaped::Worn& x) { return has(b.settled, x.item); }), them.end());
         if (!sameItems(them, b.self)) {
@@ -1088,6 +1127,48 @@ void again() {
     g_paused[w] = false;
     g_winCount = 0;
     jobs::post(i18n::tr("Putting the look back").c_str(), [w] { apply(w, game::me(), false); ui::refresh(); });
+}
+
+// The restore failsafe (failsafe.cpp, 0.12.0): is a look on p; the looks stood down while it restores a lead; and what it
+// restored kept as them, so the guard never puts back a look without a head or body.
+int lookLeft(const Ped& p) {
+    load();
+    const int w = who(p);
+    if (w < 0) return -1;
+    if (g_st[w].on) return 1;
+    std::vector<metaped::Worn> left;
+    return leftOver(w, p, &left, false, true) > 0 ? 1 : 0;
+}
+void standDown() {
+    load();
+    for (int i = 0; i < 2; ++i) {
+        if (g_st[i].on) util::log("way back: %s's saved look (%s) switched off by the restore failsafe", whoName(i), modelLabel(g_st[i].model).c_str());
+        g_st[i].on = false;
+        g_paused[i] = false;
+        g_expect[i].clear();
+        g_watching[i] = false;
+        Back& b = g_back[i];
+        b.paused = false;
+        b.fixes = b.bad = b.sameAgain = b.fixFailedInRow = 0;
+        b.lastFixed.clear();
+        b.cleanSig = 0;
+        b.learning = false;
+    }
+    save();
+}
+void adopt(int w, const std::vector<metaped::Worn>& pieces) {
+    load();
+    if (w < 0 || w > 1 || pieces.empty()) return;
+    Back& b = g_back[w];
+    b.settled.clear();  // what the guard left alone was about a look that's gone now
+    b.before = b.self = pieces;
+    b.restored = true;
+    b.selfDirty = false;
+    b.selfSaved = util::now();
+    b.cleanSig = 0;
+    b.chosen.clear();
+    save();
+    util::log("way back: %s's clean look is the restore failsafe's now (%zu pieces)", whoName(w), pieces.size());
 }
 
 // The simulator: forget what was loaded (a new session).

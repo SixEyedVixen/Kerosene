@@ -23,6 +23,7 @@ typedef union { struct { uint32_t LowPart; int32_t HighPart; }; long long QuadPa
 #define INVALID_FILE_ATTRIBUTES ((DWORD)-1)
 #define FILE_ATTRIBUTE_DIRECTORY 0x10
 #define MOVEFILE_REPLACE_EXISTING 1
+#define MOVEFILE_COPY_ALLOWED 2
 #define DLL_PROCESS_ATTACH 1
 #define DLL_PROCESS_DETACH 0
 #define VK_BACK 0x08
@@ -100,6 +101,29 @@ inline BOOL GetMonitorInfoW(HMONITOR, MONITORINFO* m){ m->rcMonitor = {0,0,1920,
 inline HWND GetWindow(HWND, unsigned){ return nullptr; }
 #define GWL_STYLE (-16)
 inline long GetWindowLongW(HWND, int){ return 0; }
+// The Spooner (0.12.0, Kyuhl's #106): its window and mouse bits outside the MSVC-only forwarder
+typedef intptr_t LONG_PTR;
+inline LONG_PTR GetWindowLongPtrW(HWND, int){ return 0; }
+#ifndef WS_EX_TRANSPARENT
+#define WS_EX_TRANSPARENT 0x20L
+#define WS_EX_LAYERED 0x80000L
+#define WS_EX_NOACTIVATE 0x8000000L
+#define WS_EX_TOOLWINDOW 0x80L
+#endif
+#ifndef VK_LBUTTON
+#define VK_LBUTTON 0x01
+#define VK_RBUTTON 0x02
+#define VK_MBUTTON 0x04
+#endif
+#ifndef GWL_EXSTYLE
+#define GWL_EXSTYLE (-20)
+#endif
+#ifndef VK_CAPITAL
+#define VK_CAPITAL 0x14
+#endif
+#ifndef VK_OEM_5
+#define VK_OEM_5 0xDC
+#endif
 DWORD GetModuleFileNameW(HMODULE, wchar_t* b, DWORD);
 inline DWORD GetFileAttributesW(const wchar_t* p){ struct stat st; if(stat(simPath(p).c_str(),&st)!=0) return INVALID_FILE_ATTRIBUTES; return S_ISDIR(st.st_mode)?FILE_ATTRIBUTE_DIRECTORY:0; }
 inline BOOL CreateDirectoryW(const wchar_t* p, void*){ return mkdir(simPath(p).c_str(),0755)==0; }

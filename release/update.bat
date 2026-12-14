@@ -76,8 +76,8 @@ if not defined CURL for %%C in (curl.exe) do set "CURL=%%~$PATH:C"
 rem The installer that finds Kerosene's copies: the one beside this file (in the zip), or the copy in the Kerosene
 rem folder (Kerosene\updater\install.bat, beside Kerosene\update.bat). Only one that knows /list and /which counts.
 set "DET="
-if exist "%HERE%\install.bat" call :det_ok "%HERE%\install.bat"
-if not defined DET if exist "%HERE%\updater\install.bat" call :det_ok "%HERE%\updater\install.bat"
+if exist "%HERE%\install.bat" call :det_ok "%%HERE%%\install.bat"
+if not defined DET if exist "%HERE%\updater\install.bat" call :det_ok "%%HERE%%\updater\install.bat"
 
 rem Double-clicked: first, what to update.
 if not defined WANT if not defined YES if not defined CHECK call :start_menu
@@ -100,12 +100,12 @@ rem ---- 2. Kerosene's copies, and which are older -----------------------------
 rem Moved out of its folder (no installer beside it): the new release's installer finds them.
 if not defined DET call :fetch vd
 if "%RC%"=="1" goto failed
-if not defined DET call :det_ok "%Z_VD%\install.bat"
+if not defined DET call :det_ok "%%Z_VD%%\install.bat"
 if not defined DET goto bad_zip
 set /a N=0
 if defined WANT echo  Looking at "%WANT%"...
 if not defined WANT echo  Looking for Kerosene on this PC (where install.bat puts it, and where it installed before)...
-call :find "%DET%"
+call :find "%%DET%%"
 if %N%==0 goto none_found
 call :states
 if defined CHECK goto show_check
@@ -117,13 +117,13 @@ call :fetch_needed
 if "%RC%"=="1" goto failed
 rem The new release's installer may know folders this one doesn't: whatever it finds is added.
 set "NEWDET="
-if defined Z_LARP call :newdet "%Z_LARP%\install.bat"
-if not defined NEWDET if defined Z_VD call :newdet "%Z_VD%\install.bat"
+if defined Z_LARP call :newdet "%%Z_LARP%%\install.bat"
+if not defined NEWDET if defined Z_VD call :newdet "%%Z_VD%%\install.bat"
 if defined WANT goto plan
 if not defined NEWDET goto plan
 if /i "%NEWDET%"=="%DET%" goto plan
 set /a NBEFORE=N
-call :find "%NEWDET%"
+call :find "%%NEWDET%%"
 if %N%==%NBEFORE% goto plan
 call :states
 call :fetch_needed
@@ -200,7 +200,7 @@ set "WANT="
 call :ask_folder
 if not defined WANT goto cancelled
 set /a N=0
-call :find "%DET%"
+call :find "%%DET%%"
 if %N%==0 goto none_found
 call :states
 if %NTODO%==0 goto all_current
@@ -303,6 +303,7 @@ set "P="
 set /p "P= Folder: "
 if not defined P exit /b 0
 set "P=%P:"=%"
+if defined P for /f "tokens=* delims= " %%A in ("%P%") do set "P=%%A"
 if not defined P exit /b 0
 set "WANT=%P%"
 echo.
@@ -337,7 +338,7 @@ set "KS_JSON=%WORK%\releases.json"
 set "KS_FROM=%~1"
 if exist "%KS_JSON%" del /f /q "%KS_JSON%" >nul 2>&1
 if defined KEROSENE_UPDATE_FEED goto release_feed
-call :curl "%~2" "%KS_JSON%" json
+call :curl "%~2" "%%KS_JSON%%" json
 goto release_read
 :release_feed
 copy /y "%KEROSENE_UPDATE_FEED%\%~3" "%KS_JSON%" >nul 2>&1
@@ -371,11 +372,17 @@ if exist "%~2" del /f /q "%~2" >nul 2>&1
 exit /b 1
 
 rem ---- Ask installer %1 which copies there are (C_KIND/ZIP/ARG/MODS/VER 1..N; a copy already listed isn't added) --
+rem      Paths never go through a CALL as text (CALL doubles every ^ in it): the installer runs in its own cmd,
+rem      started with its command line in variables (delayed expansion, so nothing in a path is read as a command),
+rem      and each line it prints reaches :add_copy in KS_1..KS_5.
 :find
 set "LISTF=%WORK%\list-%RANDOM%.txt"
-if defined WANT cmd /d /c call "%~1" /which "%WANT%" /nopause > "%LISTF%" 2>nul
-if not defined WANT cmd /d /c call "%~1" /list /nopause > "%LISTF%" 2>nul
-for /f "usebackq tokens=1-6 delims=|" %%A in ("%LISTF%") do if "%%A"=="KEROSENE-INSTALL" call :add_copy "%%B" "%%C" "%%D" "%%E" "%%F"
+set "KS_I=%~1"
+setlocal EnableDelayedExpansion
+if defined WANT cmd /d /c ""!KS_I!" /which "!WANT!" /nopause" > "%LISTF%" 2>nul
+if not defined WANT cmd /d /c ""!KS_I!" /list /nopause" > "%LISTF%" 2>nul
+endlocal
+for /f "usebackq tokens=1-6 delims=|" %%A in ("%LISTF%") do if "%%A"=="KEROSENE-INSTALL" set "KS_1=%%B" & set "KS_2=%%C" & set "KS_3=%%D" & set "KS_4=%%E" & set "KS_5=%%F" & call :add_copy
 title Kerosene updater
 exit /b 0
 
@@ -385,15 +392,15 @@ set /a J=0
 set /a J+=1
 if %J% GTR %N% goto add_copy_new
 call set "OLDM=%%C_MODS%J%%%"
-if /i "%OLDM%"=="%~4" exit /b 0
+if /i "%OLDM%"=="%KS_4%" exit /b 0
 goto add_copy_loop
 :add_copy_new
 set /a N+=1
-set "C_KIND%N%=%~1"
-set "C_ZIP%N%=%~2"
-set "C_ARG%N%=%~3"
-set "C_MODS%N%=%~4"
-set "C_VER%N%=%~5"
+set "C_KIND%N%=%KS_1%"
+set "C_ZIP%N%=%KS_2%"
+set "C_ARG%N%=%KS_3%"
+set "C_MODS%N%=%KS_4%"
+set "C_VER%N%=%KS_5%"
 set "C_STATE%N%="
 exit /b 0
 
@@ -483,7 +490,7 @@ if /i "%~1"=="larp" set "KS_URL=%REL_LARP_URL%"
 if /i "%~1"=="larp" set "KS_SIZE=%REL_LARP_SIZE%"
 if /i "%~1"=="larp" set "KS_NAME=%REL_LARP_NAME%"
 echo  Downloading %KS_NAME%...
-call :get "%WORK%\%KS_NAME%"
+call :get "%%WORK%%\%%KS_NAME%%"
 if "%RC%"=="1" exit /b 1
 echo    Checked: it matches the release's SHA-256.
 set "KS_ZIP=%WORK%\%KS_NAME%"
@@ -513,7 +520,7 @@ if defined KS_SUMS exit /b 0
 set "KS_URL=%REL_SUMS_URL%"
 set "KS_SIZE=%REL_SUMS_SIZE%"
 set "KS_NAME=%REL_SUMS_NAME%"
-call :get "%WORK%\%REL_SUMS_NAME%"
+call :get "%%WORK%%\%%REL_SUMS_NAME%%"
 if "%RC%"=="1" exit /b 1
 set "KS_SUMS=%WORK%\%REL_SUMS_NAME%"
 exit /b 0
@@ -524,7 +531,7 @@ set "KS_OUT=%~1"
 set "GOT="
 if exist "%KS_OUT%.part" del /f /q "%KS_OUT%.part" >nul 2>&1
 if defined KEROSENE_UPDATE_FEED goto get_feed
-call :curl "%KS_URL%" "%KS_OUT%.part"
+call :curl "%KS_URL%" "%%KS_OUT%%.part"
 if "%CURL_RC%"=="0" goto get_check
 echo    Download failed: %KS_NAME%
 if exist "%WORK%\curl.txt" for /f "usebackq delims=" %%L in ("%WORK%\curl.txt") do echo    %%L
@@ -555,13 +562,17 @@ if /i "%Z%"=="any" set "ZD=%Z_LARP%"
 if /i "%Z%"=="any" if not defined ZD set "ZD=%Z_VD%"
 echo.
 echo  ---- %KN% ------------------------------------------------------------
+set "KS_I=%ZD%\install.bat"
+set "KS_ARG=%A%"
 rem The installer may replace this very file (when it's the Kerosene folder's update.bat), while Windows still reads
 rem it line by line. So this block, read whole before it runs, keeps the new one aside and puts this one back;
-rem :end puts the new one in place.
+rem :end puts the new one in place. The installer runs as in :find: no CALL (it doubles every ^ in a path), its
+rem command line in variables.
 (
   copy /y "%SELF%" "%WORK%\update-running.bat" >nul 2>&1
-  cmd /d /c call "%ZD%\install.bat" /y /nopause "%A%"
-  call set "IRC=%%ERRORLEVEL%%"
+  setlocal EnableDelayedExpansion
+  cmd /d /c ""!KS_I!" /y /nopause "!KS_ARG!""
+  for %%E in (!ERRORLEVEL!) do endlocal & set "IRC=%%E"
   fc /b "%SELF%" "%WORK%\update-running.bat" >nul 2>&1 || copy /y "%SELF%" "%WORK%\update-new.bat" >nul 2>&1
   fc /b "%SELF%" "%WORK%\update-running.bat" >nul 2>&1 || copy /y "%WORK%\update-running.bat" "%SELF%" >nul 2>&1
 )

@@ -76,6 +76,10 @@ bool writeFile(const std::wstring& path, const std::string& text);
 // The same, by a short-lived thread (0.11.1): the game's frame doesn't wait for the disk (or antivirus). Until it is
 // on disk, readLines and fileExists already see the new text, and a writeFile of the same file replaces it.
 void writeFileSoon(const std::wstring& path, const std::string& text);
+// Reset Kerosene (0.12.0, #101): writes to these files are dropped for `seconds` (a text still waiting for the disk too,
+// and one being written is finished first), so a module saving its options meanwhile can't put back a file that was just
+// moved aside. Other files are written as usual.
+void holdFiles(const std::vector<std::wstring>& paths, double seconds);
 double now();                                  // seconds, high resolution
 const std::string& gameSessionId();            // this run of the game (start time and process id): the same across hot reloads
 // Every pad, merged, in XINPUT_GAMEPAD's layout: buttons (XINPUT_GAMEPAD_* bits), triggers 0..255, sticks with up
@@ -115,6 +119,11 @@ bool readHid(util::Pad* io, int* family);
 int connectedFamily();  // 1 a PlayStation pad is connected, else 2 a Switch Pro, else 0
 void padSeen();         // some pad was read (the GameInput filter waits for one)
 void keepFromGame();    // this frame: the game's GameInput reading leaves out the d-pad, A and B (lapses after 0.4 s)
+// 0.12.0, this frame (Spooner Mode, the Detached Freecam, Ghost Observer, Noclip): the game gets no pad buttons, no
+// triggers and no left stick, and with rightStick no right stick either, so a frozen character doesn't walk on the spot;
+// Kerosene still reads them all (util::padState). Lapses 0.4 s after the last frame it's asked for.
+void keepCameraPad(bool rightStick);
+bool cameraPadKept();   // keepCameraPad reaches the game's pad reading (its stub is in): else the game still turns its camera
 // Kerosene's one way to keep input from the game, every frame it's needed (it lapses 0.4 s after the last): ViceHook's
 // blockGameInput flags (VH_BLOCK_KEYBOARD every key, VH_BLOCK_PAD_NAV the pad's d-pad, A and B) plus kBlockMenuKeys:
 // only the keys the open menu uses (arrows, numpad 0 2 4 5 6 8, Enter, Backspace, the menu key), so WASD still walks
@@ -307,6 +316,16 @@ void rect(float x, float y, float w, float h, uint32_t rgba);
 void text(const std::string& s, float x, float cy, float size, uint32_t rgba, int align);
 uint32_t accent();
 uint32_t accent2();
+// 0.12.0: panels drawn like the menu, in the theme in effect (the Spooner's object browser).
+struct PanelLook {
+    uint32_t titleBar, crumbBar, panel, stripe, descBg, footerBg, track, text, textSel, textDim, textMuted, sel, shadow;
+    float titleH, crumbH, rowH, padX, footerRowH, textTitle, textRow, textDesc, textSmall, textFooter;
+};
+const PanelLook& panelLook();
+float textWidth(const std::string& s, float size);                 // as wide as the overlay's font draws it
+std::string fitText(const std::string& s, float maxW, float size);  // cut with "..." to fit
+void panelHGrad(float x, float y, float w, float h, uint32_t l, uint32_t r);
+void panelVGrad(float x, float y, float w, float h, uint32_t top, uint32_t bot);
 
 struct Settings {
     float x = 0.030f, y = 0.070f, width = 0.250f;
@@ -341,7 +360,7 @@ extern Settings settings;
 // beside ViceHook.dll, which a ViceHook from 0.11.0 on lets Kerosene change: OptiScaler's overlay is on Insert too), its
 // pad combo Kerosene's (settings.ini reload_plugins_pad).
 enum class Hotkey : uint8_t { Menu, CleanMode, Ghost, Noclip, FirstPerson, Waypoint, UndoTeleport, AutoDrive, VehicleJump,
-                              RestoreCharacter, ReloadPlugins, Count };
+                              RestoreCharacter, Spooner, ReloadPlugins, Count };
 int hotkey(Hotkey h);                       // the key in effect
 int autoHotkey(Hotkey h);                   // the automatic key on this emulator
 const char* hotkeyLabel(Hotkey h);          // "Open / Close Menu"
@@ -355,6 +374,7 @@ int vhKey(int which);
 bool vhKeysChangeable();                    // this ViceHook.dll can change them (and reload on request)
 bool vhSetKey(int which, int vk);           // false: this ViceHook can't, or refused it
 bool vhReload();                            // ViceHook reloads every plugin after this frame (Kerosene too); false: can't
+bool vhReloadable();                        // this ViceHook.dll can reload plugins on request (Reset Kerosene)
 enum class Layer : uint8_t { Victory, Darner, Larp, Vodka };
 Layer layer();                              // the layer the game runs in, by its program's name
 bool underDarner();                         // the game runs in darner (not VIctory)
@@ -389,7 +409,8 @@ std::string pageName(int id);                 // a page's name for settings.ini:
 constexpr int kPadCaptured = 0x10000;
 constexpr int kPadLT = 0x0400, kPadRT = 0x0800;
 int padCombo(Hotkey h);                       // the combo in effect: the one you picked; the menu's is RB + d-pad left until then; 0 none
-std::string padComboName(int combo, bool forIni = false);  // "RB + Left" in the labels of the pad in use; "RB+Left" for settings.ini
+std::string padComboName(int combo, bool forIni = false);
+std::string padButtonName(int bit);           // 0.12.0: one button (XInput bit, kPadLT / kPadRT) in the labels of the pad in use  // "RB + Left" in the labels of the pad in use; "RB+Left" for settings.ini
 int padComboFromName(const std::string& s);  // padComboName's inverse (settings.ini names); 0 unless two known buttons
 bool reservedPad(int combo, std::string* who);  // a combo another mod uses (ViceMenu: RB + d-pad right)
 bool padComboHeld(int combo);                 // both buttons down now

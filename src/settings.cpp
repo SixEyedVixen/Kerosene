@@ -438,9 +438,11 @@ int buildMenu() {
             freecam::ghost(false);
             freecam::setActive(false);
             noclip::off();
+            spooner::off();
             firstperson::off();
             player::reset();
             world::reset();
+            sandbox::reset();
             visuals::reset();
             npc::reset();
             vautodrive::reset();
@@ -503,13 +505,15 @@ int buildMenu() {
         .val([] { const int n = ui::unseenNewCount(); return n ? util::fmt("%d", n) : std::string(); })
         .toggle("Experimental Options", &s.experimental,
                 "EXP options are built on natives whose GTA VI arguments aren't confirmed in game yet. Off: they're locked.", persist)
-        .action("Turn Everything Off", "Switch off every Kerosene effect: player, world, visuals, NPC, freecam, noclip.", [] {
+        .action("Turn Everything Off", "Switch off every Kerosene effect: player, world, visuals, NPC, freecam, noclip, Spooner Mode, the Sandbox's toys.", [] {
             freecam::ghost(false);
             freecam::setActive(false);
             noclip::off();
+            spooner::off();
             firstperson::off();
             player::reset();
             world::reset();
+            sandbox::reset();
             visuals::reset();
             npc::reset();
             vautodrive::reset();
@@ -526,6 +530,10 @@ int buildMenu() {
             util::notify("All Kerosene effects off");
             addons::event(KEROSENE_EVENT_EFFECTS_OFF);
         })
+        .link("Reset Kerosene", resetkero::buildMenu(), "Every Kerosene setting back to its default, and Jason and Lucia back as "
+              "they were before Kerosene, together or on their own. Your old settings are backed up first; saved outfits, NPCs, "
+              "vehicles and places stay.")
+        .markNew("0.12.0")
         .link("Advanced", advancedM, "Addon settings, diagnostics, reloading the data files, unloading Kerosene.")
         .link("About", about, "Version, credits and licences.");
 
@@ -558,17 +566,20 @@ int buildMenu() {
             if (h == ui::Hotkey::Waypoint || h == ui::Hotkey::UndoTeleport || h == ui::Hotkey::AutoDrive ||
                 h == ui::Hotkey::VehicleJump || h == ui::Hotkey::RestoreCharacter)
                 m.markNew("0.11.0");
+            if (h == ui::Hotkey::Spooner) m.markNew("0.12.0");  // Kyuhl's #106
         }
-        m.action("Reset Hotkeys", "Back to the automatic keys for the menu, clean recording, Ghost Observer, Noclip "
-                 "and First Person: VIctory F7 F8 F9 F11 F5, darner F6 F10 F9 F11 F5, larp F4 F3 F1 F11 F12, Nerr F5 "
-                 "F8 Home F11 F12, MiniXS F4 F2 Home F11 End, Vodka F4 F3 F2 F11 F12. The other hotkeys have none, and "
-                 "every pad combo but the menu's goes. Reload Plugins keeps its key (ViceHook's).", [] {
+        m.action("Reset Hotkeys", "Back to the automatic keys for the menu, clean recording, Ghost Observer, Noclip, "
+                 "First Person and Spooner Mode: VIctory F7 F8 F9 F11 F5 F6, darner F6 F10 F9 F11 F5 F12, larp F4 F3 F1 "
+                 "F11 F12 Home, Nerr F5 F8 Home F11 F12 End, MiniXS F4 F2 Home F11 End F9, Vodka F4 F3 F2 F11 F12 F1. "
+                 "The other hotkeys have none, and every pad combo but the menu's goes. Reload Plugins keeps its key "
+                 "(ViceHook's).", [] {
                 for (int& k : ui::settings.keys) k = 0;
                 for (int& k : ui::settings.pads) k = 0;
                 save();
-                util::notify("Hotkeys reset: %s / %s / %s / %s / %s", ui::keyName(ui::hotkey(ui::Hotkey::Menu)).c_str(),
+                util::notify("Hotkeys reset: %s / %s / %s / %s / %s / %s", ui::keyName(ui::hotkey(ui::Hotkey::Menu)).c_str(),
                              ui::keyName(ui::hotkey(ui::Hotkey::CleanMode)).c_str(), ui::keyName(ui::hotkey(ui::Hotkey::Ghost)).c_str(),
-                             ui::keyName(ui::hotkey(ui::Hotkey::Noclip)).c_str(), ui::keyName(ui::hotkey(ui::Hotkey::FirstPerson)).c_str());
+                             ui::keyName(ui::hotkey(ui::Hotkey::Noclip)).c_str(), ui::keyName(ui::hotkey(ui::Hotkey::FirstPerson)).c_str(),
+                             ui::keyName(ui::hotkey(ui::Hotkey::Spooner)).c_str());
                 ui::refresh();
             })
             .info("Pad", "Every hotkey can have a pad combo: on its row, hold one pad button and press another (Xbox, PlayStation "
@@ -638,6 +649,24 @@ int buildMenu() {
         .info("Criminal Profile", "The temperament score and its setter: lixiangwuxian (github.com/lixiangwuxian), pull request #35. "
               "Irredeemable and the lock: Gamen0ut, pull request #55.")
         .info("Relationship", "Set past the story's range, with a lock: Gamen0ut, pull request #57, after oakboat/gta6master (MIT).")
+        .info("Training Levels", "Strength, cardio and focus levels, workouts, points and locks: Daniel210191 (github.com/Daniel210191), "
+              "pull request #134. Max health and stamina and the reward per level: codeApe-7, pull request #160. Muscle, weight "
+              "and their setter: Syarx, pull request #100, after worldsmith by worldsmithh. Asked for by EgoHeroic, issue #168.")
+        .info("Spooner", "Placing objects, vehicles and peds from a free camera, and the object create behind it and Spawn by "
+              "Hash: Kyuhl (github.com/Kyuhl), pull request #106, first released as his Spooner addon "
+              "(github.com/Kyuhl/spooner-kerosene), after ViceHook's spawning notes.")
+        .info("Sandbox", "Tornado, Black Hole, Vehicle Gun, Super Punch, Ground Slam and the other toys: Gamen0ut, pull request "
+              "#174; asked for by Randomx6hype (github.com/Randomx6hype), issue #126.")
+        .info("Wardrobe Gear and Masks", "The NPC gear, novelty masks and costumes in Extra Pieces, and keeping the game's own masks in saved outfits: asked for and reported by TheAngryPenguin.")
+        .info("Restore Failsafe", "Restore Character (Failsafe), and never keeping a look without a head or body: from the reports of drako3333 (issue #149) and j4n3dyn4m1t3 (discussion #140); resetting the characters asked for by tomycrosound (issue #101).")
+        .info("Reset Kerosene", "Every setting back to its default and both characters back as they were: asked for by tomycrosound (github.com/tomycrosound), issue #101.")
+        .info("BuckMe You Can Spend", "Add, Set and Lock BuckMe paid in through the game's own transaction: realKarasu (github.com/realKarasu), "
+              "pull request #98, with the call details of Storm (github.com/AC-Storm-YT), pull request #125. Reported by fulltunn101 "
+              "(issue #53) and Dantasstic; Nihtmaere's Kerosene-VN notes on hand-written balances.")
+        .info("Swap Character", "Swap Character, and swapping back after Match Body: from the reports of players stuck as Lucia on the "
+              "Kerosene Discord.")
+        .info("Ped Categories", "Peds sorted by DurtyFree's GTA VI data dumps (github.com/DurtyFree/gta-vi-data-dumps, the game's ped data) and the public name list.")
+        .info("Paste", "Ctrl+V pastes into every text box (Spawn by Hash, the searches, names): Gamen0ut, pull request #121.")
         .info("Wanted and Money Locks", "The Wanted Level page, 6 stars, Lock Wanted Level, Lock Cash and Lock BuckMe: Gamen0ut, "
               "pull request #58.")
         .info("Reveal Map", "The game's one fog map, found in the running game: Kyuhl (github.com/Kyuhl), pull request #48.")

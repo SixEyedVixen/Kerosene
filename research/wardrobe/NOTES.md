@@ -343,3 +343,127 @@ and the 短甲/长甲 nail words swapped for the language's (the output's `zh` f
 the shipped English and Chinese names exactly (6,311 of 6,311). Vehicle names: the label is joaat(model name). Weapon
 names: the weapon table `8756a159d58e61f7.json` in the text archive (the same English name elsewhere in the text can
 be another sense: "Driver" the chauffeur, not the golf club).
+
+## 0.12.0: Extra Pieces groups, and where the NPC-only gear is (2026-12-13)
+
+Request (TheAngryPenguin): all tactical / military / police gear, furry suits, the Senator and novelty masks. What the
+decoded tables hold (tools/re/wardrobe_audit/scripts/psin2.py; member names are joaat hashes):
+- **kitped_definitions.zmt** (root 890aca98, a0dab8b2: 2,716 entries) is per ped model (6098a50e = model hash, e.g.
+  s_m_x_bv_tacticallight_00) a list of its outfits: fee182a6 the outfit name (outfit_03, outfit_05, guardia01,
+  dealer1...: 6,275 names), fc7eaa76 a hash per outfit (33,621, none an item), 3cba3fe6 a weight, 548de055 a flag,
+  7b250976 always empty. **No piece ids**: the pieces of each outfit are in the model's `.#kit` file
+  (`s_m_x_ha_kurtsbarber_00.#kit` in the name list) in packs/base/data/character_kits_streamed.rpf, not extracted.
+- **metapeds.zmt** (dd77771e, 5a24736f: 2,714 entries, 96 members) is the ped archetype settings (capsule, scale,
+  default outfit name f76512db / 24f58fe0 matching kitped's names): no pieces.
+- **outfittagcatalogue.zmt**: per ped (f73afaa1, 2,454 keys = kitped's models) an offset / count into a 130,173-byte
+  tag list (b411fa7e): outfit tags, no pieces.
+- **kit_settings.zmt**: the item table (6620474a/b3378752, 2,501 rows, 2,118 MetaPed items: the 1,289 kit extras) is
+  shop-display and merch pieces (caps, glasses, shoes, mannequin poses `standard_poses@mannequin`); fd32457e / 04321f38
+  are tag rules per body and category (male masks gas / respirator, helmets swat...), no item ids.
+- Item ids are opaque: none of 6,311 catalog ids or 2,118 kit items is joaat / FNV-1 / FNV-1a of any of 1.4 million
+  forms of the 187,789 drawable names (prefixes item_ / clothing_ / metaped_..., upper / lower case): only chance hits.
+  So a drawable such as `costumeanimal_mr1_004` can't be put on until a table gives its item id.
+
+What the name list does show (metaped_drawables.py -> wardrobe_audit/metaped_drawables.json, 813 families, 1,504 men's
+and 1,547 women's pieces): Novelty Mask 32 / 14 (men / women), Tactical & Military 39 / 33 (SWAT torso, arm and leg
+armor, armor loadout, military torso armor, tactical helmets, vests, holsters, goggles, gloves, pants, shirts, boots),
+Police & Security 27 / 18 (police torso armor, duty belts, waist and shoulder holsters, badges, patches, duty shirts and
+pants), Costumes 18 / 5 (animal costume mr1 000 / 004 / 005 and fr1 000, bondage suit, costume tail, novelty boots,
+gloves, hats, shades, belt gear) and Uniforms & Workwear 30 / 23.
+
+0.12.0 in the Wardrobe: Extra Pieces opens with groups across categories (gen_wardrobe2.py kThemes / kThemeItems,
+rules in piece_names.py): Novelty Masks (Senator, Creepy Man / Woman, Old Person, Caricature, Bigness, Luchador, Hockey
+and the kit mask of the Creepy Woman group), Tactical & Military Gear (body armor, tactical / military / army / combat
+pieces, kneepad cargos, ski masks, respirators, the kit Army Caps), Uniforms & Workwear (hazmat suit, surgical mask,
+flight helmet, work boots, utility pants) and Costumes (the Peewees onesie). The pieces stay in their categories. Kit
+pieces are named after their kit group's catalog style ("Hat 17 (like Army Cap)", kit_styles.py: 63 of 144 groups).
+Police & Security Gear and kind 4 (NPC kit pieces, named from their drawable: "Animal Costume 5", "Police Duty Belt 1")
+fill from wardrobe_audit/npc_kit_items.json once the `.#kit` archive is decoded. Until then the page says to dress
+like such an NPC (Dress Me Like This Ped, Character Looks).
+
+## 0.12.0: the ped kit files decoded, NPC kit pieces in the Wardrobe (2026-12-13)
+
+The 2,715 `.#kit` files of packs/base/data/character_kits_streamed.rpf (one per ped model; file name = name64 of the
+lower-case model name, MurmurHash3 x64 128 seed 0 low 64 bits; player_story000_00 / _01 are plain) are decoded by
+tools/re/wardrobe_audit/scripts/npc_kits.py, which writes wardrobe_audit/npc_kit_items.json for gen_wardrobe2.py (kind 4).
+
+**Format.** A paged resource, `PRD0` (0DRP on disk) version 0x7a; once decoded, virtual 0x50000000 = file offset 0. It is a
+PSO-like reflected document: header 0x20 root block number, 0x28 struct table, 0x30 enum table, 0x38 block table, 0x48
+counts (u16 structs, enums, blocks). Struct entries are 32 bytes (name hash, signature, flags, u64 member table, u32 size,
+u16 member count), members 16 bytes (name hash, offset, u8 type, u8 sub, u16 element member, u32 extra), blocks 16 bytes
+(struct hash, size, address). Types: 0x05 struct, 0x07 pointer, 0x11 bool, 0x14 s32, 0x15 u32, 0x21 float, 0x4a u32
+hash, 0x4f u64 hash, 0x50 inline array, 0x5c array {u32 count, u32 capacity, u64 ref}, 0x60 / 0x65 enums, 0x71 map
+{u64, u64 ref, u16 count, u16 capacity}. References in the data are `(offset << 20) | block number`, not addresses
+(0x50800008 is block 8 + 0x508, not a pointer). Every kit decodes with the same 19 struct types.
+
+**Records.** Root 8dcb4cf5: 05269a03 (2 lists of piece definitions f795e8ba) and 9bcf5f90 (2 lists of outfits a9d57751).
+- definition (88 bytes): 65121749 item id, 080eec39 parent item id, ebacf18c records, b53667be MetaPed category (the
+  settings.zmt table: helmets 119f1244, shirts 1b3e549c...), 12f85293 tags (map tag group -> values: e60617ae -> white).
+- record 37e52277 (184 bytes): 3eaddcd7 **pack** (44e21c90 = joaat("base"), or a style: the same values as the kit
+  table's packs, c90f7944, 6fa34840...), 46d26d93 tint (ARGB), e7cb9e1b asset 147fdab5 {41acf8eb drawable = name64 of
+  e.g. `costumeanimal_mr1_004_regular_ws00_full`, ead733fc / d689b17f / 9d1000d8 u64 hashes, b70a22c1 texture map}.
+  The "4 dwords after the pack" seen in raw scans are the low / high halves of the drawable and the next u64.
+- outfit (80 bytes): 65121749 name, fb5bb20d pieces {65121749 item, 3eaddcd7 pack}, 3cba3fe6 weight.
+A child definition without records takes its parent's (tag variants: the catalog's own items are mostly children, 294 of
+the 430 catalog items the kits define, and 577 of the kit table's extras). Item ids are global: 52,681 ids, each with the
+same records in every kit that defines it. So a piece is (item, pack), the game's own key: an outfit's (item, pack) is what
+the game puts on an NPC, and Kerosene wears an extra by item + pack (wardrobe.cpp extraKey), no other key needed.
+
+**In game (Vodka, 2026-12-13, ViceHook.log).** NPC kit pieces do load and show on Jason (Novelty Shoes 1 by 7C92E429 /
+3D26F8C9, Animal Costume 6 by its family's top item 8F6CE9D7), but three kinds of key failed:
+- an item with **no record of its own** (Bondage Suit C98F25B5 / Base, a tag variant whose parent 2A0432A6 holds the
+  record) is never loaded by key: "not loaded after 6.1 s (6 requests)". A key must name the item that holds the record.
+- a **family's top item** no NPC outfit puts on (SWAT Torso Armor 2 by 31BA4B84 / DCED3F1E, Military Belt Gear 3 by
+  E3EDF7CE / FA6FCBE5) loads, the wear command returns TRUE, and nothing changes ("look 47 -> 47 components, UNCHANGED").
+  The outfits put on its descendants (5599FB5B, 54C397B0: their own records), which carry the tags.
+- the costume's **head** is a separate novelty mask (the outfits that put the costume on put a masksnovelty piece with
+  it), so it can't show while another mask is on.
+Also: every key the game builds and keeps in a record has byte 9 = 0x04 (FF0F0401 for the catalog's); extraKey now sets
+it too, so a saved key matches the one the game keeps.
+
+So since then (npc_kits.py `owner` / `look`): a key is (record holder, pack); a holder whose record has no drawable is a
+**tint variant** (the colours NPC outfits put on, e.g. the animal costume's AE55C064, tint FF191919) and a look of its
+own, its drawable its nearest ancestor's; the primary key of a look is the one the most outfits reach, then the most
+specific holder; the look's other holders are kKitAlts, tried in turn in game when a key loads nothing or shows nothing
+(the one that shows is remembered for the session, `g_kitWorked`). Kit table and story pieces whose item holds no record
+(577) are put on by the holder first (kit_record_holders.json).
+
+**Why most still didn't load: kit registration** (second Vodka test, 2026-12-13, and the 1.0.2.1 executable; image base
+0x140000000, addresses are RVAs):
+- RequestMetaPedAsset 0x007A0E80 -> 0x007A0F00 -> 0x00B46A10 makes an entry in the MetaPed asset map without checking
+  the item, so a request is always "taken". The resident check 0x019E4DD0 -> 0x02797CC0 wants (entry +0x39 & 0xF) == 0xF.
+- Per entry, 0x02795A70 looks the item up in the item database (global 0x0AB566C0, lookup 0x00065FB0(gender, item)). Found:
+  its drawables load. Not found: key +4 is taken as a kit name and streamed from the kit store (0x098D49E0); a piece key's
+  +4 is its pack (44E21C90 "base"), never a kit name, so the entry goes to state 7 (failed) for good and Kerosene's
+  request every second keeps that failed entry alive.
+- Kits fill the item database when they register (0x02794AF0 queues, 0x027A35B0 inserts the kit's records with
+  0x03E4A090, a refcount per item) and empty it when the last entry holding them goes (0x027A38F0 / 0x03E49A70). Only look
+  keys (type 4, +4 = the model's kit hash, model info +0x21C) and the request that streamed the kit hold a kit. Ped
+  creation (0x0075F310 -> 0x0075E940 -> 0x02794750) and DefaultLook 0x05B56080 build them; REQUEST_MODEL doesn't load a
+  kit, and no native loads one by name.
+- One kit is always registered: the global kit packs/base/data/character_kits_streamed.zmt (packs.rpf
+  f06b207fe115dd02.zmt, 11.4 MB, CHARACTER_KITS in common.rpf/changesets/ccs_core_metaped_nonrpf.meta; 19,828 item
+  definitions). It defines 6,095 of the 6,311 catalog items (the game's own count in the log), 1,116 of the kit table's
+  1,289 extras, all 99 story-only pieces, and 3,389 of the 10,001 NPC kit pieces. All six keys that loaded in game are in
+  it with a record for their pack; none of the six that never loaded is.
+- So (wardrobe.cpp loadAll / ensureKit, looks::pinKit): before a key outside the catalog is asked for, the game's key
+  builder (BuildItemKey 0x01A67930, metaped::itemFits) says whether the item is known for that body; if not, look 0 of a
+  ped model whose kit defines it (kKitPins, kit_pins.json: kit files are named by the model's key) is asked for every
+  second until it is (8 s per model), and only then the piece. A key the game can't know is never asked for. Pinned kits
+  are asked for again every 3 s (24 kept). The full trace: KIT_LOADING_RE.md; the data side: KIT_LOADING_DATA.md.
+- "Taken, nothing drawn": DirectEquipItem 0x019E4E60 -> 0x02778520 only queues the job, so TRUE means queued. Every one of
+  the 3,013 records with the asset pair 13B3A5B916AC7F30 / 8DC90D4805245ED9 belongs to a family's top item (no parent);
+  children never have it: those tops point at placeholder assets. Avoid them (kKitAlts) as before.
+
+**What is listed.** Every (item, pack) the kits define or their outfits use (74,780), resolved to its holder and drawable
+(5,829 of 5,837 drawables named from the name list), minus: 11,776 base-look parts (heads, eyes, hair, brows, nails, body,
+gore, legacy peds, hidden polys, animals), 13,543 tint records with no drawable up their family, 57 child-body pieces,
+1,399 keys whose holder is already a catalog / Extra Pieces item, 6,405 keys that load the same look as one of those,
+2,995 keys with no record, and the tint variants no NPC outfit puts on. One row per look (drawable + pack + tint), the key
+most outfits use: **10,001 NPC kit pieces** (5,887 men's, 4,114 women's), named after the drawable family ("SWAT Torso Armor 1", "style N" when one
+piece comes in several looks, "big body" / "old body" for mb1 / fb1 / mo1 / fo1 pieces), in their Wardrobe category
+(the name's noun first, then the MetaPed category) and group (the family: piece_names.theme_of_family; gear worn mostly
+by SWAT / tactical / police / security models joins those groups). Looks share an item with another look of the
+same piece (one item, several packs): the menus list each, Spawn by Hash (item hashes) finds the item once.
+Not in any kit: `costumeanimal_fr1_000` (the women's animal costume is in the name list, but no kit defines an item for it,
+so it has no item id); no radio drawable exists.

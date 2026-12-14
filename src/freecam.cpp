@@ -9,7 +9,8 @@
 // player (ViceMenu's no-clip natives, tested in game) and puts you back where you started on exit.
 // Mouse look: the keyboard is blocked from the game while flying but the mouse isn't, so the gameplay
 // camera keeps turning with the mouse; the freecam follows its rotation changes. Pad sticks and triggers
-// are read through util::padState (ViceHook only blocks the d-pad, A and B).
+// are read through util::padState. 0.12.0: the game gets none of the pad while flying (pads::keepCameraPad), so your
+// frozen character no longer walks on the spot with the left stick, and the right stick turns the freecam itself.
 #include "kerosene.h"
 
 namespace freecam {
@@ -33,6 +34,14 @@ float stick(SHORT v) {
     float f = float(v) / 32767.f;
     return std::fabs(f) < 0.18f ? 0.f : f;
 }
+// A look stick (0.12.0): past the dead zone, rescaled to 0..1 and curved, so small moves aim finely.
+float lookStick(SHORT v) {
+    const float f = std::clamp(float(v) / 32767.f, -1.f, 1.f), a = std::fabs(f);
+    if (a < 0.15f) return 0.f;
+    const float k = (a - 0.15f) / 0.85f;
+    return std::copysign(k * (0.35f + 0.65f * k * k), f);
+}
+bool g_ownRightStick = false;  // the right stick is the freecam's (the game doesn't get it: pads::keepCameraPad)
 
 void saveState(bool on) {
     util::Ini ini;
@@ -166,7 +175,15 @@ void move(float dt) {
         fwd += stick(pad.ly);
         side += stick(pad.lx);
         up += float(pad.rightTrigger) / 255.f - float(pad.leftTrigger) / 255.f;
+        if (g_ownRightStick) {  // turn faster the wider the view
+            const float k = g_fov / 60.f;
+            g_yaw = wrap180(g_yaw - lookStick(pad.rx) * 150.f * k * dt);
+            g_pitch = std::max(-89.f, std::min(89.f, g_pitch + lookStick(pad.ry) * 100.f * k * dt));
+        }
     }
+    fwd = std::max(-1.f, std::min(1.f, fwd));
+    side = std::max(-1.f, std::min(1.f, side));
+    up = std::max(-1.f, std::min(1.f, up));
     float mult = (ui::keyDown(VK_SHIFT) ? 4.f : 1.f) * (ui::keyDown(VK_MENU) ? 0.25f : 1.f);
     float v = 10.f * g_speed * mult * dt;
     const float k = 0.01745329252f;
@@ -235,7 +252,7 @@ int buildMenu() {
         .noSave()  // Ghost Observer and the freecam never come back by themselves (Remember Options)
         .toggle("Detached Freecam", &g_wantOn,
                 "Fly the camera while your character stays put. WASD move, Space/E up, Ctrl/Q down, Shift fast, Alt slow, "
-                "mouse or arrows look, Z/X zoom. Pad: left stick, triggers. Uses a script camera when one renders (EXP), "
+                "mouse or arrows look, Z/X zoom. Pad: left stick, right stick look, triggers up / down. Uses a script camera when one renders (EXP), "
                 "otherwise no-clip.")
         .noSave()
         .real("Flight Speed", &g_speed, 0.1f, 10.0f, 0.1f, "%.1fx", "Base speed 10 m/s times this. Hold to scroll fast.")
@@ -266,6 +283,10 @@ void tick(double now, float dt) {
     Ped p = game::me();
     if (!p.valid()) return;
     pads::block(VH_BLOCK_KEYBOARD);  // WASD must not walk the character
+    // Nor the left stick (0.12.0). With the script camera the right stick turns the freecam, not the game's camera; the
+    // no-clip fallback looks through the game's camera, so that keeps the right stick.
+    pads::keepCameraPad(g_mode == SCRIPTCAM);
+    g_ownRightStick = g_mode == SCRIPTCAM && pads::cameraPadKept();
     ENTITY::FREEZE_ENTITY_POSITION(p, TRUE);
     move(dt);
 

@@ -830,4 +830,32 @@ void tick(double now) {
 // The ped you become (asplayer.cpp, 0.11.0): your carried weapons go with you.
 std::vector<uint32_t> carriedList(const Ped& p) { return game::exists(p) ? carriedAll(p) : std::vector<uint32_t>{}; }
 bool giveTo(const Ped& p, uint32_t w) { return game::exists(p) && give(p, w, false); }
+// Spawn by Hash (0.12.0): any weapon the game has, by its hash; named when Kerosene's list has it.
+bool valid(uint32_t w) { return w && w != kUnarmed && WEAPON::IS_WEAPON_VALID(w); }
+std::string label(uint32_t w) {
+    validate();
+    return find(w) ? shownName(w) : std::string();
+}
+void giveMe(uint32_t w) {
+    const std::string nm = label(w).empty() ? util::fmt("0x%08X", w) : label(w);
+    jobs::post(util::fmt("Giving %s", nm.c_str()).c_str(), [w, nm] {
+        if (give(game::me(), w, true)) { g_bodyAt = -1; util::notify("%s", nm.c_str()); }
+        else util::notify("The game didn't take the %s (the log says why)", nm.c_str());
+    });
+}
+std::vector<std::pair<uint32_t, std::string>> findWeapons(const std::string& text, size_t most) {
+    validate();
+    std::vector<std::pair<uint32_t, std::string>> out;
+    std::vector<std::string> words;
+    for (const std::string& t : util::split(util::lower(util::trim(text)), ' ')) if (!t.empty()) words.push_back(t);
+    if (words.empty()) return out;
+    for (const Weapon& w : g_all) {
+        const std::string n = shownName(w.hash), l = util::lower(n), e = util::lower(w.name);
+        bool all = true;
+        for (const std::string& t : words) if (l.find(t) == std::string::npos && e.find(t) == std::string::npos) { all = false; break; }
+        if (all) out.emplace_back(w.hash, n);
+        if (out.size() >= most) break;
+    }
+    return out;
+}
 }  // namespace weapons

@@ -253,11 +253,16 @@ std::pair<int, std::string> pedInfo(uint64_t key, const Handle& sample) {
     std::string name;
     if (const models::Model* m = models::find(models::PEDS, key)) {
         const std::string& c = m->category;
-        if (c == "Police & Law") cat = POLICE;
-        else if (c == "Gangs") cat = GANG;
-        else if (c == "Ambient Female" || c == "Ambient Male" || c == "Service & Workers") cat = CIVIL;
-        else if (c == "Animals") cat = ANIMAL;
-        else if (c == "Story Characters" || c == "Player & Protagonists") cat = STORY;
+        static const std::map<std::string, int> kCats = {  // peds.txt's categories (tools/gen_ped_categories.py)
+            {"Police & Law", POLICE}, {"SWAT & Tactical", POLICE}, {"Military & Coast Guard", POLICE}, {"Security & Guards", POLICE},
+            {"Gangs", GANG},
+            {"Ambient Female", CIVIL}, {"Ambient Male", CIVIL}, {"Service & Workers", CIVIL}, {"Beach & Water", CIVIL},
+            {"Sports & Fitness", CIVIL}, {"Nightlife & Entertainment", CIVIL}, {"Shops & Retail", CIVIL}, {"Food & Drink", CIVIL},
+            {"Tattoo & Salons", CIVIL}, {"Trades & Labor", CIVIL}, {"Drivers & Transport", CIVIL}, {"Fire & Medical", CIVIL},
+            {"Animals", ANIMAL},
+            {"Story Characters", STORY}, {"Player & Protagonists", STORY}, {"Celebrities & Cameos", STORY}};
+        auto ci = kCats.find(c);
+        if (ci != kCats.end()) cat = ci->second;
         name = i18n::name("ped", m->name, models::prettyName(m->name));
     }
     if (cat != ANIMAL && !engine::ped::isHuman(sample)) cat = ANIMAL;

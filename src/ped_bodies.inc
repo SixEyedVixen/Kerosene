@@ -333,6 +333,7 @@
 {0x25D3152Bu, 'm', 1000},  // css_surcrd_m_00
 {0x25EC92AEu, 'f', 1000},  // ie_rager_f_00
 {0x25FA1835u, 'f', 1000},  // s_f_x_aa_officeworkermid_00
+{0x2603660Au, 'f', 1000},  // cs_party_exassist
 {0x262BAD66u, 'f', 1000},  // s_f_x_mc_policedispatch_00
 {0x264CE4E4u, 'm', 1000},  // s_m_x_aa_djtechno_nightlife_mixed_mid_00
 {0x2653CB19u, 'f', 1000},  // sws_assdog_f_00
@@ -780,6 +781,7 @@
 {0x560AA68Eu, 'i', 1000},  // cs_tomas_toddler
 {0x56465DCBu, 'f', 1000},  // cmp_fshsk_f_00
 {0x566AE4B4u, 'm', 1000},  // m_coa_ship_m_00
+{0x56A4772Du, 'm', 1000},  // ag_beuz_m_00
 {0x56C59260u, 'm', 1000},  // ie_smgrb_m_00
 {0x56C695F5u, 'f', 1000},  // m_ant_chase_f_00
 {0x56C9F76Fu, 'b', 1000},  // cs_kordell_grant
@@ -1286,6 +1288,7 @@
 {0x933E1A43u, 'f', 1000},  // m_int_priso_f_00
 {0x9354ED4Du, 'f', 1000},  // s_f_x_aa_baristacuban_00
 {0x9362C122u, 'm', 1000},  // s_m_x_ha_policedispatch_00
+{0x9388BA6Au, 'f', 1000},  // ag_beuz_f_00
 {0x938A66C6u, 'f', 1000},  // cti_mech_stol_f_00
 {0x93EBA3E3u, 'm', 1000},  // con_show_dshp_m_00
 {0x93EF101Bu, 'f', 1000},  // a_f_x_aa_daywearcountryclubelegant_mixed_mixed_high_00
@@ -1379,6 +1382,7 @@
 {0x9EF00961u, 'm', 1000},  // a_m_x_aa_yachtwear_mixed_mixed_mid_00
 {0x9F6C11D8u, 'f', 1000},  // m_bil_pick_f_01
 {0x9F75AB9Au, 'm', 1000},  // s_m_x_ab_tattooparlour_casual_mixed_low_00
+{0x9F9AC0B1u, 'm', 1000},  // cs_yasmani_cabrera
 {0x9FA4BA79u, 'm', 1000},  // s_m_x_ca_policeboat_00
 {0x9FB07C14u, 'f', 1000},  // a_f_x_aa_promotergirl_swim_athletic_mid_00
 {0x9FBD8F89u, 'm', 1000},  // a_m_x_aa_nudistswinger_nude_mixed_mid_00
@@ -1502,6 +1506,7 @@
 {0xADAAF88Cu, 'm', 1000},  // a_m_x_aa_junkie_mixed_mixed_low_00
 {0xADB01AE4u, 'm', 1000},  // cs_frank
 {0xAE07576Cu, 'f', 1000},  // s_f_x_kl_barnaclebeauties_00
+{0xAE2449EFu, 'm', 1027},  // player_story000_01
 {0xAE516030u, 'm', 1000},  // ie_drvai_m_03
 {0xAE626DB4u, 'F', 1000},  // a_f_x_aa_tourist_casual_xxl_low_00
 {0xAEAA6768u, 'f', 1000},  // s_f_x_aa_milkking_00
@@ -1513,6 +1518,7 @@
 {0xAF868ED4u, 'f', 1000},  // s_f_x_aa_delicafe_00
 {0xAFA09096u, 'f', 1000},  // ft_pjewel_f_00
 {0xAFC52D61u, 'f', 1000},  // a_f_x_aa_cellericarecruit_mixed_mixed_mid_00
+{0xAFC61223u, 'm', 1000},  // cs_jose_bermudez
 {0xAFC85756u, 'm', 1000},  // cs_phil_jr
 {0xAFFD2274u, 'm', 1000},  // s_m_x_ob_gabrielwexler_00
 {0xB01C0FA2u, 'f', 1000},  // a_f_y_aa_touristhipster_swim_mixed_mid_00
@@ -1528,6 +1534,7 @@
 {0xB134BB8Eu, 'm', 1000},  // ie_fhtc_m_00
 {0xB159C06Fu, 'm', 1000},  // m_bil_red_m_00
 {0xB17B57D3u, 'F', 1000},  // a_f_x_aa_tourist_swim_xxl_mid_00
+{0xB19B3C23u, 'm', 1300},  // cs_mister_mangrove
 {0xB19DA272u, 'm', 1000},  // s_m_x_aa_fastfoodmarbles_00
 {0xB1A0DC08u, 'f', 1000},  // s_f_x_aa_shopkeepercarsales_high_00
 {0xB1F41D64u, 'f', 1000},  // a_f_x_aa_mudpark_mixed_mixed_mid_00
@@ -1725,6 +1732,7 @@
 {0xC7DF1949u, 'm', 1000},  // a_m_x_aa_plasticsurgery_swim_mixed_high_00
 {0xC7E40FF0u, 'm', 1000},  // cs_puzzbw_m_00
 {0xC81149ADu, 'm', 1000},  // fro_rshoes_m_00
+{0xC841D22Fu, 'm', 1000},  // m_clb_tower_m_01
 {0xC84788FCu, 'm', 1000},  // cti_deal_vcdt_m_00
 {0xC864493Eu, 'm', 1000},  // cs_gabriel
 {0xC872DD55u, 'f', 1000},  // a_f_x_aa_daywearelegant_mixed_mixed_high_00
@@ -1793,6 +1801,7 @@
 {0xD0C72A03u, 'f', 1000},  // css_misjv_f_00
 {0xD0D98634u, 'f', 1000},  // s_f_x_aa_speedwaystaff_00
 {0xD0FC4A39u, 'f', 1000},  // com_deal_cook_f_00
+{0xD1164ED2u, 'm', 1000},  // cs_bret_vogel
 {0xD1379F92u, 'm', 1000},  // cmp_boaty_m_00
 {0xD13BB797u, 'f', 1000},  // s_f_x_aa_carrentalstaff_00
 {0xD16D8F3Au, 'm', 1000},  // com_kbos_colat_m_00
@@ -1843,6 +1852,7 @@
 {0xD660AFFEu, 'm', 1000},  // ie_bvgng_m_00
 {0xD66438B8u, 'f', 1000},  // m_bil_pent_outro_f_00
 {0xD6784EE3u, 'm', 1000},  // g_m_m_italian_mafia_00
+{0xD692374Cu, 'M', 1000},  // ex_dtchdt_m_01
 {0xD6C6BDC9u, 'f', 1000},  // s_f_x_aa_barstaffcasual_00
 {0xD6CBB4C2u, 'm', 1000},  // s_m_x_kl_tattoopatron_00
 {0xD6DA281Cu, 'f', 1000},  // s_f_x_ct_tattoopatron_00
@@ -2085,6 +2095,7 @@
 {0xF1532224u, 'f', 1000},  // s_f_x_aa_marinaattendantformal_00
 {0xF155EC84u, 'f', 1000},  // s_f_x_ob_gabrielwexler_00
 {0xF15FE649u, 'f', 1000},  // s_f_x_aa_securityguardbank_00
+{0xF16599C3u, 'f', 1000},  // cs_isabella
 {0xF188A014u, 'm', 1000},  // a_m_o_aa_retireebeachwearparty_mixed_mixed_mid_00
 {0xF1BCF02Du, 'm', 1000},  // cs_beau_carson
 {0xF1BECA33u, 'f', 1000},  // ie_frwyc_f_00

@@ -32,6 +32,18 @@ cmd /d /c "build.bat < nul"
 if errorlevel 1 goto fail
 if not exist build\Kerosene.asi (echo build\Kerosene.asi is missing & goto fail)
 
+rem ---- 1b. No developer lab in a release (0.12.0) ----------------------------------------------------------------------
+rem build.bat above builds without src\lab.cpp's lab (only "build.bat lab" builds it in). Its screen capture and key
+rem presses are what antivirus engines flag a DLL as remote-control malware for, so a Kerosene.asi that still imports
+rem them is never zipped.
+for %%F in (SendInput PrintWindow StretchBlt) do (
+  findstr /m /c:"%%F" build\Kerosene.asi >nul && (echo build\Kerosene.asi imports %%F: it has the developer lab in it. Nothing was zipped. & goto fail)
+)
+echo No developer lab in build\Kerosene.asi.
+rem The scripts in the zips never bypass PowerShell's execution policy (0.12.0): it covers script files, never the
+rem -Command calls they make, so the flag only made them look like a dropper to antivirus engines.
+findstr /m /i /c:"ExecutionPolicy" release\install.bat release\update.bat >nul && (echo release\install.bat or update.bat has -ExecutionPolicy in it. Nothing was zipped. & goto fail)
+
 rem ---- 2. ViceHook.dll ----------------------------------------------------------------------------
 if "%VICEHOOK_DLL%"=="" set "VICEHOOK_DLL=%~dp0build\ViceHook.dll"
 if not exist "%VICEHOOK_DLL%" (
@@ -45,6 +57,15 @@ if not exist "%VICEHOOK_LOADER%" (
   echo Build ViceHook's ViceHookLoader target and put xinput1_4.dll at build\xinput1_4.dll, or set VICEHOOK_LOADER.
   goto fail
 )
+
+rem ---- 2b. Version info on everything the zips ship (0.12.0) -----------------------------------------------------------
+rem A DLL with no publisher, product or version is one of the signals antivirus engines weigh against it, so every
+rem release names what it is: Kerosene.asi's version info must match src\version.h (src\Kerosene.rc, built in by
+rem build.bat), and ViceHook.dll and its loader must carry ViceHook's (src\version.rc and loader\xinput1_4.rc in
+rem ViceHook's source, from 0.3.5 on the larp-support branch). Windows' own reader checks them, as Properties shows them.
+set "KASI=%~dp0build\Kerosene.asi"
+powershell -NoProfile -Command "$ok = $true; $k = (Get-Item -LiteralPath $env:KASI).VersionInfo; if ($k.ProductName -ne 'Kerosene' -or $k.ProductVersion -ne $env:VER -or $k.FileVersion -ne $env:VER) { Write-Host ('build\Kerosene.asi has the version info [' + $k.ProductName + ' ' + $k.ProductVersion + '], not Kerosene ' + $env:VER + ': build.bat builds it in with rc.exe from the Windows SDK (Desktop development with C++).'); $ok = $false }; foreach ($f in @($env:VICEHOOK_DLL, $env:VICEHOOK_LOADER)) { $v = (Get-Item -LiteralPath $f).VersionInfo; if ($v.ProductName -ne 'ViceHook' -or -not $v.ProductVersion) { Write-Host ($f + ' has no ViceHook version info: build ViceHook from a source that has it (src\version.rc, larp-support).'); $ok = $false } }; if (-not $ok) { exit 1 }" || goto fail
+echo Version info: Kerosene %VER% on Kerosene.asi, ViceHook's on ViceHook.dll and its loader.
 
 rem SDL 3 for the larp zip (sdl3\SDL3.dll): install.bat puts it into larp's bin only when there is none (tools\get_sdl3.cmd).
 call "%~dp0tools\get_sdl3.cmd" || goto fail
