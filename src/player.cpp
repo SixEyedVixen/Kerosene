@@ -2,16 +2,40 @@
 //
 // Every option here uses the natives and the re-apply rhythm ViceMenu ships with (tried in game on
 // 2026-11-30): the game's own scripts set these states back, so toggles are re-applied every 500 ms
-// (move rate and No Ragdoll every frame) and switching one off applies the "off" value once.
+// (move rate, No Ragdoll and No Vehicle Ejection every frame) and switching one off applies the "off" value once.
 //
 // No Ragdoll (0.10.0): held every frame, every ragdoll cause blocked, and the high-fall recovery, by lemonteaau
-// (github.com/lemonteaau, pull request #16).
+// (github.com/lemonteaau, pull request #16). No Vehicle Ejection (0.12.1): TRYINGTHINGSYO (pull request #161), first
+// proposed by menger288 (pull request #107).
 #include "kerosene.h"
 
 namespace player {
 namespace {
 State S;
 double g_nextSlow = 0;
+
+// Everyone Ignores You and Police Ignore You (0.12.1, issue #207 by justAnameIG: people still spotted you and fought).
+// The two natives are PLAYER natives: in GTA V they take the player's index, while the NativeDB lists an entity, and
+// Kerosene passed your ped, so the game may well have ignored the call (GET_PLAYER_WANTED_LEVEL is the same: it works
+// only with the index, engine_vicehook.cpp). Both forms are sent now; the wrong one names no player or ped and does
+// nothing. And a person already fighting you when it goes on (or who starts anyway) is made to stop: whoever is in
+// combat with you nearby has its tasks cleared and you taken off its list of targets, twice a second.
+void setIgnore(uint64_t native, const Ped& p, bool on) {
+    vh::invoke<void>(native, p, on ? TRUE : FALSE);              // as before: your ped
+    vh::invoke<void>(native, game::player(), on ? TRUE : FALSE);  // the player's index, as GTA V's
+}
+constexpr uint64_t kEveryoneIgnore = 0x76DA47ADCB9CF589ull, kPoliceIgnore = 0x3CDC5451252F7504ull;
+int g_calmed = 0;
+void stopFights(const Ped& me, bool policeOnly) {
+    for (const Ped& q : game::nearbyPeds(120.f, 48)) {
+        if (!PED::IS_PED_IN_COMBAT(q, me) || bodyguards::isBodyguard(q)) continue;
+        if (policeOnly && PED::GET_PED_RELATIONSHIP_GROUP_HASH(q) != util::joaat("COP")) continue;
+        PED::_REMOVE_TARGET(q, me);
+        TASK::CLEAR_PED_TASKS(q, FALSE, FALSE);
+        if (g_calmed++ == 0) util::log("player: %s: a ped fighting you was told to stop (logged once a session)",
+                                       policeOnly ? "Police Ignore You" : "Everyone Ignores You");
+    }
+}
 double g_lastTick = 0;  // Run Speed frame time
 int g_savedMaxWanted = -1;
 
@@ -254,6 +278,85 @@ void neverWantedChanged() {
         PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL(p, FALSE);
         PLAYER::SET_MAX_WANTED_LEVEL(g_savedMaxWanted > 0 ? std::min(g_savedMaxWanted, 5) : 5);  // a 6 left by a 6-star chase: back to 5
     }
+}
+
+// Clear Wanted Level (0.12.1, from Syarx's pull request #85): the stars, then the heat, in one press, so the police
+// don't come back. Mid-chase CLEAR_PLAYER_WANTED_LEVEL alone only came down to 5: the police still had the crime; Never
+// Wanted on and off got to 0 (research/wanted/NOTES.md). So the stars are held at 0 the way Never Wanted holds them (the
+// cap at 0, cleared every frame) for a moment, then the cap goes back; a level that comes back is held once more, then
+// said. The heat after a chase (the red stars under the minimap) is the Heat page's: every police record's heat level to 0
+// (heat.cpp, checked in game, #62 and #114). #85 cleared it with worldsmith's calls (incident, law records, the five
+// kinds of heat, criminal status, police reports); #62's notes found that whole sequence changes nothing on 1.0.2.1, and
+// none of those calls is made when the game ends a heat itself, so they're left out.
+constexpr double kStarsHold = 1.0;   // seconds the cap stays at 0
+constexpr double kStarsWatch = 1.5;  // seconds the level is watched after the cap is back
+int g_holdCap = -1;                  // the cap to put back while the stars are held (-1: not holding)
+int g_clearRun = 0;                  // bumped by Turn Everything Off / Unload: a press in progress stops there
+void stopClearWanted(const Ped& p) {  // Turn Everything Off, Unload: the cap back now, and the press stops
+    ++g_clearRun;
+    if (g_holdCap < 0) return;
+    if (!S.neverWanted) {  // Never Wanted switched on meanwhile keeps its own cap of 0
+        PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL(p, FALSE);
+        PLAYER::SET_MAX_WANTED_LEVEL(g_holdCap);
+    }
+    g_holdCap = -1;
+}
+// Worker fiber: the stars to 0 and kept there. The level left at the end (0: cleared).
+int dropStars(const Ped& p, int run) {
+    if (S.neverWanted) return 0;  // its tick holds them at 0 already
+    const int cap = PLAYER::GET_MAX_WANTED_LEVEL();
+    for (int round = 0; round < 2 && run == g_clearRun; ++round) {
+        g_holdCap = cap > 0 ? std::min(cap, 5) : 5;  // sixCapOff ran first: a 6 is never put back
+        PLAYER::SET_MAX_WANTED_LEVEL(0);
+        PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL(p, TRUE);
+        for (const double until = util::now() + kStarsHold; util::now() < until && game::exists(p) && g_holdCap >= 0;) {
+            PLAYER::CLEAR_PLAYER_WANTED_LEVEL(p);
+            WAIT(0);
+        }
+        if (run != g_clearRun) break;  // Turn Everything Off put the cap back already
+        PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL(p, FALSE);
+        if (!S.neverWanted) PLAYER::SET_MAX_WANTED_LEVEL(g_holdCap);
+        g_holdCap = -1;
+        int lv = 0;
+        for (const double until = util::now() + kStarsWatch; util::now() < until && game::exists(p);) {
+            if ((lv = PLAYER::GET_PLAYER_WANTED_LEVEL(p)) > 0 || S.neverWanted) break;
+            WAIT(100);
+        }
+        if (lv == 0 || S.neverWanted) return 0;
+        util::log("player: Clear Wanted Level: the stars came back at %d after round %d", lv, round + 1);
+    }
+    return PLAYER::GET_PLAYER_WANTED_LEVEL(p);
+}
+void clearWanted() {
+    sixCapOff();
+    if (g_lockWanted) g_lockedWanted = 0;
+    records::clearAll();     // what the police remember: crime records, law standing, outfit / appearance heat, reports
+    heat::clearCctv(true);   // the CCTV icon (the heat clear below ends the red stars and their icons, partner included)
+    jobs::post("Clearing your wanted level", [] {
+        const Ped p = game::me();
+        if (!game::exists(p)) return;
+        const int before = PLAYER::GET_PLAYER_WANTED_LEVEL(p);
+        const int run = g_clearRun;
+        const int left = dropStars(p, run);
+        if (run != g_clearRun) return util::log("player: Clear Wanted Level stopped (Turn Everything Off or Unload)");
+        int top = 0;
+        int heat = heat::clearNow(&top);
+        if (heat == 0 && before > 0 && left == 0) {  // the search may start as the stars go: once more, a moment later
+            WAIT(1500);
+            heat = heat::clearNow(&top);
+        }
+        util::log("player: Clear Wanted Level: stars %d -> %d, %d heat record(s) cleared (heat level %d)", before, left, heat, top);
+        if (left > 0)
+            return util::notify("The stars came back at %d: the police still have the crime. Never Wanted ends it for good", left);
+        if (heat > 0 && before == 0)  // only the heat was left: the Heat page's own words
+            util::notify(heat == 1 ? "Heat cleared (%d police record, heat level %d)" : "Heat cleared (%d police records, heat level %d)", heat, top);
+        else if (heat > 0)
+            util::notify(heat == 1 ? "Wanted level and heat cleared (%d police record, heat level %d)"
+                                   : "Wanted level and heat cleared (%d police records, heat level %d)", heat, top);
+        else if (heat < 0) util::notify("Wanted level cleared (clearing the heat needs game build 1.0.2.1)");
+        else if (before > 0) util::notify("Wanted level cleared");
+        else util::notify("No wanted level or heat to clear");
+    });
 }
 
 // Lock Wanted Level: the level is set back within a second when it moves. Never Wanted wins over it.
@@ -593,6 +696,49 @@ void moneyLockTick(double now) {
     }
 }
 
+// No Vehicle Ejection (0.12.1, from TRYINGTHINGSYO's #161; menger288's #107 proposed it first): a crash throws you off a
+// motorcycle or bicycle even with No Ragdoll on (being knocked off a vehicle isn't a ragdoll). SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE
+// with GTA V's values, checked in game on 1.0.2.1 by both (Vodka): 1 never, 0 the game's default (#161 read the handler,
+// RVA 0x4BF8DA0: the two-cell ped and an int mode). Bodyguards already use 1 (resistKnockdown). Held every frame while
+// you ride, as rider or passenger, since getting on a bike or a mission may set it back; given back (0) once when you get
+// off, switch character, or switch it off. Nothing else is touched: no reseating, teleport, task or velocity.
+// Changes from #161 on merge: whether a vehicle is a bike by Kerosene's list is worked out once per vehicle (it was a
+// search of the list every frame in a car); a bike listed under another category (a police motorcycle) counts too.
+constexpr int kKnockOffDefault = 0, kKnockOffNever = 1;
+Ped g_protectedRider;
+Vehicle g_bikeVeh;           // the last vehicle looked up in Kerosene's list...
+bool g_bikeVehIs = false;    // ...and whether it's listed as a motorcycle or bicycle
+
+bool ejectionSupported() {
+    static const bool ok = getGameVersion() == KEROSENE_GAME_BUILD && game::nativeOk(0xE4B883B7859ACA96ull);
+    return ok;
+}
+// A model Kerosene lists under Motorcycles & Bicycles (any listing of it: a model can be under several categories).
+bool bikeModel(uint64_t key) {
+    for (const models::Model& m : models::list(models::VEHICLES))
+        if (m.key == key && m.category == "Motorcycles & Bicycles") return true;
+    return false;
+}
+bool ridingBike(const Ped& p) {
+    // The game's own answer first (IS_PED_ON_ANY_BIKE, inferred in the NativeDB), then the model, for a seat it doesn't count.
+    if (game::nativeOk(0x94C74948338D2A83ull) && PED::IS_PED_ON_ANY_BIKE(p)) return true;
+    const Vehicle v = PED::GET_VEHICLE_PED_IS_USING(p, FALSE);
+    if (!v.valid()) return false;
+    if (v != g_bikeVeh) {
+        g_bikeVeh = v;
+        g_bikeVehIs = bikeModel(game::modelOf(v));
+    }
+    return g_bikeVehIs;
+}
+// rider: the ped to hold on (none: nobody). The one held before gets the game's default back once.
+void protectRider(const Ped& rider) {
+    if (rider != g_protectedRider) {
+        if (g_protectedRider.valid() && game::exists(g_protectedRider)) PED::SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(g_protectedRider, kKnockOffDefault);
+        g_protectedRider = rider;
+    }
+    if (rider.valid()) PED::SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(rider, kKnockOffNever);
+}
+
 // No Ragdoll. SET_PED_CAN_RAGDOLL alone, re-applied every half second, didn't keep you on your feet: at six stars
 // explosions still knocked the player down, then the slow get-up, with God Mode and No Ragdoll both on. So it's held
 // every frame, and the player's bumps and every cause the ragdoll blocking flags name are blocked too (tried in game
@@ -752,6 +898,7 @@ struct Jump {
     float dx = 0.f, dy = 0.f;  // Jump Forward: the way you're heading at the take-off (unit)
     bool touched = false;      // back on the ground once: from then on only the landing's protection, no push
     bool readyAgain = false;   // on the ground after it and no longer jumping: the next jump is a new super jump
+    bool blasted = false;      // Explosive Landing (0.12.1): this landing's blast went off (once, whatever the frame time)
 };
 Jump g_jump;
 
@@ -785,7 +932,7 @@ void jumpStart(Jump& j, const Ped& p) {
     j.hx = j.hy = 0.f;
     j.carry = false;
     j.blocked = 0;
-    j.touched = j.readyAgain = false;
+    j.touched = j.readyAgain = j.blasted = false;
     {  // the way you're heading: where you're moving, or where you face when standing
         const Vector3 v0 = vh::invoke<Vector3>(0x95BE623A0D24F67Eull, p, FALSE);
         const float h0 = std::hypot(v0.x, v0.y);
@@ -797,6 +944,30 @@ void jumpStart(Jump& j, const Ped& p) {
     j.last = game::coords(p);
     j.topZ = j.last.z;
     jumpProtect(p, true);
+}
+
+// Explosive Landing (0.12.1, from Gamen0ut's #138, asked for in Randomx6hype's #126): a super jump's touchdown sets off a
+// blast at your feet, bigger with the Jump Height setting (2 m: a small one; from 8 m a ring of smaller ones around it, 3
+// to 8 of them, 2.5 to 7.5 m out). You're still under the jump's protection then (can't be hurt, can't ragdoll, for a
+// second after landing), so only what's around you takes it. Type 0 is the blast Explosive Rounds use; the ring is silent
+// and doesn't shake the camera again. Changed from #138: the main blast goes off at your feet (the ped's origin is about
+// a metre above them), not on the first surface the game finds from 1 km up, which under a roof, a bridge or a tree was
+// the roof over you; a ring blast takes the ground under its spot only near your feet's height (else your feet's height).
+constexpr float kFeet = 1.0f;  // the ped's origin over the soles (1.03 m standing, lab sbxtest jump)
+int landingBlast(const Vector3& at, float height) {
+    const float h = std::max(2.f, std::min(50.f, height)), feet = at.z - kFeet;
+    const float scale = 0.5f + h / 10.f, shake = std::min(3.f, 0.5f + h / 20.f);
+    FIRE::ADD_EXPLOSION(game::vec(at.x, at.y, feet), 0, scale, TRUE, FALSE, shake);
+    const int ring = h >= 8.f ? std::min(8, 3 + int(h / 10.f)) : 0;
+    const float r = 1.5f + h * 0.12f;
+    for (int i = 0; i < ring; ++i) {
+        const float a = 6.2831853f * float(i) / float(ring), x = at.x + r * std::cos(a), y = at.y + r * std::sin(a);
+        float gz = 0.f;
+        const float z = game::groundZ(game::vec(x, y, at.z), &gz) && gz > feet - 3.f && gz < feet + 1.5f ? gz : feet;
+        FIRE::ADD_EXPLOSION(game::vec(x, y, z), 0, scale * 0.6f, FALSE, FALSE, 0.f);
+    }
+    util::log("super jump: explosive landing, %d blast(s), size %.1f, ring %.1f m", 1 + ring, scale, ring ? r : 0.f);
+    return 1 + ring;
 }
 
 void superJump(const Ped& p, float height, float dt) {
@@ -880,6 +1051,11 @@ void superJump(const Ped& p, float height, float dt) {
     // once the game has stopped calling it a jump on the ground, so one long jump can't take off twice.
     if (!PED::IS_PED_JUMPING(p)) j.readyAgain = true;
     else if (j.readyAgain) { jumpStart(j, p); return; }
+    // The first frame on the ground after a fall of 1.5 m or more (not a hop onto a ledge): the blast, once a landing.
+    if (!j.blasted && j.landed == 0.f && S.explosiveLanding && j.topZ - at.z >= 1.5f) {
+        j.blasted = true;
+        landingBlast(at, height);
+    }
     if (j.landed == 0.f && j.topZ - at.z >= 3.5f) {  // touchdown from high up: no high-fall flailing, no ragdoll
         TASK::CLEAR_PED_TASKS_IMMEDIATELY(p, FALSE, FALSE);
         ENTITY::SET_ENTITY_VELOCITY(p, game::vec(0.f, 0.f, 0.f));
@@ -892,14 +1068,15 @@ void superJump(const Ped& p, float height, float dt) {
 
 
 void applyOffs(const State& b) {
+    if (b.noVehicleEjection && !S.noVehicleEjection) protectRider(Ped{});  // whoever was held: the game's default again
     Ped p = game::me();
     if (!p.valid()) return;
     if (b.god && !S.god) { ENTITY::SET_ENTITY_INVINCIBLE(p, FALSE); ENTITY::SET_ENTITY_CAN_BE_DAMAGED(p, TRUE); }
     if (b.superJump && !S.superJump) jumpEnd();
     if (b.invisible && !S.invisible) ENTITY::SET_ENTITY_VISIBLE(p, TRUE);
     if (b.freeze && !S.freeze) ENTITY::FREEZE_ENTITY_POSITION(p, FALSE);
-    if (b.policeIgnore && !S.policeIgnore) PLAYER::SET_POLICE_IGNORE_PLAYER(p, FALSE);
-    if (b.everyoneIgnore && !S.everyoneIgnore) PLAYER::SET_EVERYONE_IGNORE_PLAYER(p, FALSE);
+    if (b.policeIgnore && !S.policeIgnore) setIgnore(kPoliceIgnore, p, false);
+    if (b.everyoneIgnore && !S.everyoneIgnore) setIgnore(kEveryoneIgnore, p, false);
     if (b.noRagdoll && !S.noRagdoll) {
         letGo(p);
         if (g_heldPed.valid() && g_heldPed != p && game::exists(g_heldPed)) letGo(g_heldPed);
@@ -913,6 +1090,7 @@ void applyOffs(const State& b) {
 
 void reset() {
     trainingMenu::reset();
+    stopClearWanted(game::me());  // a Clear Wanted Level in progress
     State before = S;
     S = State{};
     applyOffs(before);
@@ -1047,6 +1225,12 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
         .info("Armour", "Your armour now, and the most it holds: \"none\" without armour.", armourText)
         .markNew("0.11.0")
         .toggle("No Ragdoll", &S.noRagdoll, "You don't fall over when hit, explosions included.", changed(&State::noRagdoll))
+        .toggle("No Vehicle Ejection", &S.noVehicleEjection,
+                "Stay on motorcycles and bicycles in a crash, as rider or passenger. You can still get off normally.",
+                changed(&State::noVehicleEjection))
+        .markNew("0.12.1");
+    if (!ejectionSupported()) ui::get(abilitiesM).na();
+    ui::get(abilitiesM)
         .toggle("Unlimited Stamina", &S.stamina, "Sprint forever.")
         .toggle("Unlimited Focus", &S.focus, "The Focus meter (the bar behind slow motion while you aim) never runs out: it's topped "
                 "up four times a second, so slow motion lasts as long as you aim. For whoever you control, while their Focus is on "
@@ -1074,6 +1258,11 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
         .toggle("Jump Forward (45\xC2\xB0)", &S.jumpForward, "Super jumps leave at 45 degrees, the way you're running (or facing): "
                 "as fast forward as up. You land about four times the jump height away (15 m: about 60 m).")
         .markNew("0.11.0")
+        .toggle("Explosive Landing", &S.explosiveLanding, "A super jump lands with an explosion at your feet, bigger the "
+                "higher the Jump Height (from 8 m, a ring of blasts around it). You're protected through the landing; "
+                "what's around you isn't.")
+        .exp()
+        .markNew("0.12.1")
         .toggle("Freeze Player", &S.freeze, "Locks your character in place.", changed(&State::freeze))
         .noSave();  // never frozen by itself at a game start (Remember Options)
     more_player::movementRows(ui::get(movementM));
@@ -1128,17 +1317,10 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
                 changed(&State::neverWanted))
         .toggle("Police Ignore You", &S.policeIgnore, "Police won't react to you.", changed(&State::policeIgnore))
         .rememberUnder("player")  // on the Player page before 0.11.0: its remembered value comes back here
-        .action("Clear Wanted Level", "Clears your stars, what the police remember of you (crime records, law standing, outfit "
-                "and appearance heat, police reports), the police search after a chase (the red heat stars and its icons, "
-                "partner included) and the CCTV icon, and puts the usual 5-star cap back after 6 stars. The heat part takes a few "
-                "seconds the first time (Kerosene looks for the police records in memory).", [] {
-            sixCapOff();
-            records::clearAll();
-            heat::clearHeat(true);
-            heat::clearCctv(true);
-            if (g_lockWanted) g_lockedWanted = 0;
-            util::notify("Wanted level and heat cleared");
-        })
+        .action("Clear Wanted Level", "Clears your wanted level, what the police remember of you (crime records, law standing, outfit and "
+                "appearance heat, police reports), the heat after it (the police search, the red stars under the minimap, "
+                "their icons, partner included) and the CCTV icon, so the police don't come back; in a chase the stars are held at 0 for a moment so they drop the "
+                "crime. Puts the usual 5-star cap back after 6 stars.", clearWanted)
         .integer("Stars", &S.wanted, 0, 6, 1, "%d", "Pick a level, then Set Wanted Level. 6 is the sixth star, above the game's "
                  "usual cap of 5, the way the game allows it at its highest level.")
         .action("Set Wanted Level", "Clears, then raises your wanted level to the stars above.", [] {
@@ -1258,6 +1440,7 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
 
 void tick(double now) {
     Ped p = game::me();
+    if (S.noVehicleEjection && ejectionSupported()) protectRider(p.valid() && ridingBike(p) ? p : Ped{});
     if (!p.valid()) return;
     wantedLockTick(p, now);
     moneyLockTick(now);
@@ -1297,8 +1480,9 @@ void tick(double now) {
     if (S.god) { ENTITY::SET_ENTITY_INVINCIBLE(p, TRUE); ENTITY::SET_ENTITY_CAN_BE_DAMAGED(p, FALSE); }
     if (S.invisible) ENTITY::SET_ENTITY_VISIBLE(p, FALSE);
     if (S.freeze) ENTITY::FREEZE_ENTITY_POSITION(p, TRUE);
-    if (S.policeIgnore) PLAYER::SET_POLICE_IGNORE_PLAYER(p, TRUE);
-    if (S.everyoneIgnore) PLAYER::SET_EVERYONE_IGNORE_PLAYER(p, TRUE);
+    if (S.policeIgnore) setIgnore(kPoliceIgnore, p, true);
+    if (S.everyoneIgnore) setIgnore(kEveryoneIgnore, p, true);
+    if (S.everyoneIgnore || S.policeIgnore) stopFights(p, !S.everyoneIgnore);
     if (S.neverWanted) PLAYER::SET_MAX_WANTED_LEVEL(0);
     if (S.stamina) PED::_RESTORE_PED_STAMINA(p, 100.f);
 }

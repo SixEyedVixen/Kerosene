@@ -14,7 +14,8 @@
 //
 // More languages (0.11.0): one table of the languages Kerosene ships (kLanguages below), headings upper-cased the
 // way the selected language does it (Turkish i -> I with a dot, accents and Cyrillic kept), after the language list
-// of pull requests #80 (French, urattems), #73 (Brazilian Portuguese, Guilherme) and #51 (Turkish, akarakalp).
+// of pull requests #80 (French, urattems), #73 (Brazilian Portuguese, Guilherme) and #51 (Turkish, akarakalp). Polish
+// (0.12.1): An0th3r, pull request #141.
 #include "kerosene.h"
 
 #include <cctype>
@@ -35,6 +36,7 @@ constexpr Language kLanguages[] = {
     {"zh-CN", "\xE7\xAE\x80\xE4\xBD\x93\xE4\xB8\xAD\xE6\x96\x87"},  // 简体中文
     {"fr-FR", "Fran\xC3\xA7" "ais"},                                          // Français
     {"de-DE", "Deutsch"},
+    {"pl-PL", "Polski"},  // 0.12.1: An0th3r (github.com/An0th3r), pull request #141
     {"es-MX", "Espa\xC3\xB1ol (Latinoam\xC3\xA9rica)"},                     // Español (Latinoamérica)
     {"pt-BR", "Portugu\xC3\xAAs (Brasil)"},                                   // Português (Brasil)
     {"ru-RU", "\xD0\xA0\xD1\x83\xD1\x81\xD1\x81\xD0\xBA\xD0\xB8\xD0\xB9"},  // Русский

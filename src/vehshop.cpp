@@ -1,7 +1,7 @@
 // Kerosene - Mod Shop and Wheels & Tires (0.11.1): every slot the vehicle you're in has, every part the game lists for
 // it, the parts its other kits carry, and every part in the game for a slot.
 //
-// The base is Gamen0ut's pull request #133 (issue #128 by fraustiz; the method from menyoo-dx12, MIT): the game lists a
+// The base is Gamen0ut's pull request #133 (issue #128 by fraustiz; see release/THIRD-PARTY.txt): the game lists a
 // car's slots (vmods::slotList) and the parts each slot accepts (vmods::slotParts). #133 used ten slots with numbered
 // parts and fitted "the last listed" as the best everywhere, body parts included. Here:
 //   - every slot the car has, grouped as a mod shop groups them (Performance, Body, Wheels & Tires, Paint & Wraps,

@@ -4,6 +4,7 @@ KEROSENE {VERSION}  -  install guide for larp (CNF)
 A story-mode mod menu for GTA VI (Xbox Series 1.0.2.1). This zip is for larp, the layer listed as
 CNF, and forks of it such as GIMZZY's larp build, larp-amd, Nerr, Vodka and MiniXS. For VIctory, foxhound or darner, download Kerosene-{VERSION}-victory-darner.zip instead.
 Offline only. It never touches online play.
+On Linux (Wine, Proton, Steam Deck)? This zip is for you too: run  bash install.sh  (see LINUX below).
 
 
 EASY INSTALL
@@ -66,7 +67,7 @@ INSTALL BY HAND (1 minute)
    on F5 before, which turned larp's force on-foot on and off).
    The keyboard works too in GIMZZY's build with keyboard = on.
 
-   Other languages: Settings > Language (简体中文, Français, Deutsch, Español (Latinoamérica),
+   Other languages: Settings > Language (简体中文, Français, Deutsch, Polski, Español (Latinoamérica),
    Português (Brasil), Русский, Türkçe), then restart the game (English is the default).
 
 
@@ -172,6 +173,48 @@ own xinput1_4.dll unchanged, then loads mods\ViceHook.dll, which loads Kerosene.
 line to mods\ViceHookLoader.log.
 
 
+LINUX (WINE, PROTON, STEAM DECK)
+--------------------------------
+
+Kerosene runs under Wine and Proton just as it does on Windows: the same files, so this zip is for Linux too. larp's
+Linux builds (CNF's larp-linux, LarpCity's), Nerr, Vodka and bandaid run larp.exe under Wine or Proton, and
+Kerosene goes into the same folders as on Windows: larp's mods folder, and the loader in its bin folder.
+
+Install: close the game, open a terminal in the folder you extracted this zip to, and run
+
+   bash install.sh
+
+It does what install.bat does, with the same [1] and [2]: it finds larp's, Nerr's, Vodka's and bandaid's folders
+(in your home folder, Games, Downloads, other drives and your Wine prefixes, the ones you installed into before, and
+the game that is running now) and MiniXS's mods folder in its Wine prefix, shows what it found and asks before
+installing. Or name the folder:
+   bash install.sh ~/Games/larp           (the folder with bin/larp.exe)
+   bash install.sh minixs                 (MiniXS: AppData/Local/larp/mods in its prefix)
+To update later: bash update.sh (in the zip, and in the Kerosene folder of every install). Both need only bash and
+the tools every desktop Linux and SteamOS has (curl, unzip, sha256sum, python3). No root, nothing outside your
+game's folders.
+
+Kerosene doesn't start (no mods/ViceHookLoader.log)? Under Proton, Wine can load its own xinput1_4.dll instead of
+the loader in bin. Tell it to take the loader: Steam, Properties, Launch Options:
+     WINEDLLOVERRIDES="xinput1_4=n,b" %command%
+(or put WINEDLLOVERRIDES="xinput1_4=n,b" in front of the command that starts larp).
+
+If the menu doesn't show, or doesn't get your keys:
+- A Wayland desktop (GNOME, KDE Plasma, niri, Hyprland...): the menu can come out black, invisible or flickering.
+  Play borderless (Alt+Enter), or start the game with Proton's Wayland driver: Steam, Properties, Launch Options:
+     PROTON_ENABLE_WAYLAND=1 %command%
+  Kerosene says this once in game. Under X11 nothing is needed.
+- Gamescope (the Steam Deck's game mode, a gamescope session): Wine's UseTakeFocus has to be off, or Wine keeps the
+  keyboard from the game and the menu never sees a key. Kerosene turns it off by itself the first time it starts
+  there (a notification says so): restart the game once. By hand, with the game closed:
+     WINEPREFIX="<your prefix>" wine reg add "HKCU\Software\Wine\X11 Driver" /v UseTakeFocus /d N /f
+  Under Gamescope Kerosene also clears the menu's last picture when it closes (Gamescope kept showing it).
+- ViceHook.log in the mods folder has a "[Kerosene] Linux:" line: Wine's version, X11 or Wayland, Gamescope.
+  Include it when you report a problem.
+- The menu is a window over the game, so a few Linux setups can't show it at all yet; drawing it inside the game's
+  own picture comes with VISE (docs/KNOWN-LIMITS.md).
+
+
 CONTROLS
 --------
 
@@ -236,6 +279,7 @@ mirror): it downloads only the zip they need, checks it against the release's SH
 own install.bat for each copy, so your settings, bookmarks and outfits are kept and the old files go to the
 Kerosene-backup folder. It never installs anywhere new unless you paste a folder ([2], or update.bat "<folder>"),
 and never puts an older version over a newer one. update.bat /check only shows what it would do.
+On Linux: bash update.sh does the same (update.sh --check only shows what it would do).
 
 Or run install.bat from the new zip. Or copy the new zip's "bin" and "mods" folders over the old ones and replace
 the files. Your settings, bookmarks and saved outfits are not in the zip, so they are kept.

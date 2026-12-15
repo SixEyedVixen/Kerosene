@@ -24,6 +24,7 @@
 //   bodyguards.cpp Bodyguards (on the engine: core.h + engine.h, no hook code)
 //   speedometer.cpp Speedometer (on the engine)
 //   visuals.cpp    Visuals: ESP, waypoint marker, crosshair, radar, info panel (on the engine)
+//   aimassist.cpp  Weapons > Aim Assist: silent aim inside a circle round the crosshair (on the engine; #29)
 //   engine_vicehook.cpp  engine.h on ViceHook; builds/ holds per-build numbers (see ENGINE.md)
 //   settings.cpp   Menu settings, diagnostics, about
 //   main.cpp       DllMain, the two script fibers, the frame loop
@@ -160,9 +161,11 @@ namespace player {
 struct State {
     bool god = false, invisible = false, freeze = false, policeIgnore = false, everyoneIgnore = false;
     bool neverWanted = false, noRagdoll = false, stamina = false, focus = false;  // focus: Unlimited Focus (0.10.1)
+    bool noVehicleEjection = false;  // never knocked off a motorcycle or bicycle (0.12.1, #161)
     bool regen = false;  // Fast Health Regeneration (0.11.0)
     bool superJump = false, jumpForward = false;  // Super Jump, and at 45 degrees the way you're heading (0.11.0)
     float jumpHeight = 5.0f;                      // metres a super jump reaches
+    bool explosiveLanding = false;                // a super jump lands with a blast, bigger the higher it's set (0.12.1, #138)
     float runSpeed = 1.0f;
     int wanted = 0;
 };
@@ -297,6 +300,15 @@ Setup decode(const std::string& text);
 // No trackers on spawned vehicles (trackers.cpp, 0.9.2): a tracker is a part from the car's factory preset. Every
 // vehicle Kerosene makes is watched: the tracker is taken off with the game's own remove-part native and checked; a
 // plain spawn that keeps it is put on one of its model's tracker-free presets. Non-blocking: UI fiber (vehicles::tick).
+// Remove All Ammo / Refill All Ammo through the game's ammo records (ammo.cpp, 0.12.1, from Gamen0ut's #120 for #115):
+// every gun the player carries to 0 / 0. Build 1.0.2.1 only; the first use searches for the weapon pool (worker fiber,
+// a few seconds), later ones walk the pool found. The natives can't fill an emptied record again, so Refill All Ammo,
+// Infinite Ammo and a give with full ammo fill the emptied ones through their records (refillAll / topUp: no search).
+namespace ammo {
+void removeAll();                          // UI fiber: a job that empties every gun you carry, and says how many
+int refillAll();                           // the guns Remove All Ammo emptied, to full; how many. Any fiber
+void topUp(const Ped& p, uint32_t weapon);  // that one, if Remove All Ammo emptied it and p is you. Any fiber
+}  // namespace ammo
 // Heat (heat.cpp, 0.11.0, from Gamen0ut's #62): the police search after a chase, in the police records in memory. The
 // first option looks for the records on the worker fiber (a few seconds); the ones found are kept while they hold a
 // heat, so the icon switches after it act at once. Game build 1.0.2.1 only. UI fiber.
@@ -313,6 +325,7 @@ void tick(double now);
 }  // namespace extras
 namespace heat {
 void clearHeat(bool quiet = false);  // the red stars: every record's heat level to 0 ("Heat cleared"); quiet: no notifications
+int clearNow(int* top);      // worker fiber: the same, at once; records cleared (*top: highest heat level), -1 not 1.0.2.1
 void clearIdentification();  // the clothing, appearance and vehicle icons off
 std::string levelText();     // the highest heat level in the records found ("-" none, "..." while looking)
 bool* outfitIcon();          // the icon switches: off erases that part of the description (saved), on writes it back
@@ -760,6 +773,10 @@ bool pieceKey(const Ped& p, uint32_t item, PieceKey* out, std::string* why = nul
 // Every piece on the ped: its item and category, and its key when the game's record of it holds a valid one (keyAt >= 0).
 struct Worn { uint32_t item = 0, cat = 0; uint64_t def = 0; PieceKey key; int keyAt = -1; };
 bool worn(const Ped& p, std::vector<Worn>* out, std::string* why = nullptr);
+// The raw bytes behind every piece (lab `mped raw`, 0.12.1): the component's entry (0x28 bytes), the record the entry points to
+// (0x60 bytes) and the piece's definition (0x60 bytes). For pieces whose record holds no key `worn` can read.
+struct RawPiece { uint32_t item = 0, cat = 0; uint64_t def = 0, rec = 0; uint8_t entry[0x28] = {}; uint8_t record[0x60] = {}; uint8_t definition[0x60] = {}; bool haveRecord = false, haveDef = false; };
+bool rawPieces(const Ped& p, std::vector<RawPiece>* out, std::string* why = nullptr);
 bool removeItem(const Ped& p, uint32_t item, std::string* why = nullptr);  // one piece off by its item (RemoveMetaPedItem), any ped
 int bodyGender(const Ped& p);              // the gender value the game builds this body's item keys with (-1 unknown)
 uint64_t pedObject(const Ped& p);          // the ped's object (CPed*) from its reference; 0 when unknown (Body Shape)

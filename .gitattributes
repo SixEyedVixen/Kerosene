@@ -1,6 +1,9 @@
 * text=auto
 *.cmd text eol=crlf
 *.bat text eol=crlf
+*.sh text eol=lf
+Makefile text eol=lf
+*.mk text eol=lf
 *.png binary
 *.jpg binary
 *.mp4 binary

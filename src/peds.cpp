@@ -807,11 +807,15 @@ int buildMenu() {
                 continue;
             }
             int ci = int(c);
-            m.link(cats[c].name, g_catMenu, util::fmt(spawn ? "%d peds. Select one to spawn it in front of you." : "%d models.", n), [ci, spawn] {
+            // 0.12.1: the game's category name in the menu's language (name.category.*, as its page title already was;
+            // the 18 categories 0.12.0 added had only that, so their links stayed English), known by its English name.
+            m.link(i18n::name("category", cats[c].name, cats[c].name), g_catMenu,
+                   util::fmt(spawn ? "%d peds. Select one to spawn it in front of you." : "%d models.", n), [ci, spawn] {
                  g_cat = ci;
                  g_spawnHere = spawn;
                  ui::get(g_catMenu).filter.clear();
              })
+                .saveAs(cats[c].name)
                 .val([n] { return util::fmt("%d", n); });
         }
         m.toggle("Show Rejected Models", &g_showRejected, "Also list names the game rejected (they can't be used).", [] { ui::refresh(); })

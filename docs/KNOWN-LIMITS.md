@@ -36,11 +36,22 @@ marked **N/A**, and say what to use instead.
   the kit of a ped model that wears them: the first one from a kit takes a few seconds while the game reads that kit, and
   Kerosene keeps the last 24 kits registered; a piece whose kit doesn't come in within about 8 s says so. An animal costume's
   head is a separate mask ("Animal Costume N Head", in Costumes): the four suits the game's outfits give a head put it
-  on with them, in place of your mask; Animal Costume 1 (style 1), 5 (style 1) and 6 (style 2) have none in the game. The women's
+  on with them, and since 0.12.1 the suit and its head are a set: the head takes the place of any mask, balaclava, hat or
+  helmet (kept, and put back when the suit comes off, where nothing else has taken that place), another costume takes the
+  old head off or swaps it, and a costume picked again puts a missing head back. Animal Costume 1 (style 1), 5 (style 1)
+  and 6 (style 2) have no head in the game; the game's NPCs also wear gloves and shoes with some suits, which Kerosene
+  leaves to you. Costume sets are checked in the simulator, not yet in game. The women's
   animal costume is in no kit, so it has no item id and isn't listed (the men's is). There are no radios in any kit. An
   item that comes in several packs is listed once per pack, with the same name and a style number. The
   game's own pieces (a shop or mission mask) are kept over a Wardrobe change, Put Clothes Back and saved outfits by
   their key or one built for them; one the game has no key for on that body can't be put back (the log names it).
+- **Body Layers** (Wardrobe, 0.12.1, EXP, from Syarx's #66): Jason and Lucia only. Layers the game has no name for show
+  their item number, so finding the one you want can take a few tries. A layer is kept off by taking it off again when
+  the game puts it back, so it can show for up to half a second after a change of clothes, an interior or a respawn; if
+  the game puts layers back more than 30 times in a minute they're left on (and you're told). A layer taken off without
+  a key the game can rebuild can't be put back on its own: select it again (Kerosene stops keeping it off), then Put
+  Clothes Back or a respawn brings it back. Kept-off layers
+  are per body model, so they come back if the character's body model changes (Match Body, a mod).
 - Character Looks (0.10.0, EXP, build 1.0.2.1 only): a look goes on once. When the game dresses the ped again itself (a
   cutscene, a respawn, a model change, an ambient ped reloaded) it picks a look of its own: choose it again. Only models
   with looks in the game's outfit data have any (the page says when one has none). Checked in game on you (all nine of
@@ -83,9 +94,26 @@ marked **N/A**, and say what to use instead.
   the siren from then on (spawn another for a plain horn). The first time in a session the parts are looked up (from the
   item catalog at once, or by a memory search of about 2 s); ViceHook.log's `siren:` lines say which way it went and
   how it ended: please send them if it doesn't work.
+- No Vehicle Ejection (0.12.1, #161, build 1.0.2.1): motorcycles and bicycles only (a bike the game doesn't call one
+  and Kerosene's list doesn't have, such as an addon model, isn't held); going through a car's windscreen is another
+  mechanism, not covered.
+- Remove All Ammo (0.12.1, #120, build 1.0.2.1 only): no ammo native lowers the ammo, so it writes the game's ammo
+  records, found by a search the first time in a session (a few seconds, when other jobs wait), and again after a load
+  moves them. Throwables are left alone (at 0 the game takes them away). A weapon it emptied is filled again by Refill
+  All Ammo, Infinite Ammo or giving it again (the game's own refill can't).
+- Aim Assist (0.12.1, #29): the head and chest are fixed heights above the ped's middle (the game's bone positions
+  aren't confirmed yet), so a crouching, lying or seated person can be missed high in Bullet mode (Direct Hit takes its
+  damage anyway). The lock follows a target between its 15 looks a second, so the person nearest the crosshair can
+  change a moment late. Bullet mode fires a bullet from just in front of the target, so with the Line-of-Sight Check
+  off it reaches people behind walls. A bullet that doesn't hurt is made up for 0.15 s later; a target the game won't
+  let you hurt (a story character in a scene) can't be killed this way either. Shots go where the lock is even when a
+  closer person stands in the line of fire. The circle and box are drawn by the overlay, so they show in recordings
+  unless Visuals > Hide From Capture is on.
 - Super Jump (0.11.0): there's no super-jump native, so Kerosene shapes the game's own jump, and the game fights it near
   the top: up to about 20 m you get close to Jump Height, above that less (50 m reaches about 38 m). A wall in the way
-  stops the push along the ground.
+  stops the push along the ground. Explosive Landing (0.12.1, #138) needs a fall of 1.5 m or more (not a hop onto a
+  ledge); its blasts hurt everyone around you, bodyguards included, and set nearby cars alight (one that blows up after
+  the landing's protected second can still hurt you).
 - Heat (0.11.0, build 1.0.2.1 only; Player > Wanted Level > Heat): Clear Heat and the clothing, appearance and vehicle
   icons work on the police records in the game's memory, with the wanted stars still on too (0.11.1, #114), which have no fixed address: the first option looks for them
   (a few seconds), in writable memory below 8 GB, where every record seen in game was. If a heat is on and an option says
@@ -101,7 +129,8 @@ marked **N/A**, and say what to use instead.
   After a fault in a game call that part is off until the game restarts (ViceHook.log says which).
 - Outfits (0.10.0): a story model's own clothes have no key, so its outfit is saved as its look plus the pieces put on
   or taken off; until Kerosene has seen that look (put it on once in Character Looks) the outfit isn't saved. A piece
-  with no key that isn't in the catalog can't be put back on a ped that no longer wears it (it's kept when it's on).
+  with no key that isn't in the catalog can't be put back on a ped that no longer wears it (it's kept when it's on),
+  unless the game's own key builder knows it for that body (0.12.1: Wear by Hash pieces, in an outfit's 1:1 list).
   Outfits saved by an earlier 0.10.0 build were never written (they were dropped when the file was saved). Wearing an
   outfit of another model on an NPC swaps the NPC for a new ped of that model (its tasks and ties to a mission don't
   carry over); Jason, Lucia and bodyguards aren't swapped. 0.11.0: every outfit also keeps every piece worn when it was
@@ -114,7 +143,9 @@ marked **N/A**, and say what to use instead.
   saved outfit, and a piece put on from the Wardrobe, goes on in one build of the game's own dressing with every piece in
   it (what's on now, less what the new piece replaces; over a mission or cutscene look a piece still goes on over it);
   a piece the build leaves out goes on by hand once the build has landed and is checked twice
-  ([#75](https://github.com/ACDevkit/Kerosene/issues/75) by BrianFinch-1). A piece the game keeps removing is named in
+  ([#75](https://github.com/ACDevkit/Kerosene/issues/75) by BrianFinch-1). 0.12.1: a piece outside the catalog (Wear by
+  Hash) is never in that build: it goes on by its key after the build has landed, so an outfit with one takes a few
+  seconds instead of about one. A piece the game keeps removing is named in
   the notification ("... except N pieces ..."): select the outfit again. ViceHook.log says how many pieces each build
   took ("in one build: N pieces, N taken by the build"). Checked in the simulator, with a late build too, not yet in
   game.
@@ -146,16 +177,21 @@ marked **N/A**, and say what to use instead.
   screenshots and recordings show it unless Visuals > Hide From Capture is on. Lossless Scaling and Magpie are handled
   since ViceHook 0.3.4 (the menu is kept out of their capture and drawn over their picture: #61); another scaler or
   frame-generation tool that captures the screen can still show it twice (its WGC capture, which takes the game's
-  window alone, avoids that). On Linux, a separate window over the game isn't always shown: under Wayland use the game
-  borderless (Alt+Enter) or `PROTON_ENABLE_WAYLAND=1` (#22, #87); under Gamescope set `UseTakeFocus=N` in the prefix's
-  `HKCU\Software\Wine\X11 Driver` (#38). Drawing the menu inside the game's picture comes with the move to VISE.
+  window alone, avoids that). On Linux, a separate window over the game isn't always shown: under Wayland through
+  XWayland it can be black, invisible or flicker, so play borderless (Alt+Enter) or start with `PROTON_ENABLE_WAYLAND=1`
+  (#22, #87; Kerosene says so once, 0.12.1). On niri neither helped in #87. Under Gamescope Wine keeps the keyboard from
+  the game unless `UseTakeFocus=N` is set in the prefix's `HKCU\Software\Wine\X11 Driver`: since 0.12.1 Kerosene sets
+  it when it isn't set (restart once), and clears the overlay's last picture that Gamescope kept showing after the menu
+  closed (#38). Another plugin's drawing can still be left on screen there until ViceHook does the same. Drawing the
+  menu inside the game's picture comes with the move to VISE.
 - Reload Plugins (0.11.0): its key is ViceHook's, changed only with the ViceHook.dll of Kerosene 0.11.0 (ViceHook 0.3.3);
   another ViceHook.dll keeps Insert. Each mods folder's ViceHook has its own `ViceHook.ini`.
 - Addons (0.10.0): ViceHook loads plugins only when the game starts or on its reload key (Insert unless moved), so a new addon copied in
   while the game runs shows up after that (Rescan Addons only finds plugins ViceHook has already loaded). An addon is
   native code in the game: Kerosene catches its crashes and exceptions and switches it off after three in 30 seconds,
   but an addon that overwrites the game's memory or never returns can still take the game down. Only install addons
-  you trust.
+  you trust. Addon spawning (API 1.2, 0.12.1, Kyuhl's #102) works from an addon's own jobs only, up to 64 spawns alive per
+  addon; what an addon spawned stays when it stops (Clear Area removes it). Checked in the simulator, not yet in game.
 - Playing a single animation clip (1,424 scenario animations work).
 - Aborting a mission or skipping a checkpoint directly (Force Mission Fail runs the game's own fail screen).
 - Hiding the game's own HUD (Clean Recording Mode hides everything Kerosene draws).
@@ -361,8 +397,9 @@ marked **N/A**, and say what to use instead.
   special fifth strength level gives none. Locks belong to Jason and Lucia, not to a save: a locked level is put back
   in any save you load until you switch the lock off (or use Turn Everything Off).
 - Lock Cash keeps your story character's wallet, not an NPC's you play as. Lock BuckMe only tops the balance back up, paying
-  in what was spent through the game's transaction (0.12.0), up to the account's limit, and only while you're Jason or Lucia. 6 stars needs Never Wanted off; Clear Wanted Level during a chase may only drop a
-  star while the police still have the crime (Never Wanted ends it).
+  in what was spent through the game's transaction (0.12.0), up to the account's limit, and only while you're Jason or Lucia. 6 stars needs Never Wanted off. Clear Wanted Level (0.12.1, #85) holds the stars at
+  0 for a second in a chase so the police drop the crime, twice at most; if they come back anyway it says so (Never Wanted
+  ends it). Its heat clear is the Heat page's, game build 1.0.2.1 only. Checked in the simulator, not yet in game.
 - Full screen: ViceHook draws the menu in its own see-through window over the game. Up to 0.9.2 it picked the game's
   window once at start, and the menu could stay hidden in larp's full screen; the ViceHook shipped with 0.10.0 covers
   whichever game window is in front, on any monitor and scaling (checked in full screen on LarpCity 1.2.5 rc1 at
@@ -422,3 +459,7 @@ marked **N/A**, and say what to use instead.
   "..." on a narrow menu. One English text is one key, so a word used for two things ("Heavy", a weapon class and a
   rain strength; "Down", a key and a downed bodyguard) gets one translation that fits one of them better. The game's
   Russian has no vehicle names, so Russian shows them in English, as the game does.
+- Translations (0.12.1): Simplified Chinese has every text (0.12.0's from #189), and so does the new Polish (#141;
+  loaded and checked in the simulator, not yet read in game). French, German, Latin American
+  Spanish, Brazilian Portuguese, Russian and Turkish don't have 0.12.0's yet (the Spooner, the Sandbox, Training Levels,
+  Spawn by Hash and the rest, about 450 to 540 texts each): those show in English until they're translated.

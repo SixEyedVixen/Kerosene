@@ -40,7 +40,9 @@
 //   wfit HASH MODE       give a weapon with an explicit landing mode: 0 keep (no swap), 1 swap (the game's pickup way, drops
 //                        the replaced one), 2 store, 3 swap removing the replaced one (what the menu uses)
 //   loadout              log every weapon on your body with its loadout kind and the game's carry class
-//   mped [strip]         the ped you control: its MetaPed component categories by name (metaped.cpp); strip does what
+//   mped [strip|items|raw|keys]  the ped you control: its MetaPed component categories by name (metaped.cpp); items: each piece
+//                        with its item, definition and the key read from its record; raw (0.12.1): the entry, record and definition
+//                        bytes of every piece; keys (0.12.1): the key the game builds for each piece next to the record's; strip does what
 //                        Wardrobe > Take Off Everything does and logs what came off, what came back and the body layers
 //   looks [$ped]         Character Looks (looks.cpp): how many looks your model (or $ped's) has, and each look's id
 //   wearlook N [$ped]    look N of your model (or $ped's) on you (or $ped) through looks::wear, then the look read back
@@ -597,6 +599,40 @@ void run(const std::vector<std::string>& lines) {
                               (unsigned long long)x.def, x.keyAt >= 0 ? "" : "NONE ", (unsigned long long)x.key.lo, x.key.hi, x.keyAt);
                 }
                 util::log("lab: mped items: %zu pieces, %d with a key from the game's record", w.size(), keyed);
+            }
+            if (arg(1) == "raw" || arg(1) == "keys") {
+                // mped raw: the bytes behind every piece (0.12.1): its entry (0x28), the record it points to (0x60) and the definition
+                // (0x60), in memory order, for pieces whose record holds no key that `mped items` can read.
+                // mped keys: for every piece, the key the game's own builder makes for this body from the item (default pack 0 and
+                // the pack-less form), next to the key `mped items` reads from the record; bytes in memory order, as the game stores them.
+                auto hex = [](const uint8_t* b, size_t n) { std::string o; for (size_t i = 0; i < n; ++i) o += util::fmt("%02X%s", b[i], i + 1 < n ? " " : ""); return o; };
+                if (arg(1) == "raw") {
+                    std::vector<metaped::RawPiece> raw;
+                    if (!metaped::rawPieces(game::me(), &raw, &why)) { util::log("lab: mped raw: %s", why.c_str()); continue; }
+                    util::log("lab: mped raw: %zu pieces, body gender %d", raw.size(), metaped::bodyGender(game::me()));
+                    for (size_t i = 0; i < raw.size(); ++i) {
+                        const metaped::RawPiece& r = raw[i];
+                        util::log("lab: mped raw %zu item %08X %s def %llX record %llX", i, r.item, metaped::name(r.cat).c_str(), (unsigned long long)r.def, (unsigned long long)r.rec);
+                        util::log("lab: mped raw %zu entry  %s", i, hex(r.entry, sizeof r.entry).c_str());
+                        util::log("lab: mped raw %zu record %s", i, r.haveRecord ? hex(r.record, sizeof r.record).c_str() : "unreadable");
+                        util::log("lab: mped raw %zu def    %s", i, r.haveDef ? hex(r.definition, sizeof r.definition).c_str() : "unreadable");
+                    }
+                } else {
+                    std::vector<metaped::Worn> w;
+                    if (!metaped::worn(game::me(), &w, &why)) { util::log("lab: mped keys: %s", why.c_str()); continue; }
+                    util::log("lab: mped keys: %zu pieces, body gender %d", w.size(), metaped::bodyGender(game::me()));
+                    for (const metaped::Worn& x : w) {
+                        uint8_t rec[12] = {}, bld[12] = {};
+                        memcpy(rec, &x.key.lo, 8); memcpy(rec + 8, &x.key.hi, 4);
+                        metaped::PieceKey k;
+                        std::string kwhy;
+                        const bool built = x.item && metaped::pieceKey(game::me(), x.item, &k, &kwhy, 0);
+                        if (built) { memcpy(bld, &k.lo, 8); memcpy(bld + 8, &k.hi, 4); }
+                        util::log("lab: mped key item %08X %-18s record %s | built %s (fits male %d female %d)", x.item, metaped::name(x.cat).c_str(),
+                                  x.keyAt >= 0 ? hex(rec, 12).c_str() : "NONE", built ? hex(bld, 12).c_str() : (x.item ? kwhy.c_str() : "no item (body part)"),
+                                  x.item ? metaped::itemFits(x.item, 0) : -1, x.item ? metaped::itemFits(x.item, 1) : -1);
+                    }
+                }
             }
             if (arg(1) == "strip") {
                 const metaped::StripResult r = metaped::strip(game::me(), arg(2) == "body");  // mped strip body: as for a story character

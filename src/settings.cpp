@@ -456,6 +456,7 @@ int buildMenu() {
             more_guns::reset();
             more_style::reset();
             more_props::reset();
+            aimassist::off();
             bodyshape::off();
             addons::shutdown();
             ui::close();
@@ -527,6 +528,7 @@ int buildMenu() {
             more_guns::reset();
             more_style::reset();
             more_props::reset();
+            aimassist::off();
             util::notify("All Kerosene effects off");
             addons::event(KEROSENE_EVENT_EFFECTS_OFF);
         })
@@ -538,8 +540,12 @@ int buildMenu() {
         .link("About", about, "Version, credits and licences.");
 
     // Hotkeys: press a row, then the new key (Esc: no key; Backspace cancels). Two hotkeys can't share a key.
-    ui::get(keysM).newInside = "0.11.0";  // six new hotkeys: the dot on its link before it's first built
-    ui::get(keysM).rebuild = [](ui::Menu& m) {
+    // 0.12.1 (Maksim1235678901's #172): built once, here, instead of each time it opens. Its NEW dot (on Settings > Hotkeys)
+    // then comes from its rows and what you've seen of them; it used to come from a version stamped on the page while it
+    // wasn't built yet ("0.11.0"), so the dot came back at every start once you had seen every row (0.11.x), and showed
+    // nothing for the 0.12.0 row (Spooner Mode). Nothing on it needs rebuilding: every value is read when it's drawn.
+    {
+        ui::Menu& m = ui::get(keysM);
         for (int i = 0; i < int(ui::Hotkey::Count); ++i) {
             const ui::Hotkey h = ui::Hotkey(i);
             if (h == ui::Hotkey::ReloadPlugins) {  // ViceHook's own key (0.11.0)
@@ -591,7 +597,7 @@ int buildMenu() {
                   "hotkeys: darner F1-F3, F7 and F8; larp F5-F10 (GIMZZY's build F2 too); Nerr F1-F4, F6, F7, F9 and "
                   "F10; MiniXS F1, F3, F5-F8, F10 and F12; Vodka F5-F10.",
                   [] { return std::string(ui::layerName()); });
-    };
+    }
 
     ui::get(diag).rebuild = [](ui::Menu& m) {
         m.info("Kerosene", "Plugin version.", [] { return std::string("v" KEROSENE_VERSION_STRING); })
@@ -632,14 +638,18 @@ int buildMenu() {
         .info("ViceHook", "Script hook, overlay and spawn calls: github.com/0x000NULL/vicehook (MIT).")
         .info("GTA VI NativeDB", "Native names and signatures: ScriptHook VI's NativeDB (CC BY 4.0), github.com/modpapi/scripthook-vi.")
         .info("Model Names", "Public GTA VI name list (ViceViewerVI, MIT; OpenVI-CE file list). Keys are MurmurHash3 of the names.")
-        .info("Translation", "Simplified Chinese and the translation system: xuanwoa (github.com/xuanwoa), pull request #15. French: urattems, "
-              "pull request #80. Brazilian Portuguese: Guilherme, pull request #73. Turkish: akarakalp, pull request #51. Clothing, "
-              "vehicle and weapon names in each language: the game's own text.")
+        .info("Translation", "Simplified Chinese and the translation system: xuanwoa (github.com/xuanwoa), pull request #15. Simplified Chinese for "
+              "everything 0.12.0 added: ReSerendipity (github.com/ReSerendipity), pull request #189. French: urattems, "
+              "pull request #80. Brazilian Portuguese: Guilherme, pull request #73. Turkish: akarakalp, pull request #51. Polish: "
+              "An0th3r (github.com/An0th3r), pull request #141. Clothing, vehicle and weapon names in each language: the game's "
+              "own text.")
         .info("Wardrobe for Any Ped", "The CMetaPed load-and-equip path behind it: nvianin (github.com/nvianin), issue #1.")
         .info("Character Looks", "A ped in one of its model's own looks: dschmidt10 (github.com/dschmidt10), pull request #26, after the Protagonist Swap Mod (github.com/Sweet-Victory).")
         .info("No Ragdoll", "Holding against explosions, and the high-fall recovery: lemonteaau (github.com/lemonteaau), pull request #16.")
         .info("Take Off Everything", "The game's MetaPed removal routine behind it: arcalone (github.com/arcalone), issue #13.")
         .info("Addons", "The addon API, other plugins' pages under Addons: NaVAWU (github.com/NaVAWU), pull request #30.")
+        .info("Addon Spawning", "Vehicles, peds and props made through Kerosene for addons (addon API 1.2): Kyuhl (github.com/Kyuhl), "
+              "pull request #102.")
         .info("Vodka and NPCs", "The Vodka port, Play as Nearest NPC, Saved Character Looks, Select Nearest Ped, Unlimited Focus and the "
               "idea of Saved NPCs: woxa99 (github.com/woxa99), pull request #20.")
         .info("Focus", "Refill Focus and the special-ability natives behind Unlimited Focus, checked in game: Gamen0ut (github.com/Gamen0ut), "
@@ -667,6 +677,12 @@ int buildMenu() {
               "Kerosene Discord.")
         .info("Ped Categories", "Peds sorted by DurtyFree's GTA VI data dumps (github.com/DurtyFree/gta-vi-data-dumps, the game's ped data) and the public name list.")
         .info("Paste", "Ctrl+V pastes into every text box (Spawn by Hash, the searches, names): Gamen0ut, pull request #121.")
+        .info("Aim Assist", "Silent aim inside a circle round the crosshair, its target filters and line-of-sight check: selebate "
+              "(github.com/selebate), pull request #29.")
+        .info("Linux", "The Linux installer and updater and their search of Wine prefixes: herabel (github.com/herabel), pull "
+              "request #42. Building Kerosene on Linux: saucecode (github.com/saucecode), pull request #118. The keys and the "
+              "leftover menu under Gamescope: To0wnn (github.com/To0wnn), issue #38. The menu on Wayland: CashKhonshu and "
+              "ai-joe-git (issue #22), progsunc (issue #87).")
         .info("Wanted and Money Locks", "The Wanted Level page, 6 stars, Lock Wanted Level, Lock Cash and Lock BuckMe: Gamen0ut, "
               "pull request #58.")
         .info("Reveal Map", "The game's one fog map, found in the running game: Kyuhl (github.com/Kyuhl), pull request #48.")
@@ -679,10 +695,22 @@ int buildMenu() {
               "(github.com/gtxyy), issue #77.")
         .info("Heat", "Clear Heat and the profiling icons, from the police records in memory: Gamen0ut, pull request #62, with the "
               "heat tiers worldsmith by worldsmithh lists.")
+        .info("Clear Wanted Level", "Clear Wanted Level ending the chase and the heat in one press: Syarx (github.com/Syarx), "
+              "pull request #85.")
+        .info("Body Layers", "Wardrobe > Body Layers, any layer of the body off and kept off: Syarx, pull request #66, after the "
+              "Skin pieces of worldsmith by worldsmithh (the idea and the pubic hair list; no code taken).")
         .info("Auto Drive and Hotkeys", "Auto Drive, the Teleport to Waypoint and Undo Last Teleport hotkeys, and letters and digits as "
               "hotkeys: akarakalp (github.com/akarakalp), pull requests #94 and #92; the waypoint key asked for by gtxyy, issue #78.")
         .info("Super Jump", "Up to 50 m, keeping your run, landing on your feet: Gamen0ut, pull request #67, tuned from the game's "
               "own per-frame readings.")
+        .info("0.12.1 Fixes", "The Hotkeys NEW dot that came back after a restart: Maksim1235678901 (github.com/Maksim1235678901), "
+              "pull request #172.")
+        .info("No Vehicle Ejection", "Never knocked off a motorcycle or bicycle in a crash: TRYINGTHINGSYO (github.com/TRYINGTHINGSYO), "
+              "pull request #161, first proposed by menger288 (github.com/menger288), pull request #107.")
+        .info("Remove All Ammo", "Remove All Ammo through the game's ammo records, and filling an emptied gun again: Gamen0ut, "
+              "pull request #120 (issue #115).")
+        .info("Explosive Landing", "A super jump landing with a blast, bigger with the Jump Height: Gamen0ut, pull request #138, "
+              "asked for by Randomx6hype (github.com/Randomx6hype), issue #126.")
         .info("Regeneration and Armour", "Fast Health Regeneration and Armour Vest: SixEyedVixen (github.com/SixEyedVixen), pull "
               "request #68; the armour profile as worldsmith by worldsmithh sets it.")
         .info("Wanted, Police and More", "The full wanted and heat clear behind Clear Wanted Level and Never Wanted, Criminal "
@@ -712,7 +740,7 @@ int buildMenu() {
               "reported by lol9h). The menu twice with Lossless Scaling: SgtBlade and BlueRigby (issue #61). DualSense "
               "adaptive triggers under LarpCity: fentmonster (issue #108).")
         .info("Vehicles Overhaul", "The 0.11.1 Mod Shop, Wheels & Tires and Saved Vehicles: Gamen0ut (pull request #133, the game's own part "
-              "lists, found in game), fraustiz (#128, the method, from menyoo-dx12), kellne (#86), Maksim1235678901 (#130). The "
+              "lists, found in game), fraustiz (#128, the method), kellne (#86), Maksim1235678901 (#130). The "
               "check that every vehicle is listed: DurtyFree's GTA VI data dumps.")
         .info("Key Bindings", "Any key or combination such as Alt+E running a menu row with the menu closed: Gamen0ut, pull request "
               "#109.")

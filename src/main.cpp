@@ -191,6 +191,7 @@ void uiMain() {
     else
         util::toast("Kerosene v%s ready: %s opens the menu (pad: %s)", KEROSENE_VERSION_STRING, key.c_str(),
                     ui::padComboName(ui::padCombo(ui::Hotkey::Menu)).c_str());
+    wine::startup();  // Linux (0.12.1): Wine, Proton and Gamescope; nothing on Windows
 
     bool recovered = false;
     double last = util::now();
@@ -247,6 +248,7 @@ void uiMain() {
             PERF("remember::tick", remember::tick(now));
             PERF("updates::tick", updates::tick(now));
             PERF("weapons::tick", weapons::tick(now));
+            PERF("aimassist::tick", aimassist::tick(now));  // Aim Assist (0.12.1, selebate's #29): after the menu read this frame's keys
             PERF("vehicles::tick", vehicles::tick(now));
             PERF("wardrobe::tick", wardrobe::tick(now));
             PERF("teleport::tick", teleport::tick(now));
@@ -274,7 +276,9 @@ void uiMain() {
             PERF("noclip::drawHud", noclip::drawHud());
             PERF("spooner::drawHud", spooner::drawHud());
             PERF("visuals::draw", visuals::draw());
+            PERF("aimassist::draw", aimassist::draw());
             PERF("speedometer::draw", speedometer::draw());
+            wine::frame(now, ui::takeDrew());  // Gamescope: the overlay's last picture cleared (#38)
             perf::frameEnd(now);
         }
         WAIT(0);

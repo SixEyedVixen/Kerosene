@@ -110,6 +110,16 @@ bool on();
 void add(const char* name, double ms);
 }  // namespace perflog
 
+// Linux: Wine, Proton and Gamescope (wine.cpp, 0.12.1). Nothing in it does anything on Windows.
+namespace wine {
+bool detected();                    // running under Wine or Proton (ntdll's wine_get_version)
+bool gamescope();                   // ... inside Gamescope (Steam Deck's game mode, a gamescope session)
+void startup();                     // once, after "ready": the Linux log line, Gamescope's UseTakeFocus, the Wayland tip
+void frame(double now, bool drew);  // every frame: under Gamescope, the overlay's last picture cleared (#38)
+void noteToast();                   // a notification was shown (util::notify, util::toast)
+std::string scripts(std::string s); // under Wine: update.bat and install.bat named update.sh and install.sh
+}  // namespace wine
+
 // Controllers Kerosene reads itself, and keeping the menu's buttons from the game (pads.cpp).
 namespace pads {
 // PlayStation (DualShock 4, DualSense, Edge) and Switch Pro pads read from HID by Kerosene's own reader thread (USB or
@@ -228,6 +238,7 @@ struct Item {
     std::string key;                     // the row's name in settings.ini (Remember Options): its English label (saveAs())
     bool remember = true;                // Remember Options keeps this row's value between sessions (noSave(): it doesn't)
     bool quiet = false;                  // Remember Options sets the value back without running fn (quietRestore())
+    bool rawOpts = false;                // a List's options are shown as written, not translated (keyNames(): key names)
     const char* newIn = nullptr;         // NEW tag (markNew()): shown while Kerosene is this version, until you've seen it
     const char* rememberAs = nullptr;    // Remember Options keeps it under this page's name (rememberUnder(): a row moved off it)
     bool adjustable() const { return type == Type::Toggle || type == Type::Int || type == Type::Float || type == Type::List; }
@@ -242,7 +253,6 @@ struct Menu {
     std::string filter;                  // search text for long lists
     bool remember = true;                // false: no row of this page is remembered (pages that save their own values)
     const char* newIn = nullptr;         // the page itself is new in this version: its links show NEW until it's opened
-    const char* newInside = nullptr;     // a dynamic page with new rows (built only when opened): its links show the dot
     std::string rememberAs;              // Remember Options keeps its rows under this page's name (a page split out of
                                          // another, 0.11.0's reorganized menu: the values saved before still come back)
 
@@ -264,6 +274,7 @@ struct Menu {
     Menu& onEnter(std::function<void()> fn);     // the last item (a list): run fn on select, not on each change
     Menu& noSave();                              // the last item isn't remembered between sessions (Remember Options)
     Menu& quietRestore();                        // the last item comes back without its change code running (Remember Options)
+    Menu& keyNames();                            // the last List's options are key names: shown as on the key ("None" translated)
     Menu& saveAs(std::string key);               // the last item's name in settings.ini, when its label is built or translated
     Menu& markNew(const char* version);          // the last item is new in `version` ("0.11.0"): a NEW tag until it's seen
     Menu& rememberUnder(const char* page);       // the last item is remembered under that page's name (it moved off it)
@@ -313,6 +324,7 @@ float PX(float px);
 float PY(float py);
 float winAspect();  // width / height
 void rect(float x, float y, float w, float h, uint32_t rgba);
+bool takeDrew();  // whether rect or text drew anything since the last call (wine::frame)
 void text(const std::string& s, float x, float cy, float size, uint32_t rgba, int align);
 uint32_t accent();
 uint32_t accent2();
@@ -445,6 +457,21 @@ void labTrace(bool on);  // lab bg trace on|off: what each guard does in a fight
 namespace peds {
 std::string nameOf(uint64_t key);  // model name if it's in the lists, else "0x..."
 }  // namespace peds
+// Weapons > Aim Assist (aimassist.cpp, 0.12.1, from selebate's pull request #29): shots go to the person nearest the
+// crosshair inside a circle around it (silent aim), with target filters and a line-of-sight check.
+namespace aimassist {
+int buildMenu();   // linked from Weapons
+void tick(double now);
+void draw();
+void off();        // Turn Everything Off, Unload, Reset Kerosene: Mode back to Off
+void testSet(int mode, int part, int filter, int fov, int maxDist, int damage, bool los);  // the simulator
+uint64_t testLocked();   // the locked ped's reference (first half), 0 for none
+int testInFlight();
+}  // namespace aimassist
+// Whether these hook-side features have the camera or the player now (their whole API is in kerosene.h).
+namespace freecam { bool active(); }
+namespace noclip { bool active(); }
+namespace spooner { bool active(); }
 // Speedometer: the speed of the vehicle you're in, on screen (speedometer.cpp).
 namespace speedometer {
 void load();       // settings.ini: speedo_on, speedo_units, speedo_pos

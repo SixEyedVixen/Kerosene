@@ -415,15 +415,17 @@ enum Act {
     aFwd, aBack, aLeft, aRight, aUp, aUp2, aDown, aFast, aSlow, aLookL, aLookR, aLookU, aLookD,
     aGrab, aNear, aFar, aYaw, aPitch, aRoll, aGround, aFreeze, aLevel, aCopy, aAgain, aAttach, aDelete, aBrowse, aCount
 };
+// 0.12.1: the camera rows say "Fly ..." (they were Forward, Back, Left, Right, Up, Down, whose translations elsewhere in
+// the menu mean other things: "Down" is knocked down). Their keys are saved by `ini`, so nothing saved changes.
 struct Bind { const char* group; const char* label; const char* ini; const char* desc; int def; };
 const Bind kBinds[aCount] = {
-    {"Camera", "Forward", "forward", "", 'W'},
-    {"Camera", "Back", "back", "", 'S'},
-    {"Camera", "Left", "left", "", 'A'},
-    {"Camera", "Right", "right", "", 'D'},
-    {"Camera", "Up", "up", "", VK_SPACE},
-    {"Camera", "Up (Second Key)", "up2", "", 'E'},
-    {"Camera", "Down", "down", "", 'Q'},
+    {"Camera", "Fly Forward", "forward", "", 'W'},
+    {"Camera", "Fly Back", "back", "", 'S'},
+    {"Camera", "Fly Left", "left", "", 'A'},
+    {"Camera", "Fly Right", "right", "", 'D'},
+    {"Camera", "Fly Up", "up", "", VK_SPACE},
+    {"Camera", "Fly Up (Second Key)", "up2", "", 'E'},
+    {"Camera", "Fly Down", "down", "", 'Q'},
     {"Camera", "Fast (Hold)", "fast", "Four times the speed while held.", VK_SHIFT},
     {"Camera", "Slow (Hold)", "slow", "A quarter of the speed while held.", VK_MENU},
     {"Camera", "Look Left", "look_left", "Turn the camera without the mouse.", VK_LEFT},
@@ -2164,12 +2166,12 @@ void buildControls(ui::Menu& m) {
     for (int i = 0; i < aCount; ++i) {
         if (strcmp(group, kBinds[i].group) != 0) {
             group = kBinds[i].group;
-            m.info(std::string("---- ") + group + " ----", "");
+            m.info(std::string("---- ") + i18n::tr(group) + " ----", "");  // 0.12.1: the group's name translated
         }
         m.list(kBinds[i].label, &g_bindIdx[i], g_keyOptNames, kBinds[i].desc, [i] {
             g_actWas[i] = true;  // a key held while rebinding doesn't fire it
             savePrefs();
-        });
+        }).keyNames();  // 0.12.1: "Down", "Delete" and the rest as on the key, not translated as words
     }
     m.action("Reset to Defaults", "WASD, Space / E / Q, G F R C V T Delete, Tab and the rest, as they came.", [] {
         resetBinds();
@@ -2187,11 +2189,24 @@ void buildSpawn(ui::Menu& m) {
             if (!t.empty()) spawnModel(keyFrom(t), t);
         });
     });
-    m.action("Spawn Last Again", "The last model you spawned. In Spooner Mode: " + keyOf(aAgain) + ".", spawnAgain);
+    m.action("Spawn Last Again", util::fmt(i18n::tr("The last model you spawned. In Spooner Mode: %s.").c_str(), keyOf(aAgain).c_str()),
+             spawnAgain);
     for (int g = 0; g < 3; ++g)
-        m.link(util::fmt("%s (%zu)", kGroupNames[g], groupSize(g)), g_groupM,
+        m.link(util::fmt("%s (%zu)", i18n::tr(kGroupNames[g]).c_str(), groupSize(g)), g_groupM,
                g == 0 ? "Props from objects.txt, by category. Not every object in the game: Spawn by Model Name takes any other." :g == 1 ? "Every vehicle in Kerosene's list." : "Every ped in Kerosene's list.",
-               [g] { g_group = g; });
+               [g] { g_group = g; })
+            .saveAs(kGroupNames[g]);  // known by its English name (Remember Options, Key Bindings), shown translated
+}
+
+// A category's name in the menu's language (0.12.1): the game's category names (name.category.*, as the Vehicle and Ped
+// Spawners show them), else Kerosene's own text; an animal's path (Animals/Mammals/Land) part by part. It was shown in
+// English in every language.
+std::string catName(const std::string& c) {
+    auto one = [](const std::string& s) { return i18n::name("category", s, i18n::tr(s)); };
+    if (c.find('/') == std::string::npos) return one(c);
+    std::string out;
+    for (const std::string& part : util::split(c, '/')) out += (out.empty() ? "" : "/") + one(part);
+    return out;
 }
 
 void buildGroup(ui::Menu& m) {
@@ -2204,13 +2219,14 @@ void buildGroup(ui::Menu& m) {
                "running game across the map. Spawn by Model Name takes any other model name or key; you can add lines to objects.txt "
                "(category|name).");
     for (size_t c = 0; c < cats.size(); ++c)
-        m.link(util::fmt("%s (%zu)", cats[c].name.c_str(), cats[c].items.size()), g_catM, "Pick one to spawn it.", [c] { g_cat = int(c); });
+        m.link(util::fmt("%s (%zu)", catName(cats[c].name).c_str(), cats[c].items.size()), g_catM, "Pick one to spawn it.", [c] { g_cat = int(c); })
+            .saveAs(cats[c].name);
 }
 
 void buildCat(ui::Menu& m) {
     const std::vector<Cat>& cats = g_groups[g_group];
     if (g_cat < 0 || size_t(g_cat) >= cats.size()) return;
-    m.title = cats[size_t(g_cat)].name;
+    m.title = catName(cats[size_t(g_cat)].name);
     for (const Item& it : cats[size_t(g_cat)].items) {
         const uint64_t key = it.key;
         const std::string name = it.name;

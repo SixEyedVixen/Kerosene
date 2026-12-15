@@ -1,0 +1,18 @@
+name: Bug Report
+description: Report a crash, broken feature, or launcher issue
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Kerosene Version & Launcher
+      placeholder: e.g., 0.12.1-alpha on larp / Vodka / darner / VIctory
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      placeholder: Describe the bug and how to reproduce it
+    validations:
+      required: true

@@ -29,6 +29,10 @@ Paying a character (GPL-3.0-or-later, used as research) - worldsmith by worldsmi
   credited through the game's own transaction call, which creates the cash item when there is none (so it works from
   $0). The addresses for game build 1.0.2.1 were found by woxa99 (github.com/woxa99, pull request #20). No worldsmith
   code is included; Kerosene's code (src/wallet.cpp) is its own.
+  Body Layers (0.12.1, Wardrobe, from Syarx's pull request #66) takes the idea of worldsmith's Skin pieces: every layer
+  of the body that is not clothing, each switched off and on, and worldsmith's list of the 8 pubic hair items
+  (core/src/outfit.rs), which names their rows. No worldsmith code is included: Kerosene's code (src/wardrobe.cpp) is
+  built on its own MetaPed reads.
 
 Vehicle unlock without the Key Cloner (MIT) - oakboat/gta6master (src/vehicle_spawn.cpp); letilav0/VISE does the same
   (unlock_and_clear_hotwire). No Key Needed and Unlock (No Key) (0.10.1, from Gamen0ut's pull request #54) make the

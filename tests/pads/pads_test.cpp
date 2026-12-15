@@ -25,6 +25,8 @@ void Ini::seti(const std::string&, int) {}
 void notify(const char* f, ...) { va_list ap; va_start(ap, f); printf("  notify: "); vprintf(f, ap); printf("\n"); va_end(ap); }
 }
 namespace i18n { std::string tr(std::string_view s) { return std::string(s); } }
+// wine.cpp (0.12.1): on Windows, the text as it is (under Wine it names update.sh and install.sh).
+namespace wine { std::string scripts(std::string s) { return s; } }
 extern "C" void* getGameBase() { return GetModuleHandleW(nullptr); }
 static uint32_t g_vhBlock = 0;  // what was asked of ViceHook
 extern "C" void blockGameInput(uint32_t what) { g_vhBlock |= what; }

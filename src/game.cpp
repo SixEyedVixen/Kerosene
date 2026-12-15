@@ -1396,7 +1396,12 @@ std::vector<Ped> nearbyPeds(float radius, int max) {
                 accept(found);
         }
     }
-    std::sort(out.begin(), out.end(), [&](const Ped& a, const Ped& b) { return dist(coords(a), c) < dist(coords(b), c); });
+    // Nearest first, each ped's distance read once (0.12.1: the sort read two positions per comparison).
+    std::vector<std::pair<float, Ped>> byDist;
+    byDist.reserve(out.size());
+    for (const Ped& p : out) byDist.push_back({dist(coords(p), c), p});
+    std::stable_sort(byDist.begin(), byDist.end(), [](const std::pair<float, Ped>& a, const std::pair<float, Ped>& b) { return a.first < b.first; });
+    for (size_t i = 0; i < out.size(); ++i) out[i] = byDist[i].second;
     return out;
 }
 

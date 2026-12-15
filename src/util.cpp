@@ -41,7 +41,10 @@ void notify(const char* f, ...) {
     vsnprintf(buf, sizeof(buf), translated.c_str(), ap);
     va_end(ap);
     logLine((std::string("[Kerosene] ") + buf).c_str());
-    if (!ui::settings.cleanMode) showNotification(buf);
+    if (!ui::settings.cleanMode) {
+        showNotification(buf);
+        wine::noteToast();
+    }
 }
 
 void toast(const char* f, ...) {
@@ -53,6 +56,7 @@ void toast(const char* f, ...) {
     vsnprintf(buf, sizeof(buf), translated.c_str(), ap);
     va_end(ap);
     showNotification(buf);
+    wine::noteToast();
 }
 
 std::string upper(std::string s) {

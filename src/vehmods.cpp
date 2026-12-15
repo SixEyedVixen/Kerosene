@@ -226,7 +226,7 @@ bool addPart(const Info& info, uint64_t def) {
     }
 }
 
-// The parts a car accepts (issue #128 by fraustiz; the method from menyoo-dx12 v3.1.x, MIT, max_out_vehicle_lsc_mods):
+// The parts a car accepts (issue #128 by fraustiz; where the method came from: release/THIRD-PARTY.txt):
 // the game lists them for the car's ECS id, slot by slot, into { u32 capacity; u32 count; u32* data }, the data freed
 // with the game's own free. Build 1.0.2.1 only, every call under SEH.
 namespace {

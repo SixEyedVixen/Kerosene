@@ -319,20 +319,34 @@ void icons(const char* label) {
 }
 }  // namespace
 
+// Worker fiber: every record's heat level to 0, the known ones at once (the game ends the heat as soon as they're 0), then
+// any others the search finds. How many were cleared; *top the highest heat level among them. -1: not game build 1.0.2.1.
+// Clear Heat runs it as its own job; Clear Wanted Level (0.12.1, from Syarx's #85) runs it after the stars.
+int clearNow(int* top) {
+    *top = 0;
+    if (getGameVersion() != KEROSENE_GAME_BUILD) return -1;
+    const bool wasBusy = g_busy;  // the UI fiber leaves the records alone while it's set (tick)
+    g_busy = true;
+    int cleared = 0;
+    auto clear = [&](uintptr_t r) {
+        uint32_t tier = 0;
+        if (isRecord(r, &tier) && swap32(r + kTierOff, tier, 0)) { ++cleared; *top = std::max(*top, tierOf(tier)); }
+    };
+    for (const Rec& r : g_recs) clear(r.at);
+    uintptr_t found[kMaxRecords];
+    const int n = find(found, kMaxRecords);
+    for (int i = 0; i < n; ++i) clear(found[i]);
+    forgetGone();
+    g_busy = wasBusy;
+    util::log("heat: %d record(s) cleared (highest heat level %d)", cleared, *top);
+    return cleared;
+}
+
 void clearHeat(bool quiet) {
     if (!supported(quiet)) return;
     start("Clearing the heat", [quiet] {
-        int cleared = 0, top = 0;
-        auto clear = [&](uintptr_t r) {
-            uint32_t tier = 0;
-            if (isRecord(r, &tier) && swap32(r + kTierOff, tier, 0)) { ++cleared; top = std::max(top, tierOf(tier)); }
-        };
-        for (const Rec& r : g_recs) clear(r.at);  // the known ones at once: the game ends the heat as soon as they're 0
-        uintptr_t found[kMaxRecords];
-        const int n = find(found, kMaxRecords);   // and any others
-        for (int i = 0; i < n; ++i) clear(found[i]);
-        forgetGone();
-        util::log("heat: %d record(s) cleared (highest heat level %d)", cleared, top);
+        int top = 0;
+        const int cleared = clearNow(&top);
         if (quiet) return;
         if (cleared) util::notify(cleared == 1 ? "Heat cleared (%d police record, heat level %d)" : "Heat cleared (%d police records, heat level %d)", cleared, top);
         else util::notify("No heat to clear");

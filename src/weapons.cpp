@@ -18,7 +18,8 @@
 //    melee loop of 0.8.x's Give All). So there is no Give All: Loadouts (below) choose what goes in those places and
 //    swap by removing first, so nothing is thrown or dropped.
 //  * Ammo: GET_PED_AMMO_TYPE_FROM_WEAPON / GET_MAX_AMMO / SET_PED_AMMO_BY_TYPE; no reload with
-//    SET_PED_INFINITE_AMMO_CLIP.
+//    SET_PED_INFINITE_AMMO_CLIP. Remove All Ammo writes the game's ammo records (ammo.cpp, 0.12.1, #120): no native
+//    lowers the ammo on 1.0.2.1, and the natives can't fill a record it emptied (those are filled the same way).
 //  * Impact effects: IS_PED_SHOOTING, then a synchronous line probe from the camera along its aim
 //    (START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE + GET_SHAPE_TEST_RESULT, checked in game: status 2,
 //    hit flag, end point, entity) and ADD_EXPLOSION / START_SCRIPT_FIRE / teleport / delete / push at the hit.
@@ -111,6 +112,7 @@ const Weapon* find(uint32_t h) {
 }
 
 void fillAmmo(const Ped& p, uint32_t w) {
+    ::ammo::topUp(p, w);  // 0.12.1: a gun Remove All Ammo emptied takes no SET_PED_AMMO_BY_TYPE: its record (ammo.cpp)
     uint32_t ammo = WEAPON::GET_PED_AMMO_TYPE_FROM_WEAPON(p, w);
     if (!ammo) return;
     int mx = 0;
@@ -741,6 +743,7 @@ int buildMenu() {
     g_catMenu = ui::create("Category", "weapon_category");
     int ammo = ui::create("Ammo", "ammo");
     int gun = ui::create("Bullets & Gun Modes", "gun_modes");
+    int aim = aimassist::buildMenu();
 
     ui::get(id)
         .link("Loadouts", g_loadoutsMenu,
@@ -749,6 +752,9 @@ int buildMenu() {
         .link("Give Weapons", giveM, "Every weapon in the game by category, with its real name.")
         .link("Ammo", ammo, "Refill, infinite ammo, no reload.")
         .link("Bullets & Gun Modes", gun, "Explosive and incendiary rounds, teleport / delete / force guns, one-hit kills.")
+        .link("Aim Assist", aim, "Your shots go to the person nearest your crosshair: silent aim inside a circle round it, "
+              "with target filters and a line-of-sight check.")
+        .markNew("0.12.1")
         .action("Drop Current Weapon", "Drops the weapon in your hands.", [] {
             WEAPON::MAKE_PED_DROP_WEAPON(game::me(), TRUE, 0, FALSE, FALSE);
         })
@@ -791,12 +797,21 @@ int buildMenu() {
     };
 
     ui::get(ammo)
-        .action("Refill All Ammo", "Max ammo for every weapon.", [] { validate(); refillAll(); util::notify("Ammo refilled"); })
+        .action("Refill All Ammo", "Max ammo for every weapon.", [] { validate(); refillAll(); ::ammo::refillAll(); util::notify("Ammo refilled"); })
         .toggle("Infinite Ammo", &g_infAmmo, "Keeps the weapon in your hands full.")
         .toggle("No Reload", &g_noReload, "Bottomless magazine.", [] {
             if (!g_noReload) WEAPON::SET_PED_INFINITE_AMMO_CLIP(game::me(), FALSE);
         })
-        .action("Remove All Ammo", "Empties every weapon.", [] { WEAPON::_REMOVE_ALL_PED_AMMO(game::me()); });
+        // 0.12.1 (Gamen0ut's #120, #115): no native lowers the ammo on 1.0.2.1 (_REMOVE_ALL_PED_AMMO does nothing,
+        // SET_AMMO_IN_CLIP crashes the game), so the game's ammo records are written instead (ammo.cpp). Infinite Ammo
+        // and No Reload go off first, or they'd fill it straight back.
+        .action("Remove All Ammo", "Empties every gun you carry: no spare ammo and an empty magazine. Throwables are left alone (at 0 they'd be gone). Turns Infinite Ammo and No Reload off.", [] {
+            g_infAmmo = false;
+            g_noReload = false;
+            WEAPON::SET_PED_INFINITE_AMMO_CLIP(game::me(), FALSE);
+            ::ammo::removeAll();
+        })
+        .exp();
     more_tpweap::ammoRows(ui::get(ammo));
 
     ui::get(gun)

@@ -433,6 +433,7 @@ Menu& Menu::noWrap() { if (!items.empty()) items.back().wrap = false; return *th
 Menu& Menu::onEnter(std::function<void()> fn) { if (!items.empty()) items.back().enter = std::move(fn); return *this; }
 Menu& Menu::noSave() { if (!items.empty()) items.back().remember = false; return *this; }
 Menu& Menu::quietRestore() { if (!items.empty()) items.back().quiet = true; return *this; }
+Menu& Menu::keyNames() { if (!items.empty()) items.back().rawOpts = true; return *this; }
 Menu& Menu::saveAs(std::string key) { if (!items.empty()) items.back().key = std::move(key); return *this; }
 Menu& Menu::markNew(const char* version) { if (!items.empty()) items.back().newIn = version; return *this; }
 Menu& Menu::rememberUnder(const char* page) { if (!items.empty()) items.back().rememberAs = page; return *this; }
@@ -523,7 +524,6 @@ bool pageHasNewInside(int menu) {
     c = 0;  // a page linking back to one being worked out counts it as nothing (no loops)
     bool found = false;
     const Menu& m = g_menus[size_t(menu)];
-    if (m.items.empty() && m.rebuild && tagsOn() && thisVersion(m.newInside)) found = true;  // not built yet
     for (const Item& it : m.items) {
         if (found) break;
         if (rowIsNew(menu, it)) { found = true; break; }
@@ -534,6 +534,22 @@ bool pageHasNewInside(int menu) {
     return found;
 }
 }  // namespace
+
+// Simulator only: does a link to this page show the NEW dot (something unseen on it or further in)?
+bool testPageDot(int menu) { return menu >= 0 && menu < menuCount() && tagsOn() && pageHasNewInside(menu); }
+int testPageByTitle(const char* title) {
+    for (int i = 0; i < menuCount(); ++i)
+        if (g_menus[size_t(i)].title == title) return i;
+    return -1;
+}
+namespace { std::string valueText(const Item& it); }  // Rendering, below
+// Simulator only: the value a row shows, in the current language (key: the row's English label); "" if no such row.
+std::string testRowValue(int menu, const char* key) {
+    if (menu < 0 || menu >= menuCount()) return "";
+    for (const Item& it : g_menus[size_t(menu)].items)
+        if (it.key == key) return valueText(it);
+    return "";
+}
 
 std::string seenNewList() {
     std::string out = versionNow() + ":";
@@ -1545,9 +1561,19 @@ float PX(float px) { return px / g_winW; }
 float PY(float py) { return py / g_winH; }
 float winAspect() { return g_winW / g_winH; }
 
+namespace {
+bool g_drew = false;  // rect or text drew this frame (wine::frame: Gamescope, #38)
+}
+bool takeDrew() {
+    const bool d = g_drew;
+    g_drew = false;
+    return d;
+}
+
 void rect(float x, float y, float w, float h, uint32_t c) {
     c = Faded(c);
     if ((c & 0xFFu) == 0) return;
+    g_drew = true;
     float x0 = SnapX(x), y0 = SnapY(y), x1 = SnapX(x + w), y1 = SnapY(y + h);
     if (x1 <= x0) x1 = x0 + PX(1);
     if (y1 <= y0) y1 = y0 + PY(1);
@@ -1557,6 +1583,7 @@ void rect(float x, float y, float w, float h, uint32_t c) {
 void text(const std::string& s, float x, float cy, float size, uint32_t c, int align) {
     c = Faded(c);
     if ((c & 0xFFu) == 0 || s.empty()) return;
+    g_drew = true;
     drawText(s.c_str(), x, cy - size * (th::CapCentre - settings.textNudge), size, c, align);
 }
 
@@ -2060,7 +2087,12 @@ std::string valueText(const Item& it) {
     switch (it.type) {
     case Type::Int: return util::fmt(it.fmt ? it.fmt : "%d", *it.i);
     case Type::Float: return util::fmt(it.fmt ? it.fmt : "%.2f", *it.f);
-    case Type::List: return it.opts.empty() ? "-" : i18n::tr(it.opts[size_t(*it.i) % it.opts.size()]);
+    case Type::List: {
+        if (it.opts.empty()) return "-";
+        const std::string& o = it.opts[size_t(*it.i) % it.opts.size()];
+        // 0.12.1: key names (Spooner > Controls) as on the key; translated, "Down" was 倒地 (a downed bodyguard) in Chinese
+        return it.rawOpts && o != "None" ? o : i18n::tr(o);
+    }
     default: return it.value ? it.value() : std::string();
     }
 }

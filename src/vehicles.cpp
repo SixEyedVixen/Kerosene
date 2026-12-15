@@ -158,13 +158,17 @@ void brakes(const Vehicle& v) {
 // Auto Repair (issue #130): repairing an undamaged car every half second put a rotated turret back to the front and
 // undid what a preset had fitted to it. Now it repairs only a car with damage: engine, body or tank below full, or a
 // tyre burst.
+// 0.12.1 (issue #186 by TimxSan): a car standing still against a kerb or a step keeps losing a sliver of body health
+// where it touches, so it was "damaged" again half a second after every repair, and each repair resets the car (the
+// driver's hand and phone jumped twice a second). A scrape like that (every health 975 or more, no tyre burst) on a car
+// that isn't moving waits until it moves or the damage grows; real damage is still fixed at once.
 bool damaged(const Vehicle& v) {
-    if (VEHICLE::GET_VEHICLE_ENGINE_HEALTH(v) < 999.f || VEHICLE::GET_VEHICLE_BODY_HEALTH(v) < 999.f ||
-        VEHICLE::GET_VEHICLE_PETROL_TANK_HEALTH(v) < 999.f)
-        return true;
+    const float worst = std::min({VEHICLE::GET_VEHICLE_ENGINE_HEALTH(v), VEHICLE::GET_VEHICLE_BODY_HEALTH(v),
+                                  VEHICLE::GET_VEHICLE_PETROL_TANK_HEALTH(v)});
     for (int t = 0; t < 8; ++t)
         if (VEHICLE::IS_VEHICLE_TYRE_BURST(v, t, FALSE)) return true;
-    return false;
+    if (!(worst < 999.f)) return false;
+    return worst < 975.f || ENTITY::GET_ENTITY_SPEED(v) > 1.f;
 }
 
 // Vehicle Jump (0.11.0, Vehicle > Vehicle Jump and its hotkey; from Gamen0ut's pull request #72). The vehicle you drive hops

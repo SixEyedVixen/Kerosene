@@ -1,7 +1,8 @@
 # Translating Kerosene
 
 *The translation system and the Simplified Chinese translation are by [xuanwoa](https://github.com/xuanwoa)
-([pull request #15](https://github.com/ACDevkit/Kerosene/pull/15), 0.10.0).*
+([pull request #15](https://github.com/ACDevkit/Kerosene/pull/15), 0.10.0). The Chinese for everything 0.12.0 added is by
+[ReSerendipity](https://github.com/ReSerendipity) ([pull request #189](https://github.com/ACDevkit/Kerosene/pull/189), 0.12.1).*
 
 This guide describes how to maintain Kerosene's in-game translations. It is for human contributors and translation
 agents working on locale files, not for translating the game's own files or identifiers.
@@ -14,13 +15,14 @@ The locale files are in `data/locales/`:
   code and the data files themselves (so renaming something in `vehicles.txt` shows at once), and reads `en-US.ini`
   only to check that each translation keeps the same format placeholders.
 - One file per language with its overrides: `zh-CN.ini` (Simplified Chinese), `fr-FR.ini` (French), `de-DE.ini`
-  (German), `es-MX.ini` (Latin American Spanish), `pt-BR.ini` (Brazilian Portuguese), `ru-RU.ini` (Russian),
-  `tr-TR.ini` (Turkish).
+  (German), `pl-PL.ini` (Polish, 0.12.1), `es-MX.ini` (Latin American Spanish), `pt-BR.ini` (Brazilian Portuguese),
+  `ru-RU.ini` (Russian), `tr-TR.ini` (Turkish).
 
 If a target-language key is missing, the English text is shown. A translation whose placeholders (`%d`, `%s`...)
 don't match its `en-US.ini` entry, or that has a `%` and no `en-US.ini` entry, is skipped at load (the log says
 which) and English is shown, because a mismatched placeholder would crash the game. The supported language values in
-`settings.ini` are the file names above (`en-US`, `zh-CN`, `fr-FR`, `de-DE`, `es-MX`, `pt-BR`, `ru-RU`, `tr-TR`); an
+`settings.ini` are the file names above (`en-US`, `zh-CN`, `fr-FR`, `de-DE`, `pl-PL`, `es-MX`, `pt-BR`, `ru-RU`,
+`tr-TR`), the codes in `kLanguages` (`src/i18n.cpp`): a locale file whose code isn't there isn't offered, and an
 unsupported value falls back to English.
 
 ## Adding a language
@@ -42,8 +44,16 @@ that language's text, its separator and nail-length words changed), the vehicle 
 of the model name) and the weapon names (the weapon table `8756a159d58e61f7` in the text archive). The text archives
 are `data.rpf` and `pack/story000/story000.rpf` entries, converted to JSON with `tools/bin/vicerpf convert`; the
 languages' archive names are in `research/wardrobe/NOTES.md`. GTA terms in menu text (wanted level, heat, waypoint,
-safehouse, blip...) follow the game's wording in each language too. Turkish has no game text: everything in
-`tr-TR.ini` is translated.
+safehouse, blip...) follow the game's wording in each language too (Polish heat is the game's Rozpoznawalność).
+Turkish has no game text: everything in `tr-TR.ini` is translated.
+
+Polish (0.12.1, `pl-PL.ini`, by [An0th3r](https://github.com/An0th3r), [pull request
+#141](https://github.com/ACDevkit/Kerosene/pull/141)): the game's Polish text is `data.rpf/7d7a577c510459de.rpf` and
+`story000.rpf/eaa7edd666888de9.rpf`. Its wardrobe names come from `tools/re/make_catalog_inputs.py` with the Polish
+folders where the Chinese ones go, then `gen_wardrobe2.py --zh` with the `（…）` separator changed to ` (…)` and the
+nail words to Krótkie / Długie; that run reproduces all 6,311 English names. Weapon, vehicle, place and animal names
+are the game's own where another language's game name confirms the same text entry. The animation names are
+translated.
 
 Locale files are UTF-8 text files with one `key=value` entry per line. Lines beginning with `#` or `;` are comments.
 Do not add duplicate keys.

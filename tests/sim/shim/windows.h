@@ -1,6 +1,7 @@
 #pragma once
 // Minimal Win32 shim so Kerosene's source compiles and runs on Linux for simulation.
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <cwchar>
 #include <cstdio>
@@ -141,12 +142,25 @@ inline FARPROC& simGetPadState() { static FARPROC f = nullptr; return f; }
 inline FARPROC& simGameInView() { static FARPROC f = nullptr; return f; }
 // ViceHook.dll's other exports a test hands in by name (0.11.0: getHookKey, setHookKey, requestPluginReload).
 inline std::map<std::string, FARPROC>& simVhExports() { static std::map<std::string, FARPROC> m; return m; }
+// Wine (0.12.1, wine.cpp): KEROSENE_SIM_WINE=<version> makes ntdll.dll Wine's, with wine_get_version and
+// wine_get_host_version; KEROSENE_SIM_WINE_WAYLAND=1 loads winewayland.drv (Proton's Wayland driver).
+inline bool simWideIs(const wchar_t* n, const wchar_t* w) { int i = 0; while (n[i] && w[i] && (n[i] | 32) == (w[i] | 32)) ++i; return !n[i] && !w[i]; }
+inline const char* simWineVersion() { const char* v = getenv("KEROSENE_SIM_WINE"); return v && *v ? v : nullptr; }
+inline const char* simWineGetVersion() { return simWineVersion(); }
+inline void simWineHost(const char** sys, const char** rel) { *sys = "Linux"; *rel = "6.12.0-sim"; }
 inline HMODULE GetModuleHandleW(const wchar_t* n){
     static const wchar_t kVh[] = L"ViceHook.dll";
     if (n && (simGetPadState() || !simVhExports().empty())) { int i = 0; while (n[i] && n[i] == kVh[i]) ++i; if (!n[i] && !kVh[i]) return (HMODULE)0x7000; }
+    if (n && simWineVersion() && simWideIs(n, L"ntdll.dll")) return (HMODULE)0x7100;
+    if (n && simWineVersion() && simWideIs(n, L"winewayland.drv") && getenv("KEROSENE_SIM_WINE_WAYLAND")) return (HMODULE)0x7200;
     return nullptr; }
 inline HMODULE LoadLibraryW(const wchar_t*){ return nullptr; }
 inline FARPROC GetProcAddress(HMODULE m, const char* f){
+    if (m == (HMODULE)0x7100 && f) {
+        if (std::string(f) == "wine_get_version") return (FARPROC)(void*)&simWineGetVersion;
+        if (std::string(f) == "wine_get_host_version") return (FARPROC)(void*)&simWineHost;
+        return nullptr;
+    }
     if (m != (HMODULE)0x7000 || !f) return nullptr;
     if (simVhExports().count(f)) return simVhExports()[f];
     return std::string(f) == "getPadState" ? simGetPadState() : std::string(f) == "gameInView" ? simGameInView() : nullptr; }
@@ -211,3 +225,46 @@ struct WIN32_FIND_DATAW { DWORD dwFileAttributes; wchar_t cFileName[260]; };
 inline HANDLE FindFirstFileW(const wchar_t*, WIN32_FIND_DATAW*) { return INVALID_HANDLE_VALUE; }
 inline BOOL FindNextFileW(HANDLE, WIN32_FIND_DATAW*) { return 0; }
 inline BOOL FindClose(HANDLE) { return 1; }
+
+// The environment and Wine's registry (0.12.1, wine.cpp): the real environment; a registry kept in memory, which a test
+// reads back with simRegistry() ("<key>\\<value>" -> data).
+#define __cdecl
+inline DWORD GetEnvironmentVariableA(const char* n, char* b, DWORD size) {
+    const char* v = n ? getenv(n) : nullptr;
+    if (!v) return 0;
+    const DWORD len = (DWORD)strlen(v);
+    if (len >= size) return len + 1;
+    memcpy(b, v, len + 1);
+    return len;
+}
+typedef void* HKEY; typedef DWORD REGSAM;
+#define HKEY_CURRENT_USER ((HKEY)(uintptr_t)0x80000001)
+#define KEY_QUERY_VALUE 0x0001
+#define KEY_SET_VALUE 0x0002
+#define REG_SZ 1
+#define ERROR_FILE_NOT_FOUND 2
+inline std::map<std::string, std::string>& simRegistry() { static std::map<std::string, std::string> m; return m; }
+inline std::string& simRegKey() { static std::string k; return k; }
+inline LONG RegOpenKeyExA(HKEY, const char* key, DWORD, REGSAM, HKEY* out) {
+    const std::string k = std::string(key) + "\\";
+    for (auto& e : simRegistry()) if (e.first.compare(0, k.size(), k) == 0) { simRegKey() = key; *out = (HKEY)0x7300; return ERROR_SUCCESS; }
+    return ERROR_FILE_NOT_FOUND;
+}
+inline LONG RegCreateKeyExA(HKEY, const char* key, DWORD, char*, DWORD, REGSAM, void*, HKEY* out, DWORD*) {
+    if (getenv("KEROSENE_SIM_REG_FAIL")) return 5;
+    simRegKey() = key; *out = (HKEY)0x7300; return ERROR_SUCCESS;
+}
+inline LONG RegQueryValueExA(HKEY, const char* name, DWORD*, DWORD* type, BYTE* data, DWORD* size) {
+    auto it = simRegistry().find(simRegKey() + "\\" + name);
+    if (it == simRegistry().end()) return ERROR_FILE_NOT_FOUND;
+    if (type) *type = REG_SZ;
+    const DWORD n = (DWORD)it->second.size() + 1;
+    if (data && size && *size >= n) memcpy(data, it->second.c_str(), n);
+    if (size) *size = n;
+    return ERROR_SUCCESS;
+}
+inline LONG RegSetValueExA(HKEY, const char* name, DWORD, DWORD, const BYTE* data, DWORD) {
+    simRegistry()[simRegKey() + "\\" + name] = (const char*)data;
+    return ERROR_SUCCESS;
+}
+inline LONG RegCloseKey(HKEY) { return ERROR_SUCCESS; }

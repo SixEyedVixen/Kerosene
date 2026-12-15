@@ -1,4 +1,4 @@
-# Kerosene v0.12.0-alpha
+# Kerosene v0.12.1-alpha
 
 <p align="center">
   <img src="https://github.com/user-attachments/assets/eb4a60bf-39e7-4843-a749-6da4acd803c0" alt="Kerosene.gg" width="55%">
@@ -27,6 +27,62 @@ built on the **ViceHook** SDK. Offline only.
 | **larp** (CNF) and its forks: GIMZZY's build, **larp-amd**, **Nerr**, **MiniXS**, LarpCity, **bandaid**; also **Vodka** | `Kerosene-<version>-larp.zip` from [kerosene.gg/download](https://kerosene.gg/download/) |
 
 Not sure? Download either one and run `install.bat`: it finds your game and tells you if it's the wrong zip.
+
+## New in 0.12.1
+
+**Saved outfits keep what you put on with Wear by Hash.** A piece worn by its hash that isn't in the Wardrobe's own
+lists (gloves, a balaclava, anything else the game has) was saved with the outfit but left off when you wore it again,
+with "except 2 pieces the game wouldn't change". Now it goes back on with the rest, and outfits you saved with 0.12.0
+work as they are. Picking such a piece in the Wardrobe also no longer says it's on when it isn't.
+
+**Animal costumes are a set with their heads.** A suit's head now goes on in place of any mask, balaclava or hat,
+switching costumes takes the old head off (or swaps it), and taking the suit off puts back what it replaced. Restore
+Story Outfit no longer puts gloves or a haircut on you, and the NEW dot on Settings > Hotkeys no longer comes back after
+every restart (Maksim1235678901's #172).
+
+**Clear Wanted Level ends the chase and the heat in one press.** In a chase the police used to keep the crime and come
+back, and the red heat stars stayed. Now the stars are held at 0 for a second so the police drop it, then the heat is
+cleared, and the notification says what was cleared. From Syarx's #85.
+
+**Wardrobe > Body Layers** (EXP). Every layer of Jason's or Lucia's body that isn't clothing (pubic and body hair,
+brows, lashes, skin details) on its own row: select one to take it off, again to put it back, or Put All Back. What you
+take off stays off, through changes of clothes, saved outfits and restarts. From Syarx's #66, the idea from worldsmith.
+
+**Super Jump: Explosive Landing.** Land a super jump with an explosion at your feet, bigger the higher you jump, with a
+ring of blasts from 8 m; you stay unhurt and on your feet. From Gamen0ut's #138, asked for in Randomx6hype's #126.
+
+**Remove All Ammo works.** It empties every gun you carry (0 / 0, magazine included; throwables stay), and Refill All
+Ammo fills them again. No ammo native lowers the ammo on 1.0.2.1, so it writes the game's own ammo records. From
+Gamen0ut's #120 (#115).
+
+**No Vehicle Ejection.** Stay on your motorcycle or bicycle in a crash, as rider or passenger (Player > Health &
+Abilities). From TRYINGTHINGSYO's #161, first proposed by menger288 (#107).
+
+**Addons can spawn things** (addon API 1.2): vehicles, peds and props through Kerosene's own spawner, without carrying
+a copy of it. See [docs/ADDONS.md](docs/ADDONS.md). From Kyuhl's #102.
+
+**简体中文 covers everything 0.12.0 added**: the Spooner, the Sandbox, Training Levels, Spawn by Hash and the rest, now
+with Spooner > Controls and Ped Spawner's categories too. From ReSerendipity's #189. Spooner > Controls' camera rows are
+now Fly Forward, Fly Back and so on (your keys are kept), and its key names read as on the key in every language.
+
+**Polski.** Kerosene in Polish (Settings > Language > Polski), from An0th3r's #141: every menu text, with the game's
+own Polish names for 6,263 clothing pieces, weapons, vehicles, places and animals, and the animations translated. An
+animation search now finds the names as your language shows them, in every language.
+
+**Weapons > Aim Assist.** Silent aim, off by default: your shots go to the person nearest your crosshair inside a
+circle round it, wherever the gun points, as a bullet of your own weapon or as direct damage, at the head or chest.
+Filters for who can be locked (people fighting you, also police and gangs, or anyone; never your bodyguards or anyone
+in your car), a maximum distance, a line-of-sight check, and the circle and lock shown on screen. From selebate's #29.
+
+**Linux: `bash install.sh` and `bash update.sh`.** Kerosene has always run under Wine and Proton; now the same two zips
+install it there too. `install.sh` finds your layer's folder in your Wine prefixes (Steam, Lutris, Heroic, Bottles,
+umu) and does everything install.bat does, and `update.sh` updates every copy, checked against the release's SHA-256.
+From herabel's #42. In game, Kerosene turns off Wine's UseTakeFocus under Gamescope so the menu gets your keys and
+clears its last picture there when it closes (To0wnn's #38), and tells you once what to do when Wayland hides the menu
+(#22, #87). saucecode's #118 builds Kerosene on Linux (`make`).
+
+**Also fixed:** Everyone Ignores You and Police Ignore You no longer let people spot you and start a fight
+(justAnameIG's #207), and Auto Repair no longer makes the phone and hand jump in a parked car (TimxSan's #186).
 
 ## New in 0.12.0
 
@@ -105,19 +161,25 @@ Not a launcher (`vodka-launcher.exe`, `larp-launcher.exe`, `Nerr Launcher.exe`) 
 every copy, checks the download against the release's SHA-256 list and keeps your settings. Installing by hand, per
 emulator, uninstalling and troubleshooting: [release/INSTALL.txt](release/INSTALL.txt) (larp and its forks:
 [release/INSTALL-larp.txt](release/INSTALL-larp.txt)), also in each zip. Keep only **one** copy of Kerosene in the mods
-folder. Linux: a user runs it on larp under Wine/Proton (install into larp's folder inside its Wine prefix).
+folder.
+
+**Linux (Wine, Proton, Steam Deck):** the same two zips. Extract yours, open a terminal there and run
+**`bash install.sh`** (and later **`bash update.sh`**): it finds the layer's folder in your Wine prefixes and asks
+first, like install.bat. Menu black on Wayland? Play borderless (Alt+Enter) or add `PROTON_ENABLE_WAYLAND=1` to the
+launch options. Under Gamescope Kerosene sets Wine's `UseTakeFocus=N` itself (restart once). The Linux section of
+INSTALL.txt has the rest.
 
 ## Features
 
-- **Player:** God Mode, health regeneration, armour, No Ragdoll, Run Speed up to 5x, Super Jump, Unlimited Focus,
+- **Player:** God Mode, health regeneration, armour, No Ragdoll, No Vehicle Ejection, Run Speed up to 5x, Super Jump (and Explosive Landing), Unlimited Focus,
   invisibility, wanted level (6 stars, lock), Heat, Criminal Profile, Training Levels and Relationship, Swap Character,
   Noclip, First Person, cash and BuckMe (with locks)
 - **Model Changer:** become any of 2,540 peds in 27 categories (304 animals, with controls to attack, jump, call and fly), Wear Their
   Look, Play as / Copy Nearest NPC, Saved NPCs, Saved Character Looks, Restore Character (Failsafe)
 - **Wardrobe:** the game's whole 6,311-piece catalog for Jason, Lucia and any ped, plus 10,001 NPC pieces (police,
   SWAT and military gear, novelty masks, animal costumes), outfits 1:1 that keep everything worn, Character Looks, Take
-  Off Everything, Body Shape (EXP)
-- **Weapons:** every weapon by name, infinite ammo, explosive / incendiary rounds, one-hit kills, Loadouts
+  Off Everything, Body Layers (EXP), Body Shape (EXP)
+- **Weapons:** every weapon by name, infinite ammo, Remove All Ammo, Aim Assist (silent aim), explosive / incendiary rounds, one-hit kills, Loadouts
 - **Vehicles:** all 327 models by their real names, every version and preset (police, taxi, lifeguard, special kits),
   a Mod Shop with every slot and part, Wheels & Tires, Saved Vehicles (1:1, up to 200), Brake Power, repair and
   performance, custom paint, nitrous, Police Siren, Auto Drive, Grip, Vehicle Jump, fuel and keys, no trackers
@@ -136,7 +198,7 @@ folder. Linux: a user runs it on larp under Wine/Proton (install into larp's fol
 - **Training Levels (game 1.0.2.1):** each character's strength, cardio and focus level, points and workouts, locks
   that hold between sessions, Max Out Training, and max health and stamina (+10 per level, as the game's workouts
   give). Save and reload after a strength change to see the new body.
-- **Menu:** Remember Options, Key Bindings, hotkeys on keyboard or pad, 8 languages, custom themes, addons, Reset
+- **Menu:** Remember Options, Key Bindings, hotkeys on keyboard or pad, 9 languages, custom themes, addons, Reset
   Kerosene (settings and characters back to how they were)
 
 Every feature, with its status, is in [docs/FEATURES.md](docs/FEATURES.md).
@@ -147,10 +209,12 @@ Experimental Options locks them); **N/A** = no native for it in 1.0.2.1 yet (the
 
 ## Languages
 
-English (default), 简体中文 (by [xuanwoa](https://github.com/xuanwoa)), Français, Deutsch, Español (Latinoamérica),
-Português (Brasil), Русский and Türkçe: **Settings > Language**, then reload the plugins (saved as `language=fr-FR` and
-so on in `Kerosene\settings.ini`). Clothing, vehicle and weapon names are the game's own in each of its languages;
-anything not translated yet shows in English. To translate: [docs/TRANSLATING.md](docs/TRANSLATING.md).
+English (default), 简体中文 (by [xuanwoa](https://github.com/xuanwoa); 0.12.0's additions by
+[ReSerendipity](https://github.com/ReSerendipity)), Français, Deutsch, Polski (by
+[An0th3r](https://github.com/An0th3r)), Español (Latinoamérica), Português (Brasil), Русский and Türkçe: **Settings >
+Language**, then reload the plugins (saved as `language=fr-FR` and so on in `Kerosene\settings.ini`). Clothing,
+vehicle and weapon names are the game's own in each of its languages; anything not translated yet shows in English. To
+translate: [docs/TRANSLATING.md](docs/TRANSLATING.md).
 
 ## Controls
 
@@ -176,6 +240,8 @@ Other plugins can add pages under **Addons**: drop the addon's `.asi` next to `K
 in Settings > Advanced > Addon Settings, and one that keeps crashing is switched off for you. Only install addons you
 trust. Making one takes a single C header and two functions: [docs/ADDONS.md](docs/ADDONS.md) and the examples in
 `examples\` (addon API by [NaVAWU](https://github.com/NaVAWU), [pull request #30](https://github.com/ACDevkit/Kerosene/pull/30)).
+Since 0.12.1 (addon API 1.2) an addon can also spawn vehicles, peds and props through Kerosene's own spawner (by
+[Kyuhl](https://github.com/Kyuhl), [pull request #102](https://github.com/ACDevkit/Kerosene/pull/102)).
 
 ## Known limits (alpha)
 
@@ -188,8 +254,10 @@ only. The full list, with reasons: [docs/KNOWN-LIMITS.md](docs/KNOWN-LIMITS.md).
 Install Visual Studio 2022+ (or the Build Tools) with **Desktop development with C++** and double-click `build.bat`: it
 writes `build\Kerosene.asi`. `release.bat` also makes the two zips and their SHA-256 list in `dist\`. `build.bat lab`
 (or `build_lab.cmd`) builds in the developer lab (`lab.run` commands); release builds never have it. Every build carries
-its version info (Properties > Details), made from `src/version.h`. Details, the code layout and the research notes:
-[docs/DEVELOPING.md](docs/DEVELOPING.md).
+its version info (Properties > Details), made from `src/version.h`. On Linux (or macOS), `make` builds the same
+`Kerosene.asi` into `build-linux/` with clang-cl and Microsoft's runtime and SDK from
+[xwin](https://github.com/Jake-Shadle/xwin) (`make LAB=1` for the lab; from saucecode's #118). Details, the code layout
+and the research notes: [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
 ## Credits
 
@@ -199,12 +267,19 @@ its version info (Properties > Details), made from `src/version.h`. Details, the
   tool. [GTA VI Landmarks Data](https://map.gtadb.org) (CC BY 4.0) by gtadb.org and contributors: the positions in
   `locations.txt` (reformatted, regions and categories added).
 - Code and pull requests: [xuanwoa](https://github.com/xuanwoa) (#15, the translation system and Chinese),
+  [ReSerendipity](https://github.com/ReSerendipity) (#189, the Chinese for everything 0.12.0 added),
+  [An0th3r](https://github.com/An0th3r) (#141, Polish),
+  [selebate](https://github.com/selebate) (#29, Aim Assist),
+  [herabel](https://github.com/herabel) (#42, the Linux installer and its Wine prefix search),
+  [saucecode](https://github.com/saucecode) (#118, building Kerosene on Linux),
   [wangziyi12939](https://github.com/wangziyi12939) (#15, CJK wrapping), [NaVAWU](https://github.com/NaVAWU) (#30, addons),
   [woxa99](https://github.com/woxa99) (#20, Vodka, Play as Nearest NPC, Saved Character Looks, Add Cash from $0),
   [Gamen0ut](https://github.com/Gamen0ut) (#54-#59, #62, #67, #70-#72, #109, #121: fuel and keys, Criminal Profile, Focus,
   Relationship, Wanted Level, locks, Remember Options, Heat, Super Jump, Police Siren, Grip, Vehicle Jump, Key Bindings;
-  #114: Heat during a chase; #133: the game's part lists behind the Mod Shop; #121: Ctrl+V pastes; #174: the Sandbox),
+  #114: Heat during a chase; #133: the game's part lists behind the Mod Shop; #121: Ctrl+V pastes; #174: the Sandbox; #138: Super Jump's Explosive Landing; #120: Remove All Ammo through the ammo records),
   [Daniel210191](https://github.com/Daniel210191) (#134, Training Levels),
+  [TRYINGTHINGSYO](https://github.com/TRYINGTHINGSYO) (#161, No Vehicle Ejection) and [menger288](https://github.com/menger288)
+  (#107, the same idea first),
   [realKarasu](https://github.com/realKarasu) (#98, BuckMe paid in through the game's own transaction) and
   [AC-Storm-YT](https://github.com/AC-Storm-YT) (#125, the same transaction's call details; reported in #53 by
   [fulltunn101](https://github.com/fulltunn101), with Dantasstic's report and Nihtmaere's Kerosene-VN notes),
@@ -213,18 +288,24 @@ its version info (Properties > Details), made from `src/version.h`. Details, the
   [SixEyedVixen](https://github.com/SixEyedVixen) (#68, health regeneration and armour),
   [nathanielpj90-ctrl](https://github.com/nathanielpj90-ctrl) (#116, #117: the Wear Their Look stutter's diagnosis and first fix,
   and the nail job that kept Restore from finishing), [GoodSmarts](https://github.com/GoodSmarts) (#124, no guard after a
-  look of your own model), [Syarx](https://github.com/Syarx) (#66, fewer system calls per wardrobe read; #100, the muscle
-  and weight attributes and their setter behind Training Levels),
+  look of your own model), [Syarx](https://github.com/Syarx) (#66, fewer system calls per wardrobe read and Wardrobe > Body
+  Layers; #100, the muscle and weight attributes and their setter behind Training Levels; #85, Clear Wanted Level ending
+  the chase and the heat),
   [DeVerino-DVR](https://github.com/DeVerino-DVR) (#47: why the menu blacked out the game, and the fix),
   [akarakalp](https://github.com/akarakalp) (#94, #92, #51, #111, #112: Auto Drive, hotkeys, Turkish, Density None,
   deleting a vehicle), [urattems](https://github.com/urattems)
   (#80, French), Guilherme (#73, Brazilian Portuguese), [lixiangwuxian](https://github.com/lixiangwuxian) (#35,
-  Criminal Profile), [Kyuhl](https://github.com/Kyuhl) (#48, Reveal Map; #106, the Spooner and the object create behind it and Spawn by Hash), [Marek-Codex](https://github.com/Marek-Codex)
+  Criminal Profile), [Kyuhl](https://github.com/Kyuhl) (#48, Reveal Map; #106, the Spooner and the object create behind it and Spawn by Hash; #102, spawning for addons), [Marek-Codex](https://github.com/Marek-Codex)
   (#49, #23: larp keys, Vehicle Mods), [lemonteaau](https://github.com/lemonteaau) (#16, No Ragdoll),
   [dschmidt10](https://github.com/dschmidt10) (#26, Character Looks), [nvianin](https://github.com/nvianin) (#1, wardrobe
   for any ped), [arcalone](https://github.com/arcalone) (#13, Take Off Everything).
 - Reports and ideas: [EgoHeroic](https://github.com/EgoHeroic) (#168, strength, stamina and focus levels),
-  [Randomx6hype](https://github.com/Randomx6hype) (#126, the Sandbox's toys),
+  [To0wnn](https://github.com/To0wnn) (#38, Gamescope: UseTakeFocus and the overlay's last picture),
+  [justAnameIG](https://github.com/justAnameIG) (#207, Everyone Ignores You) and [TimxSan](https://github.com/TimxSan)
+  (#186, Auto Repair in a parked car),
+  [CashKhonshu](https://github.com/CashKhonshu) and [ai-joe-git](https://github.com/ai-joe-git) (#22, the menu on
+  Wayland), [progsunc](https://github.com/progsunc) (#87, niri),
+  [Randomx6hype](https://github.com/Randomx6hype) (#126, the Sandbox's toys and Explosive Landing),
   [BrianFinch-1](https://github.com/BrianFinch-1) (#75), [Shametal](https://github.com/Shametal) (#25),
   [IAmZT90](https://github.com/IAmZT90) (#76), [xiaomingwa](https://github.com/xiaomingwa) (#89),
   [kleokaye-del](https://github.com/kleokaye-del) (#40), [0x4D6174](https://github.com/0x4D6174) and
@@ -238,14 +319,15 @@ its version info (Properties > Details), made from `src/version.h`. Details, the
   Fluxer community user (the Reload Plugins key), [Eisbrecher17](https://github.com/Eisbrecher17),
   [olegend965](https://github.com/olegend965) and [BryanHf2](https://github.com/BryanHf2) (#119),
   [Gage97022751](https://github.com/Gage97022751) (#123), [kellne](https://github.com/kellne) (#86, vehicle tuning and
-  versions), [Maksim1235678901](https://github.com/Maksim1235678901) (#130, Auto Repair and turrets).
+  versions), [Maksim1235678901](https://github.com/Maksim1235678901) (#130, Auto Repair and turrets; #172, the Hotkeys NEW dot).
 - Research (no code taken unless noted): [Modmee Character Editor](https://github.com/Modmee/modmee-character-editor)
   (GPL-3.0-or-later, used with permission; KLVS and Z-ROX's research) for Body Shape; SixNG by holdmysocks (body-control
   names); the [Protagonist Swap Mod](https://github.com/Sweet-Victory/protagonist-swap-mod) by Sweet-Victory; VISE by
   letilav0 and [KillianG/gta6-mod-sdk](https://github.com/KillianG/gta6-mod-sdk) (MIT); [VIper](https://github.com/viper-community/viper);
   [DurtyFree's GTA VI data dumps](https://github.com/DurtyFree/gta-vi-data-dumps) (also the check that all 327 vehicles are listed,
   and the ped categories);
-  menyoo-dx12 (MIT, the part lists' method, via #128); worldsmith by worldsmithh;
+  worldsmith by worldsmithh (also the idea of switching
+  each layer of the body off and on and its list of the pubic hair items, behind Wardrobe > Body Layers, via #66);
   [first-person-native](https://github.com/ChuangHoward902/first-person-native) (MIT); [openrage](https://github.com/ragetools/openrage)
   (MIT); [oakboat/gta6master](https://github.com/oakboat/gta6master) (MIT); and the emulators' own sources (LarpCity,
   larp-amd, MiniXS, Vodka, larp-dilih, foxhound, kilo-nvidia, darner, Ocean Drive).
