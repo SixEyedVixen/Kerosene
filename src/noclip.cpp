@@ -199,9 +199,8 @@ void off() {
 void toggleRow(ui::Menu& m) {
     loadPrefs();
     m.toggle("Noclip", &g_want,
-             "Fly through anything, on foot or in a vehicle (the vehicle comes with you). You and your vehicle turn "
-             "see-through; switch it off and you're released right where you are. WASD move (where the camera looks), "
-             "Space/E up, Ctrl/Q down, Shift fast, Alt slow. Pad: left stick, triggers. Hotkey: Settings > Hotkeys.",
+             "Fly through anything, on foot or in a vehicle. WASD moves where you look, Space / Ctrl up and down, "
+             "Shift fast. Turn it off to drop where you are.",
              [] { setActive(g_want); })
         .noSave()  // never switched on by itself at a game start (Remember Options)
         .real("Noclip Speed", &g_speed, 0.1f, 10.0f, 0.1f, "%.1fx", "Base speed 10 m/s times this. Shift x4, Alt x0.25.", [] { savePrefs(); })
@@ -209,6 +208,7 @@ void toggleRow(ui::Menu& m) {
             savePrefs();
             if (g_on) g_nextAlpha = 0;
         });
+    settingsm::hotkeyRow(m, ui::Hotkey::Noclip, "Noclip Hotkey");
 }
 
 void tick(double now, float dt) {

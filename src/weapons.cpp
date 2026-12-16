@@ -1,11 +1,18 @@
 // Kerosene - Weapons.
 //
 // What GTA VI 1.0.2.1 offers, and what is used here (each checked in game unless marked EXP):
-//  * Names: the game's own English weapon text table (data.rpf, 8756a159d58e61f7) is keyed by the weapon
-//    hash itself, so every weapon has its real name ("Klose K17", "Kozlov KZ-59", ...). The table also holds
-//    manufacturers, calibers and descriptions; IS_WEAPON_VALID keeps only real weapons (checked in game:
-//    true for 0x5875B5DC Klose K17, false for 0x06A216BD "Fairview Firearms").
-//  * Categories: GET_WEAPONTYPE_GROUP returns joaat("GROUP_<name>") (checked: Klose K17 -> GROUP_PISTOL).
+//  * The catalog (0.13.0, issue #17): every weapon is an item of class "weapon" in the game's item catalog
+//    (catalog_sp.zmt), 130 of them besides Unarmed; tools/re/gen_weapons.py writes them into weapons_catalog.inc with
+//    the catalog's own labels (name, class, maker, caliber, firing mode, description, in every language the game
+//    has) and its categories. Up to 0.12 the list was the game's weapon text table (8756a159d58e61f7), which names
+//    113 weapons and also holds calibers and makers: 17 weapons were never listed (a second H-AT, more Shovels and
+//    Binoculars, a throwable and twelve Unarmed-type items no table names). IS_WEAPON_VALID still decides what's
+//    shown (checked in game: true for 0x5875B5DC Klose K17). research/weapons/CATALOG.md.
+//  * Unique variants (0.13.0, EXP): a gun with a one-of-a-kind part (weapon mod items tagged 0x1F303E41, "a unique
+//    variant exclusive to <shop>"), each fitting its gun's own slot. Kerosene gives the gun, then the part, and puts
+//    the part on as the wardrobe puts a phone case on (found in the inventory tree, then
+//    _INVENTORY_EQUIP_ITEM_WITH_GUID in the gun's slot).
+//  * Kinds: GET_WEAPONTYPE_GROUP returns joaat("GROUP_<name>") (checked: Klose K17 -> GROUP_PISTOL).
 //  * Giving: weapons are inventory items; VI_GIVE_ITEM_TO_PED_ASYNC adds them (vspawn::giveItemRaw). The game's
 //    weapon collections (_GIVE_WEAPON_COLLECTION_TO_PED, cheat loadouts) don't touch a story character's inventory.
 //    The give's last cell picks how it lands (the native's body, RVA 0x192DE36, research\weapons\NOTES.md):
@@ -28,30 +35,35 @@
 // request #15).
 #include "kerosene.h"
 
-#include "weapons_default.inc"
+#include "weapons_catalog.inc"
 
 namespace weapons {
 namespace {
 struct Weapon {
     uint32_t hash;
-    std::string name;
-    uint32_t group;
+    std::string name;  // English, as the catalog names it ("Claw Hammer #2"); shownName() is the selected language's
+    uint32_t group;    // GET_WEAPONTYPE_GROUP: the kind for loadouts
+    int cat;           // kCatNames index
+    const CatWeapon* c;
 };
-std::vector<Weapon> g_all;
+std::vector<Weapon> g_all;  // the catalog's weapons the running game accepts, in catalog order (category, then name)
 bool g_validated = false;
+int g_rejected = 0;         // catalog weapons IS_WEAPON_VALID said no to
 int g_catMenu = -1, g_cat = 0;
+int g_varMenu = -1, g_varGunPage = -1, g_makerMenu = -1, g_makerPage = -1, g_maker = 0;
+uint32_t g_varGun = 0;  // the weapon whose unique variants the page shows
+constexpr int kCatCount = int(sizeof kCatNames / sizeof kCatNames[0]);
+constexpr int kCatStory = kCatCount - 2, kCatHidden = kCatCount - 1;  // "Story & NPC Versions", "Hidden & Unused"
+std::vector<int> g_cats;            // categories with weapons, in order
+std::vector<std::string> g_makers;  // makers with weapons, by name
+std::vector<const CatVariant*> g_variants;  // unique variants whose gun the game accepts
 
-struct Group { uint32_t hash; const char* name; };
-const Group kGroups[] = {
-    {0, "Pistols"}, {0, "Revolvers"}, {0, "SMGs"}, {0, "Assault Rifles"}, {0, "Rifles"}, {0, "Machine Guns"},
-    {0, "Shotguns"}, {0, "Sniper Rifles"}, {0, "Heavy & Launchers"}, {0, "Throwables"}, {0, "Melee"}, {0, "Tools & Other"},
-};
+// The game's weapon groups (GET_WEAPONTYPE_GROUP), for the loadout kinds.
 const char* const kGroupNames[][2] = {
     {"GROUP_PISTOL", "Pistols"}, {"GROUP_REVOLVER", "Revolvers"}, {"GROUP_SMG", "SMGs"}, {"GROUP_RIFLE", "Assault Rifles"},
     {"GROUP_REPEATER", "Rifles"}, {"GROUP_MG", "Machine Guns"}, {"GROUP_SHOTGUN", "Shotguns"}, {"GROUP_SNIPER", "Sniper Rifles"},
     {"GROUP_HEAVY", "Heavy & Launchers"}, {"GROUP_THROWN", "Throwables"}, {"GROUP_MELEE", "Melee"},
 };
-std::vector<std::string> g_catNames;  // in display order, only the ones with weapons
 
 // Options
 bool g_infAmmo = false, g_noReload = false, g_oneHit = false;
@@ -81,28 +93,31 @@ void validate() {
     if (g_validated) return;
     g_validated = true;
     g_all.clear();
-    std::vector<uint32_t> seen;
-    for (const auto& w : kWeaponTable) {
-        if (std::find(seen.begin(), seen.end(), w.hash) != seen.end()) continue;
-        seen.push_back(w.hash);
-        if (w.hash == kUnarmed) continue;
-        if (!WEAPON::IS_WEAPON_VALID(w.hash)) continue;
-        g_all.push_back({w.hash, w.name, WEAPON::GET_WEAPONTYPE_GROUP(w.hash)});
+    g_rejected = 0;
+    std::string rejected;
+    for (const CatWeapon& c : kCatalog) {
+        if (c.hash == kUnarmed) continue;
+        if (!WEAPON::IS_WEAPON_VALID(c.hash)) {
+            ++g_rejected;
+            rejected += util::fmt(" %08X", c.hash);
+            continue;
+        }
+        g_all.push_back({c.hash, c.name, WEAPON::GET_WEAPONTYPE_GROUP(c.hash), int(c.cat), &c});
     }
-    // Same display name twice (Golf Club x5, Wrench x3...): number them so each stays reachable.
-    std::vector<std::string> base;
-    for (const Weapon& w : g_all) base.push_back(w.name);
-    for (size_t i = 0; i < g_all.size(); ++i) {
-        int n = 0;
-        for (size_t j = 0; j < i; ++j) n += base[j] == base[i];
-        if (n) g_all[i].name += util::fmt(" #%d", n + 1);
-    }
-    std::sort(g_all.begin(), g_all.end(), [](const Weapon& a, const Weapon& b) { return a.name < b.name; });
-    g_catNames.clear();
-    for (const Group& gr : kGroups)
+    g_cats.clear();
+    for (int k = 0; k < kCatCount; ++k)
         for (const Weapon& w : g_all)
-            if (groupName(w.group) == gr.name) { g_catNames.push_back(gr.name); break; }
-    util::log("weapons: %zu of %zu table entries are weapons in this build", g_all.size(), seen.size());
+            if (w.cat == k) { g_cats.push_back(k); break; }
+    g_makers.clear();
+    for (const Weapon& w : g_all)
+        if (*w.c->maker && std::find(g_makers.begin(), g_makers.end(), w.c->maker) == g_makers.end()) g_makers.push_back(w.c->maker);
+    std::sort(g_makers.begin(), g_makers.end());
+    g_variants.clear();
+    for (const CatVariant& v : kVariants)
+        for (const Weapon& w : g_all)
+            if (w.hash == v.base) { g_variants.push_back(&v); break; }
+    util::log("weapons: %zu of %zu catalog weapons are weapons in this build, %zu unique variants%s%s", g_all.size(),
+              g_all.size() + size_t(g_rejected), g_variants.size(), rejected.empty() ? "" : "; not accepted:", rejected.c_str());
 }
 
 const Weapon* find(uint32_t h) {
@@ -110,6 +125,12 @@ const Weapon* find(uint32_t h) {
         if (w.hash == h) return &w;
     return nullptr;
 }
+const CatVariant* findVariant(uint32_t mod) {
+    for (const CatVariant& v : kVariants)
+        if (v.mod == mod) return &v;
+    return nullptr;
+}
+std::string giveVariant(const Ped& p, const CatVariant& v);  // below, with the Give Weapons pages
 
 void fillAmmo(const Ped& p, uint32_t w) {
     ::ammo::topUp(p, w);  // 0.12.1: a gun Remove All Ammo emptied takes no SET_PED_AMMO_BY_TYPE: its record (ammo.cpp)
@@ -150,7 +171,19 @@ bool giveOne(const Ped& p, uint32_t w, Fit fit, std::string* why) {
 
 // A single weapon from the menu, into your hands. Lands without swapping anything out first; when that kind is full
 // (2 long guns, 2 handguns, 1 melee) the game replaces one and removes it instead of dropping it (Fit::SwapRemove).
-bool give(const Ped& p, uint32_t w, bool equip) {
+// A story character's inventory (0.13.0, read in game 15 Dec with `lab tree`): root > one character node (item 4F31C2D3)
+// per story character, in its own slot > the weapon locker (7A2BBA25 in 5FF915FB) > each weapon (in 7A78C04D) > the
+// weapon's base part in the weapon's own slot (Duke 1922: 3CA840BD in 5EA59A44), which holds the fitted parts. Tools
+// (the Metal Detector, Binoculars) sit right under the character node, in C4DE1C03. A unique variant is a named part
+// for that base slot. Records as wardrobe.cpp reads them: +0x00 GUID, +0x10 item, +0x14 parent GUID, +0x24 slot,
+// +0x28 worn / fitted, +0x38 child count.
+// The inventory walk (recOf, childOf, rootOf, characterNode, findUnder, findMine) is inventory.cpp's (0.13.0: shared
+// with the Item Spawner).
+using namespace inv;
+
+// *inHand (0.13.0): whether it's in your hands after (the game owns some tools, the Metal Detector among them, and still
+// won't put them there: checked in game 15 Dec, SET_CURRENT_PED_WEAPON is ignored for it).
+bool give(const Ped& p, uint32_t w, bool equip, bool* inHand = nullptr) {
     std::string why;
     if (!carried(p, w)) {
         giveOne(p, w, Fit::Keep, &why);
@@ -167,7 +200,37 @@ bool give(const Ped& p, uint32_t w, bool equip) {
         }
     }
     fillAmmo(p, w);
-    if (equip) WEAPON::SET_CURRENT_PED_WEAPON(p, w, TRUE, 0, FALSE, FALSE, 0);
+    if (equip) {
+        WEAPON::SET_CURRENT_PED_WEAPON(p, w, TRUE, 0, FALSE, FALSE, 0);
+        if (inHand) {
+            bool held = false;
+            for (int i = 0; i < 30 && !held; ++i) {
+                WAIT(0);
+                held = currentWeapon(p) == w;
+            }
+            if (!held) {
+                // By its inventory GUID (SET_CURRENT_PED_WEAPON_BY_GUID: ped, GUID*, force in hand, attach point, two
+                // flags, an int; handler 0x4A8EBE0 -> 0x4AA3160, the GUID read as the inventory natives read it, a GUID
+                // it doesn't know returns at once). The Metal Detector: SET_CURRENT_PED_WEAPON is ignored for it.
+                const int inv = INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED(p);
+                Found f;
+                if (inv != 0 && inv != -1 && findMine(p, inv, w, &f)) {
+                    alignas(16) uint64_t g[4] = {f.guid[0], f.guid[1], 0, 0};
+                    vh::invoke<uint64_t>(0xC2A86DC7ED046A01ull, p, g, TRUE, 0, FALSE, FALSE, 0);
+                    for (int i = 0; i < 30 && !held; ++i) {
+                        WAIT(0);
+                        held = currentWeapon(p) == w;
+                    }
+                    util::log("give weapon %08X: in hand by its GUID (slot %08X under item %08X): %s", w, f.slot, f.parentItem,
+                              held ? "yes" : "no");
+                } else {
+                    util::log("give weapon %08X: not found in the inventory tree", w);
+                }
+            }
+            if (!held) util::log("give weapon %08X: carried, but the game didn't put it in your hands (holding %08X)", w, currentWeapon(p));
+            *inHand = held;
+        }
+    }
     return true;
 }
 
@@ -269,6 +332,11 @@ bool waitOnBody(const Ped& p, uint32_t w, int frames) {
 struct Loadout {
     std::string name;
     std::vector<uint32_t> weapons;  // any order; sorted into places by kind when applied
+    // 0.13.0 (1:1, as Saved Vehicles and outfits): each weapon's setup (its base part or unique variant, every part and
+    // finish slot), and the weapon in your hands. A loadout without them (a preset, an old one) gives the weapons stock.
+    std::vector<wmods::Kit> kits;
+    uint32_t hand = 0;
+    bool empty() const { return weapons.empty(); }
 };
 
 // The weapons of a loadout that this build has, per kind, capped to the places the body has.
@@ -391,7 +459,17 @@ void apply(Loadout lo, bool keepRest) {
             if (!onBody(p, h)) { ++changed; if (!carryOne(p, h)) failed.push_back(shownName(h)); }
             fillAmmo(p, h);
         }
-        uint32_t hand = !want[kLong].empty() ? want[kLong][0] : !want[kHand].empty() ? want[kHand][0] : 0;
+        // 0.13.0: each weapon's setup as saved (Customize Weapons' way: the base part, then every slot that differs)
+        int kitChanged = 0, kitFailed = 0;
+        for (const wmods::Kit& kit : lo.kits) {
+            if (!onBody(p, kit.weapon)) continue;
+            int no = 0;
+            kitChanged += wmods::applyKit(p, kit, &no);
+            kitFailed += no;
+        }
+        changed += kitChanged;
+        uint32_t hand = lo.hand && onBody(p, lo.hand) ? lo.hand
+                      : !want[kLong].empty() ? want[kLong][0] : !want[kHand].empty() ? want[kHand][0] : 0;
         if (hand && onBody(p, hand)) WEAPON::SET_CURRENT_PED_WEAPON(p, hand, TRUE, 0, FALSE, FALSE, 0);
         g_applying = false;
         g_bodyAt = -1;  // the rows read again
@@ -403,11 +481,15 @@ void apply(Loadout lo, bool keepRest) {
         }
         if (!extra.empty()) msg += util::fmt(". No room for: %s", extra.c_str());
         if (!note.empty()) msg += ". " + note;
+        if (kitChanged || kitFailed)
+            msg += kitFailed ? util::fmt(". Parts and finishes: %d set, %d the game didn't take", kitChanged, kitFailed)
+                             : util::fmt(". Parts and finishes: %d set", kitChanged);
         util::notify("%s", msg.c_str());
         util::log("weapons: loadout \"%s\": %d changes, %zu failed", lo.name.c_str(), changed, failed.size());
     });
 }
 
+// What you carry, 1:1: each weapon with its setup, and the one in your hands.
 Loadout current(const Ped& p, const std::string& name) {
     Loadout lo{name, {}};
     for (int k : {kLong, kHand, kMelee, kThrow}) {
@@ -415,6 +497,12 @@ Loadout current(const Ped& p, const std::string& name) {
         if (int(c.size()) > kKindCap[k]) c.resize(size_t(kKindCap[k]));
         lo.weapons.insert(lo.weapons.end(), c.begin(), c.end());
     }
+    for (uint32_t h : lo.weapons) {
+        wmods::Kit kit;
+        if (wmods::customizable(h) && wmods::readKit(p, h, &kit)) lo.kits.push_back(kit);
+    }
+    const uint32_t inHand = currentWeapon(p);
+    if (std::find(lo.weapons.begin(), lo.weapons.end(), inHand) != lo.weapons.end()) lo.hand = inHand;
     return lo;
 }
 
@@ -435,34 +523,94 @@ Loadout preset(size_t i) {
     return lo;
 }
 
-// Your loadouts: Kerosene\loadouts.txt, "name|HASH,HASH,...".
-std::vector<Loadout> g_saved;
+// Saved Loadouts (0.13.0, 1:1): Kerosene\loadouts_saved.ini, in slots as Saved Vehicles: count = the slots the page
+// shows (10 to start, 10 more at a time, up to 200), slot.N = name|hand|weapon,weapon,...|kit;kit;... (hex; a kit is
+// wmods::encodeKit's WEAPON:BASE:slot=part,...). The loadouts.txt of 0.12 (name|weapons) comes in once, into the first slots.
+constexpr int kLoadoutStart = 10, kLoadoutMax = 200;
+std::vector<Loadout> g_saved;  // one per slot; an empty one is a free slot
+int g_slotCount = kLoadoutStart;
 bool g_savedLoaded = false;
 int g_savedSel = -1;
 double g_deleteArmed = 0;
 std::wstring loadoutPath() { return util::dataDir() + L"loadouts.txt"; }
+std::wstring slotsPath() { return util::dataDir() + L"loadouts_saved.ini"; }
+void saveSaved() {
+    std::string out = "# Kerosene saved loadouts (Weapons > Loadouts): slot.N = name|weapon in hand|weapons|setups (hex).\n"
+                      "# A setup is WEAPON:BASE PART:slot=part,... (an empty slot =0). count = how many slots the page shows (10-200).\n";
+    out += util::fmt("count=%d\n", g_slotCount);
+    for (size_t i = 0; i < g_saved.size(); ++i) {
+        const Loadout& lo = g_saved[i];
+        if (lo.empty()) continue;
+        std::string w, k;
+        for (size_t j = 0; j < lo.weapons.size(); ++j) w += util::fmt("%s%08X", j ? "," : "", lo.weapons[j]);
+        for (size_t j = 0; j < lo.kits.size(); ++j) k += (j ? ";" : "") + wmods::encodeKit(lo.kits[j]);
+        out += util::fmt("slot.%zu=%s|%08X|%s|%s\n", i + 1, lo.name.c_str(), lo.hand, w.c_str(), k.c_str());
+    }
+    if (!util::writeFile(slotsPath(), out)) util::notify("Couldn't save loadouts_saved.ini");
+}
 void loadSaved() {
     if (g_savedLoaded) return;
     g_savedLoaded = true;
+    g_saved.assign(size_t(kLoadoutMax), Loadout{});
+    if (util::fileExists(slotsPath())) {
+        util::Ini ini;
+        ini.load(slotsPath());
+        g_slotCount = std::max(kLoadoutStart, std::min(kLoadoutMax, ini.geti("count", kLoadoutStart)));
+        for (const auto& kv : ini.kv) {
+            if (kv.first.rfind("slot.", 0) != 0) continue;
+            const int n = atoi(kv.first.c_str() + 5);
+            const std::vector<std::string> f = util::split(kv.second, '|');
+            if (n < 1 || n > kLoadoutMax || f.size() < 3 || util::trim(f[0]).empty()) continue;
+            Loadout lo{util::trim(f[0]), {}};
+            lo.hand = uint32_t(strtoul(f[1].c_str(), nullptr, 16));
+            for (const std::string& h : util::split(f[2], ','))
+                if (uint32_t v = uint32_t(strtoul(util::trim(h).c_str(), nullptr, 16))) lo.weapons.push_back(v);
+            if (f.size() > 3)
+                for (const std::string& ks : util::split(f[3], ';')) {
+                    wmods::Kit kit;
+                    if (wmods::decodeKit(ks, &kit)) lo.kits.push_back(kit);
+                }
+            if (lo.weapons.empty()) continue;
+            g_saved[size_t(n - 1)] = lo;
+            g_slotCount = std::max(g_slotCount, std::min(kLoadoutMax, (n + 9) / 10 * 10));
+        }
+        return;
+    }
+    size_t at = 0;  // 0.12's loadouts.txt, once
     for (const std::string& raw : util::readLines(loadoutPath())) {
         const std::string line = util::trim(raw);
-        if (line.empty() || line[0] == '#') continue;
+        if (line.empty() || line[0] == '#' || at >= g_saved.size()) continue;
         const std::vector<std::string> f = util::split(line, '|');
         if (f.size() < 2 || util::trim(f[0]).empty()) continue;
         Loadout lo{util::trim(f[0]), {}};
         for (const std::string& h : util::split(f[1], ','))
             if (uint32_t v = uint32_t(strtoul(util::trim(h).c_str(), nullptr, 16))) lo.weapons.push_back(v);
-        g_saved.push_back(lo);
+        if (!lo.weapons.empty()) g_saved[at++] = lo;
+    }
+    g_slotCount = std::max(kLoadoutStart, std::min(kLoadoutMax, int((at + 9) / 10 * 10)));
+    if (at) {
+        util::log("weapons: %zu loadouts of loadouts.txt moved into Saved Loadouts' slots", at);
+        saveSaved();
     }
 }
-void saveSaved() {
-    std::string out = "# Kerosene loadouts: name|weapon hashes (hex), any order. Edit freely while the game is closed.\n";
-    for (const Loadout& lo : g_saved) {
-        out += lo.name + "|";
-        for (size_t i = 0; i < lo.weapons.size(); ++i) out += util::fmt("%s%08X", i ? "," : "", lo.weapons[i]);
-        out += "\n";
-    }
-    if (!util::writeFile(loadoutPath(), out)) util::notify("Couldn't save loadouts.txt");
+int firstFree() {
+    for (int i = 0; i < g_slotCount; ++i)
+        if (g_saved[size_t(i)].empty()) return i;
+    return -1;
+}
+int savedCount() {
+    int n = 0;
+    for (int i = 0; i < kLoadoutMax; ++i) n += !g_saved[size_t(i)].empty();
+    return n;
+}
+// A saved loadout's row text: its weapons and what's on them.
+std::string savedDesc(const Loadout& lo) {
+    std::string d = describe(lo.weapons);
+    int custom = 0;
+    for (const wmods::Kit& k : lo.kits) custom += wmods::kitText(k) != i18n::tr("stock");
+    if (custom) d += " " + util::fmt(i18n::tr(custom == 1 ? "%d weapon with its own parts and finishes." : "%d weapons with their own parts and finishes.").c_str(), custom);
+    if (lo.hand) d += " " + util::fmt(i18n::tr("In your hands: %s.").c_str(), shownName(lo.hand).c_str());
+    return d + " " + i18n::tr("Enter equips it, exactly as saved; Right: its page.");
 }
 std::string cleanName(std::string s, const std::string& fallback) {
     for (char& c : s) if (c == '|' || c == '\r' || c == '\n') c = ' ';
@@ -506,13 +654,46 @@ Loadout builderLoadout() {
     return lo;
 }
 
-int g_loadoutsMenu = -1, g_builderMenu = -1, g_savedMenu = -1;
+int g_loadoutsMenu = -1, g_builderMenu = -1, g_savedMenu = -1, g_saveAsMenu = -1, g_presetsMenu = -1;
+int g_builderTarget = -1;  // the slot Build a Loadout saves back to (Edit in Builder), -1 a new one
+
+void saveInto(int slot, const std::string& name) {
+    Loadout lo = current(game::me(), cleanName(name, util::fmt("Loadout %d", slot + 1)));
+    if (lo.weapons.empty()) return util::notify("You aren't carrying any weapons to save");
+    g_saved[size_t(slot)] = lo;
+    saveSaved();
+    int custom = 0;
+    for (const wmods::Kit& k : lo.kits) custom += wmods::kitText(k) != i18n::tr("stock");
+    util::notify(i18n::tr("Saved \"%s\" in slot %d: %d weapon%s, %d with parts or finishes").c_str(), lo.name.c_str(), slot + 1,
+                 int(lo.weapons.size()), i18n::plural(int(lo.weapons.size())), custom);
+    ui::refresh();
+}
+void savedRow(ui::Menu& m, int i) {
+    const Loadout& lo = g_saved[size_t(i)];
+    m.action(util::fmt("%d. %s", i + 1, lo.name.c_str()), savedDesc(lo), [i] { apply(g_saved[size_t(i)], false); })
+        .right([i] {
+            g_savedSel = i;
+            ui::push(g_savedMenu);
+        }, "Open")
+        .thing("loadout", std::to_string(i + 1));
+}
 
 void buildLoadoutMenus() {
     g_loadoutsMenu = ui::create("Loadouts", "loadouts");
     g_builderMenu = ui::create("Build a Loadout", "loadout_builder");
-    ui::get(g_builderMenu).remember = false;  // its picks follow what you carry; loadouts.txt keeps saved loadouts
+    ui::get(g_builderMenu).remember = false;  // its picks follow what you carry; loadouts_saved.ini keeps saved loadouts
     g_savedMenu = ui::create("Loadout", "loadout_saved");
+    g_saveAsMenu = ui::create("Save Current As...", "loadout_save_as");
+    g_presetsMenu = ui::create("Preset Loadouts", "loadout_presets");
+    for (int id : {g_savedMenu, g_saveAsMenu}) ui::get(id).remember = false;
+    // Favorites: = on a saved loadout puts it on Favorites > Loadouts.
+    favorites::addKind("loadout", "Loadouts", "Your favorite saved loadouts: Enter equips one, exactly as saved.", [](ui::Menu& m, const std::string& id) {
+        loadSaved();
+        const int i = atoi(id.c_str()) - 1;
+        if (i < 0 || i >= kLoadoutMax || g_saved[size_t(i)].empty()) return false;
+        savedRow(m, i);
+        return true;
+    });
 
     ui::get(g_loadoutsMenu).rebuild = [](ui::Menu& m) {
         validate();
@@ -522,50 +703,88 @@ void buildLoadoutMenus() {
             m.info(i18n::tr(kKindName[k]), util::fmt("What you carry: %d place%s on your body.", kKindCap[k], i18n::plural(kKindCap[k])),
                    [k] { return carriedNames(k); });
         }
+        m.action("Save Current Loadout...", "Saves what you carry exactly, in the first free slot: every weapon with "
+                 "its parts and finishes, and the one in your hands.",
+                 [] {
+            const int slot = firstFree();
+            if (slot < 0) return util::notify(g_slotCount < kLoadoutMax ? "Every slot is used: Add More Slots, or Save Current As... over one"
+                                                                         : "All 200 slots are used: Save Current As... over one");
+            ui::textInput("Name this loadout:", util::fmt("Loadout %d", slot + 1), [slot](const std::string& s) { saveInto(slot, s); });
+        });
+        m.link("Save Current As...", g_saveAsMenu, "Saves what you carry, 1:1, into a slot you pick, replacing what's there.");
         m.link("Build a Loadout", g_builderMenu,
-               "Pick each place yourself: 2 long guns, 2 handguns, a melee weapon and a throwable. Starts from what you carry.",
-               [] { setSlots(current(game::me(), "").weapons); });
-        m.action("Save What I Carry...", "Keep your current weapons as a loadout of your own (Kerosene\\loadouts.txt).", [] {
-            ui::textInput("Name this loadout:", util::fmt("Loadout %zu", g_saved.size() + 1), [](const std::string& s) {
-                Loadout lo = current(game::me(), cleanName(s, util::fmt("Loadout %zu", g_saved.size() + 1)));
-                if (lo.weapons.empty()) return util::notify("You aren't carrying any weapons to save");
-                g_saved.push_back(lo);
+               "Pick each slot yourself: 2 long guns, 2 handguns, a melee weapon and a throwable. Starts from what "
+               "you carry.",
+               [] { g_builderTarget = -1; setSlots(current(game::me(), "").weapons); });
+        m.link("Preset Loadouts", g_presetsMenu, "Assault, Close Quarters, Marksman, Heavy: ready-made, stock weapons.")
+            .val([] { return util::fmt("%zu", std::size(kPresets)); });
+        int shown = 0;
+        for (int i = 0; i < g_slotCount; ++i)
+            if (!g_saved[size_t(i)].empty()) {
+                savedRow(m, i);
+                ++shown;
+            }
+        m.info("Free Slots", "Saved loadouts are kept in Kerosene\\loadouts_saved.ini.",
+               [] { return util::fmt("%d / %d", g_slotCount - std::min(g_slotCount, savedCount()), g_slotCount); });
+        if (g_slotCount < kLoadoutMax)
+            m.action("Add More Slots", util::fmt(i18n::tr("10 more loadout slots (%d now, up to %d).").c_str(), g_slotCount, kLoadoutMax), [] {
+                g_slotCount = std::min(kLoadoutMax, g_slotCount + 10);
                 saveSaved();
-                util::notify("Saved \"%s\"", lo.name.c_str());
                 ui::refresh();
             });
-        });
+        (void)shown;
+    };
+
+    ui::get(g_saveAsMenu).rebuild = [](ui::Menu& m) {
+        loadSaved();
+        for (int i = 0; i < g_slotCount; ++i) {
+            const Loadout& lo = g_saved[size_t(i)];
+            const std::string label = lo.empty() ? util::fmt(i18n::tr("%d. (empty)").c_str(), i + 1) : util::fmt("%d. %s", i + 1, lo.name.c_str());
+            m.action(label, lo.empty() ? i18n::tr("Saves what you carry here.") : i18n::tr("Replaces this one with what you carry."), [i] {
+                const std::string def = g_saved[size_t(i)].empty() ? util::fmt("Loadout %d", i + 1) : g_saved[size_t(i)].name;
+                ui::textInput("Name this loadout:", def, [i](const std::string& s) {
+                    saveInto(i, s);
+                    ui::pop();
+                });
+            });
+        }
+    };
+
+    ui::get(g_presetsMenu).rebuild = [](ui::Menu& m) {
         for (size_t i = 0; i < std::size(kPresets); ++i) {
             const Loadout lo = preset(i);
             m.action(lo.name, util::fmt("Equip: %s Replaces what you carry of those kinds; nothing is dropped.", describe(lo.weapons).c_str()),
-                     [i] { apply(preset(i), false); })
-                .val([] { return i18n::tr("Preset"); });
-        }
-        for (size_t i = 0; i < g_saved.size(); ++i) {
-            const int idx = int(i);
-            m.link(g_saved[i].name, g_savedMenu, describe(g_saved[i].weapons), [idx] { g_savedSel = idx; })
-                .val([] { return i18n::tr("Yours"); });
+                     [i] { apply(preset(i), false); });
         }
     };
 
     ui::get(g_builderMenu).rebuild = [](ui::Menu& m) {
         buildChoices();
+        loadSaved();
         for (int s = 0; s < 6; ++s) {
             std::vector<std::string> opts{"Keep"};
             for (uint32_t h : g_choices[kSlotKind[s]]) opts.push_back(shownName(h));
             m.list(kSlotName[s], &g_slot[s], opts,
-                   "Keep leaves whatever you carry there. Weapons are sorted into places the way the game carries them.");
+                   "Keep leaves whatever you carry there. Weapons sort into slots the way the game carries them.");
         }
         m.action("Equip This Loadout", "Puts these weapons on your body with full ammo. What they replace is removed, not dropped.",
                  [] { apply(builderLoadout(), true); });
-        m.action("Save As Loadout...", "Keep these choices as a loadout of your own.", [] {
-            if (builderLoadout().weapons.empty()) return util::notify("Pick at least one weapon first");
-            ui::textInput("Name this loadout:", util::fmt("Loadout %zu", g_saved.size() + 1), [](const std::string& s) {
-                Loadout lo = builderLoadout();
-                lo.name = cleanName(s, util::fmt("Loadout %zu", g_saved.size() + 1));
-                g_saved.push_back(lo);
+        m.action(g_builderTarget >= 0 ? "Save Back to Its Slot" : "Save As Loadout...",
+                 "Saves these choices as a loadout. Weapons the loadout already had keep their parts and finishes.", [] {
+            Loadout lo = builderLoadout();
+            if (lo.weapons.empty()) return util::notify("Pick at least one weapon first");
+            int slot = g_builderTarget >= 0 ? g_builderTarget : firstFree();
+            if (slot < 0) return util::notify("Every slot is used: Add More Slots on Loadouts first");
+            const Loadout old = g_saved[size_t(slot)];
+            for (const wmods::Kit& k : old.kits)
+                if (std::find(lo.weapons.begin(), lo.weapons.end(), k.weapon) != lo.weapons.end()) lo.kits.push_back(k);
+            if (old.hand && std::find(lo.weapons.begin(), lo.weapons.end(), old.hand) != lo.weapons.end()) lo.hand = old.hand;
+            const std::string def = old.empty() ? util::fmt("Loadout %d", slot + 1) : old.name;
+            ui::textInput("Name this loadout:", def, [slot, lo](const std::string& s) mutable {
+                lo.name = cleanName(s, util::fmt("Loadout %d", slot + 1));
+                g_saved[size_t(slot)] = lo;
                 saveSaved();
-                util::notify("Saved \"%s\"", lo.name.c_str());
+                util::notify(i18n::tr("Saved \"%s\" in slot %d").c_str(), lo.name.c_str(), slot + 1);
             });
         });
         m.action("Start From What I Carry", "Fill the places with your current weapons.", [] {
@@ -579,44 +798,46 @@ void buildLoadoutMenus() {
     };
 
     ui::get(g_savedMenu).rebuild = [](ui::Menu& m) {
-        if (g_savedSel < 0 || g_savedSel >= int(g_saved.size())) return;
-        m.title = g_saved[size_t(g_savedSel)].name;
-        m.action("Equip", "Put this loadout on your body with full ammo. What it replaces is removed, not dropped.",
+        loadSaved();
+        if (g_savedSel < 0 || g_savedSel >= kLoadoutMax || g_saved[size_t(g_savedSel)].empty()) return;
+        const Loadout& lo = g_saved[size_t(g_savedSel)];
+        m.title = lo.name;
+        m.action("Equip", "Equips this loadout exactly as saved: weapons with full ammo, their parts and finishes, "
+                 "and the one in your hands. Replaced weapons are removed, not dropped.",
                  [] { apply(g_saved[size_t(g_savedSel)], false); });
-        m.link("Edit in Builder", g_builderMenu, "Load it into Build a Loadout.", [] { setSlots(g_saved[size_t(g_savedSel)].weapons); });
-        m.action("Overwrite With What I Carry", "Replace its weapons with your current ones.", [] {
-            Loadout lo = current(game::me(), g_saved[size_t(g_savedSel)].name);
-            if (lo.weapons.empty()) return util::notify("You aren't carrying any weapons to save");
-            g_saved[size_t(g_savedSel)] = lo;
-            saveSaved();
-            util::notify("Updated \"%s\"", lo.name.c_str());
-            ui::refresh();
+        m.action("Overwrite With What I Carry", "Replaces it with what you carry now, 1:1.", [] {
+            saveInto(g_savedSel, g_saved[size_t(g_savedSel)].name);
         });
+        m.link("Edit in Builder", g_builderMenu, "Change its weapons slot by slot; Save Back to Its Slot keeps the "
+                                                 "parts of the ones that stay.",
+               [] { g_builderTarget = g_savedSel; setSlots(g_saved[size_t(g_savedSel)].weapons); });
         m.action("Rename...", "Give it a new name.", [] {
             ui::textInput("New name:", g_saved[size_t(g_savedSel)].name, [](const std::string& s) {
-                if (g_savedSel < 0 || g_savedSel >= int(g_saved.size())) return;
+                if (g_savedSel < 0 || g_saved[size_t(g_savedSel)].empty()) return;
                 g_saved[size_t(g_savedSel)].name = cleanName(s, g_saved[size_t(g_savedSel)].name);
                 saveSaved();
                 ui::refresh();
             });
         });
-        m.action("Delete", "Press twice to delete this loadout.", [] {
+        m.action("Delete", "Press twice to empty this slot.", [] {
             const double t = util::now();
             if (t > g_deleteArmed) { g_deleteArmed = t + 3.0; return util::notify("Press Delete again to confirm"); }
             g_deleteArmed = 0;
             const std::string n = g_saved[size_t(g_savedSel)].name;
-            g_saved.erase(g_saved.begin() + g_savedSel);
+            g_saved[size_t(g_savedSel)] = Loadout{};
             g_savedSel = -1;
             saveSaved();
             util::notify("Deleted \"%s\"", n.c_str());
             ui::pop();
         });
-        m.info("Weapons", "", [] {
-            if (g_savedSel < 0 || g_savedSel >= int(g_saved.size())) return std::string();
-            std::string s;
-            for (uint32_t h : g_saved[size_t(g_savedSel)].weapons) s += (s.empty() ? "" : ", ") + shownName(h);
-            return s;
-        });
+        // its weapons, each with what's on it
+        for (uint32_t h : lo.weapons) {
+            std::string what = i18n::tr("stock");
+            for (const wmods::Kit& k : lo.kits)
+                if (k.weapon == h) what = wmods::kitText(k);
+            if (h == lo.hand) what += " " + i18n::tr("(in hand)");
+            m.info(shownName(h), "", [what] { return what; });
+        }
     };
 }
 
@@ -727,6 +948,29 @@ std::string loadoutState() {
     return "loadout: " + (out.empty() ? std::string("nothing carried") : out);
 }
 
+// lab wcat (0.13.0): every catalog weapon with what the running game says of it, one line each in the log.
+std::string catalogLab() {
+    validate();
+    int ok = 0, no = 0;
+    for (const CatWeapon& c : kCatalog) {
+        const bool valid = WEAPON::IS_WEAPON_VALID(c.hash) != FALSE;
+        (valid ? ok : no)++;
+        util::log("wcat %08X %-30s %-22s valid %d group %08X carry class %d", c.hash, c.name, kCatNames[c.cat], valid ? 1 : 0,
+                  valid ? WEAPON::GET_WEAPONTYPE_GROUP(c.hash) : 0u, valid ? carry::weaponClass(c.hash) : -1);
+    }
+    for (const CatVariant& v : kVariants)
+        util::log("wcat variant %08X %-26s on %08X slot %08X%s", v.mod, v.name, v.base, v.slot, find(v.base) ? "" : " (gun not accepted)");
+    return util::fmt("wcat: %d accepted, %d not; %zu unique variants listed", ok, no, g_variants.size());
+}
+// lab wvar MOD (0.13.0): one unique variant through the menu's path, each step in the log ("weapons: variant").
+std::string variantLab(uint32_t mod) {
+    validate();
+    const CatVariant* v = findVariant(mod);
+    if (!v) return util::fmt("wvar: %08X isn't a unique variant Kerosene knows", mod);
+    const std::string r = giveVariant(game::me(), *v);
+    return util::fmt("wvar %s: %s", v->name, r.empty() ? "part on" : ("stopped at " + r).c_str());
+}
+
 std::string inventory(const Ped& p) {
     validate();
     std::string out;
@@ -736,23 +980,163 @@ std::string inventory(const Ped& p) {
     return util::fmt("%d: ", n) + out;
 }
 
+namespace {
+// ---- Give Weapons (0.13.0: the whole catalog) ----------------------------------------------------------------------
+// What a row says: the catalog's class, caliber, firing mode and maker, then the game's own description, all in the
+// selected language when the game has it ("Service Pistol, 9mm, Semi-Auto, Klose. Popular, reliable pistol...").
+std::string facts(const CatWeapon& c) {
+    std::string s;
+    for (const char* f : {c.cls, c.caliber, c.fire, c.maker})
+        if (*f) s += (s.empty() ? "" : ", ") + i18n::name("weapon_label", f, f);
+    return s;
+}
+std::string rowDesc(const Weapon& w) {
+    std::string s = facts(*w.c);
+    const std::string d = *w.c->desc ? i18n::nameHash("weapon_desc", w.hash, w.c->desc) : std::string();
+    if (!s.empty() && !d.empty()) s += ". ";
+    s += d;
+    if (w.cat == kCatHidden) s = i18n::tr("In the game's files with no name and no shop: it may do little or nothing in your hands.");
+    if (s.empty()) s = i18n::tr("Into your hands with full ammo.");
+    return s;
+}
+void giveJob(uint32_t h, std::string nm) {
+    jobs::post(util::fmt("Giving %s", nm.c_str()).c_str(), [h, nm] {
+        bool held = true;
+        if (!give(game::me(), h, true, &held)) return util::notify("The game didn't take the %s (the log says why)", nm.c_str());
+        g_bodyAt = -1;
+        if (held) util::notify("%s", nm.c_str());
+        else util::notify("%s: it's yours, but the game won't put it in your hands here (try the weapon wheel)", nm.c_str());
+    });
+}
+// Weapons the game won't put in your hands from a menu (0.13.0, checked in game 15 Dec): given, carried, in the inventory,
+// and SET_CURRENT_PED_WEAPON and SET_CURRENT_PED_WEAPON_BY_GUID both leave you unarmed. Shown grayed out, with EXP.
+bool noHands(uint32_t h) { return h == 0xD17E2826u; }  // Metal Detector: only the game's own metal detecting
+void giveRow(ui::Menu& m, const Weapon& w) {
+    const uint32_t h = w.hash;
+    const std::string nm = shownName(h);
+    if (noHands(h)) {
+        m.info(nm, "The game only lets you hold this through its own metal detecting. It's given, but you can't hold "
+                   "it yet.").exp();
+        return;
+    }
+    const std::string cls = *w.c->cls ? i18n::name("weapon_label", w.c->cls, w.c->cls) : std::string();
+    m.action(nm, rowDesc(w), [h, nm] { giveJob(h, nm); }).thing("weapon", util::fmt("%08X", h));
+    if (!cls.empty()) m.val([cls] { return cls; });
+}
+
+// ---- Unique variants (0.13.0, EXP) ---------------------------------------------------------------------------------
+// A named part for the weapon's base slot (see the inventory above: under each weapon, its base part in the weapon's
+// own slot). Kerosene gives the weapon, finds your copy of it under your character, gives the part to that weapon (the
+// give block's GUID, vspawn::giveItemRawTo), then to you if that doesn't take, finds the part under your character and
+// puts it on in that slot (_INVENTORY_EQUIP_ITEM_WITH_GUID), as the wardrobe puts a phone case on. Every step is logged
+// ("weapons: variant"). The 15 Dec tests: a part given to the character is accepted (status 5) and lands nowhere.
+// Not used: _ADD_INVENTORY_ITEM_TO_PED (0xCB938A84ADA7AA53, VISE's ped, item, slot, reason): it faulted in game
+// (0xC0000005) and the game hung after it.
+bool partOn(int inv, const uint64_t guid[2]) {
+    PartRec r;
+    return recOf(inv, guid, &r) && r.b[0x28] != 0;  // +0x28: worn / fitted
+}
+// Worker fiber. Returns "" when the part is on, else what stopped it.
+std::string giveVariant(const Ped& p, const CatVariant& v) {
+    if (!give(p, v.base, true)) return "gun";
+    const int inv = INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED(p);
+    if (inv == 0 || inv == -1) return "inventory";
+    uint64_t ch[2];
+    if (!characterNode(p, inv, ch)) {
+        util::log("weapons: variant %s: no character node in inventory %d", v.name, inv);
+        return "inventory";
+    }
+    Found gun, part;
+    int copies = 0;
+    if (!findUnder(inv, ch, v.base, &gun, 0x7A78C04Du, &copies) && !findUnder(inv, ch, v.base, &gun, 0, &copies)) {
+        util::log("weapons: variant %s: the %08X isn't under your character", v.name, v.base);
+        return "part";
+    }
+    PartRec br;  // what the weapon's base slot holds (logged)
+    uint32_t baseItem = 0;
+    for (uint32_t i = 0; recOf(inv, gun.guid, &br) && i < br.kids(); ++i) {
+        PartRec k;
+        if (childOf(inv, gun.guid, i, &k) && k.slot() == v.slot) { baseItem = k.item(); break; }
+    }
+    // 0.13.0: as Customize Weapons fits a part, into the gun's own slot (the base slot), the GUID as the game's slot search
+    // writes it, the add request (Maxello1's #122) where the slot is full; then the standard base part taken off, so the
+    // variant is the one you see (in game, 16 Dec: left on, the gun still showed the standard one).
+    (void)part;
+    std::string how;
+    const std::string r = wmods::fit(p, v.base, v.mod, v.slot, &how);
+    util::log("weapons: variant %s (%08X for %08X, slot %08X): part in slot %08X under %08X (%s), the base slot held %08X, %s", v.name,
+              v.mod, v.base, v.slot, v.slot, v.base, how.empty() ? "on the weapon already" : how.c_str(), baseItem,
+              r.empty() ? "on" : r.c_str());
+    WEAPON::SET_CURRENT_PED_WEAPON(p, v.base, TRUE, 0, FALSE, FALSE, 0);
+    if (r.empty()) wmods::redraw(p, v.base);  // the variant is what you see
+    if (r.empty()) return "";
+    return r == "equip" ? "equip" : "part";
+}
+void variantJob(const CatVariant* v) {
+    const std::string nm = i18n::nameHash("weapon", v->mod, v->name), gun = shownName(v->base);
+    jobs::post(util::fmt("Giving %s", nm.c_str()).c_str(), [v, nm, gun] {
+        const std::string r = giveVariant(game::me(), *v);
+        g_bodyAt = -1;
+        if (r.empty()) util::notify("%s", nm.c_str());
+        else if (r == "gun") util::notify("The game didn't take the %s (the log says why)", gun.c_str());
+        else if (r == "inventory") util::notify("%s: only Jason and Lucia keep weapon parts", nm.c_str());
+        else util::notify("%s given; the game wouldn't fit the %s part (the log says why)", gun.c_str(), nm.c_str());
+    });
+}
+void variantRow(ui::Menu& m, const CatVariant& v) {
+    const std::string nm = i18n::nameHash("weapon", v.mod, v.name), gun = shownName(v.base);
+    std::string d = *v.desc ? i18n::nameHash("weapon_desc", v.mod, v.desc)
+                  : v.kind == 1 ? i18n::tr("A story signature.")
+                                : i18n::tr("Named for who carries it in the story: a person, a gang or an agency.");
+    d += " " + util::fmt(i18n::tr("Gives the %s and fits its part.").c_str(), gun.c_str());
+    const CatVariant* vp = &v;
+    const std::string kind = v.kind == 0 ? i18n::tr("Shop Exclusive") : v.kind == 1 ? i18n::tr("Story") : i18n::tr("Named");
+    m.action(nm, d, [vp] { variantJob(vp); }).val([kind] { return kind; }).thing("weapon_variant", util::fmt("%08X", v.mod));
+}
+}  // namespace
+
 int buildMenu() {
     int id = ui::create("Weapons", "weapons");
+    // Favorites (0.13.0): = on a weapon or a unique variant anywhere puts it on Favorites > Weapons / Unique Variants.
+    favorites::addKind("weapon", "Weapons", "Your favorite weapons: Enter gives one, as from Give Weapons.", [](ui::Menu& m, const std::string& id) {
+        validate();
+        const uint32_t h = uint32_t(strtoul(id.c_str(), nullptr, 16));
+        for (const Weapon& w : g_all)
+            if (w.hash == h) { giveRow(m, w); return true; }
+        return false;
+    });
+    favorites::addKind("weapon_variant", "Unique Variants", "Your favorite unique variants (EXP): Enter gives the weapon and fits its part.",
+                       [](ui::Menu& m, const std::string& id) {
+        validate();
+        const uint32_t h = uint32_t(strtoul(id.c_str(), nullptr, 16));
+        for (const CatVariant* v : g_variants)
+            if (v->mod == h) { variantRow(m, *v); return true; }
+        return false;
+    });
     buildLoadoutMenus();
     int giveM = ui::create("Give Weapons", "give_weapons");
     g_catMenu = ui::create("Category", "weapon_category");
+    g_varMenu = ui::create("Unique Variants", "weapon_variants");
+    g_varGunPage = ui::create("Variants", "weapon_variants_of");
+    g_makerMenu = ui::create("By Manufacturer", "weapon_makers");
+    g_makerPage = ui::create("Manufacturer", "weapon_maker");
     int ammo = ui::create("Ammo", "ammo");
     int gun = ui::create("Bullets & Gun Modes", "gun_modes");
     int aim = aimassist::buildMenu();
+    const int customize = wmods::buildMenu();
 
     ui::get(id)
         .link("Loadouts", g_loadoutsMenu,
-              "What you carry: 2 long guns, 2 handguns, a melee weapon and a throwable. Presets, your own loadouts, and a builder. "
-              "Swaps without dropping anything.")
-        .link("Give Weapons", giveM, "Every weapon in the game by category, with its real name.")
+              "What you carry: 2 long guns, 2 handguns, melee and a throwable. Presets, your own loadouts and a "
+              "builder. Nothing gets dropped.")
+        .link("Give Weapons", giveM, "Every weapon in the game, hidden ones too, by category or maker, plus unique "
+              "variants. Given with full ammo; if that slot is full one is replaced, never dropped.")
+        .link("Customize Weapons", customize, "Every part, finish, color and camo for your weapons, fitted the "
+              "game's way. Stock, best-stat and random setups, saved weapons, No Spread and No Recoil.")
+        .markNew("0.13.0")
         .link("Ammo", ammo, "Refill, infinite ammo, no reload.")
         .link("Bullets & Gun Modes", gun, "Explosive and incendiary rounds, teleport / delete / force guns, one-hit kills.")
-        .link("Aim Assist", aim, "Your shots go to the person nearest your crosshair: silent aim inside a circle round it, "
+        .link("Aim Assist", aim, "Your shots go to the person nearest the crosshair: silent aim inside a circle, "
               "with target filters and a line-of-sight check.")
         .markNew("0.12.1")
         .action("Drop Current Weapon", "Drops the weapon in your hands.", [] {
@@ -768,31 +1152,99 @@ int buildMenu() {
 
     ui::get(giveM).rebuild = [](ui::Menu& m) {
         validate();
-        for (size_t c = 0; c < g_catNames.size(); ++c) {
+        m.action("Search Weapons", "Find any weapon or unique variant by typing its name.", [] { search::openIn("Weapons"); })
+            .val([] { return std::string("/"); })
+            .markNew("0.13.0");
+        for (int k : g_cats) {
             int n = 0;
-            for (const Weapon& w : g_all) n += groupName(w.group) == g_catNames[c];
-            int ci = int(c);
-            m.link(g_catNames[c], g_catMenu, util::fmt("%d weapons.", n), [ci] { g_cat = ci; }).val([n] { return util::fmt("%d", n); });
+            for (const Weapon& w : g_all) n += w.cat == k;
+            const char* desc = k == kCatStory ? "The versions story missions and NPCs carry: no maker of their own, or a type of their own."
+                             : k == kCatHidden ? "In the game's files with no name and no shop. They may do little or nothing in your hands."
+                                               : "";
+            m.link(i18n::name("category", kCatNames[k], kCatNames[k]), g_catMenu,
+                   *desc ? std::string(i18n::tr(desc)) : util::fmt(i18n::tr("%d weapons.").c_str(), n), [k] { g_cat = k; })
+                .val([n] { return util::fmt("%d", n); });
+            if (k >= kCatStory) m.exp();
+            if (k >= kCatStory || k == 9 || k >= 13) m.markNew("0.13.0");  // Special Guns, Sports & Toys, Gadgets, Story, Hidden
         }
-        m.info("Weapons Found", "Names from the game's own text table; only hashes the game accepts as weapons are listed.",
-               [] { return util::fmt("%zu", g_all.size()); });
+        m.link("Unique Variants", g_varMenu,
+               "Every one-of-a-kind weapon by the gun it's built on: shop exclusives (The Silver 1922...), story "
+               "signatures and named ones (Raul's 1922...). Gives the gun, then fits its part.")
+            .val([] { return util::fmt("%zu", g_variants.size()); })
+            .exp()
+            .markNew("0.13.0");
+        m.link("By Manufacturer", g_makerMenu, "Every gun by the company that makes it, with its unique variants.")
+            .markNew("0.13.0");
+        m.info("Weapons Found", "From the game's own item catalog: the weapons this game accepts, of all it defines.",
+               [] { return util::fmt("%zu / %zu", g_all.size(), g_all.size() + size_t(g_rejected)); });
     };
+    // Search All (0.13.0): weapons by name, given as from Give Weapons (the category pages are shared, so not indexed).
+    search::addSource("Weapons", [](ui::Menu& m, const std::string& q) {
+        validate();
+        const std::string l = util::lower(util::trim(q));
+        if (l.empty()) return;
+        for (const Weapon& w : g_all) {
+            const std::string nm = shownName(w.hash);
+            if (util::lower(nm).find(l) == std::string::npos && util::lower(w.name).find(l) == std::string::npos) continue;
+            giveRow(m, w);
+            m.items.back().label = nm;
+        }
+        // The unique variants (their pages are shared, one per weapon, so Search All doesn't index them)
+        for (const CatVariant* v : g_variants) {
+            const std::string nm = i18n::nameHash("weapon", v->mod, v->name);
+            if (util::lower(nm).find(l) == std::string::npos && util::lower(v->name).find(l) == std::string::npos) continue;
+            variantRow(m, *v);
+            m.items.back().label = nm;
+        }
+    });
     ui::get(g_catMenu).rebuild = [](ui::Menu& m) {
         validate();
-        if (g_cat < 0 || g_cat >= int(g_catNames.size())) return;
-        const int catIndex = g_cat;
-        const std::string cat = g_catNames[size_t(catIndex)];
-        m.title = i18n::name("category", cat, cat);
-        for (const Weapon& w : g_all) {
-            if (groupName(w.group) != cat) continue;
-            const uint32_t h = w.hash;
-            const std::string nm = i18n::nameHash("weapon", h, w.name);
-            m.action(nm, util::fmt("Put the %s (0x%08X) in your hands, with full ammo. If that kind is full (2 long guns, 2 handguns, 1 melee), it replaces one of them; nothing is dropped.", nm.c_str(), h), [h, nm] {
-                jobs::post(util::fmt("Giving %s", nm.c_str()).c_str(), [h, nm] {
-                    if (give(game::me(), h, true)) { g_bodyAt = -1; util::notify("%s", nm.c_str()); }
-                    else util::notify("The game didn't take the %s (the log says why)", nm.c_str());
-                });
-            });
+        if (g_cat < 0 || g_cat >= kCatCount) return;
+        m.title = i18n::name("category", kCatNames[g_cat], kCatNames[g_cat]);
+        for (const Weapon& w : g_all)
+            if (w.cat == g_cat) giveRow(m, w);
+    };
+    ui::get(g_varMenu).rebuild = [](ui::Menu& m) {
+        validate();
+        std::vector<uint32_t> guns;  // in catalog order (g_variants is sorted by its weapon)
+        for (const CatVariant* v : g_variants)
+            if (std::find(guns.begin(), guns.end(), v->base) == guns.end()) guns.push_back(v->base);
+        for (uint32_t g : guns) {
+            int n = 0;
+            std::string names;
+            for (const CatVariant* v : g_variants)
+                if (v->base == g) names += std::string(n++ ? ", " : "") + i18n::nameHash("weapon", v->mod, v->name);
+            m.link(shownName(g), g_varGunPage, names, [g] { g_varGun = g; }).val([n] { return util::fmt("%d", n); });
+        }
+        if (g_variants.empty()) m.info("Unique Variants", "None of their guns are weapons in this build.", [] { return std::string("0"); });
+    };
+    ui::get(g_varGunPage).rebuild = [](ui::Menu& m) {
+        validate();
+        m.title = shownName(g_varGun);
+        for (const CatVariant* v : g_variants)
+            if (v->base == g_varGun) variantRow(m, *v);
+    };
+    ui::get(g_makerMenu).rebuild = [](ui::Menu& m) {
+        validate();
+        for (size_t i = 0; i < g_makers.size(); ++i) {
+            int n = 0;
+            for (const Weapon& w : g_all) n += g_makers[i] == w.c->maker;
+            const int idx = int(i);
+            m.link(i18n::name("weapon_label", g_makers[i], g_makers[i]), g_makerPage, util::fmt(i18n::tr("%d weapons.").c_str(), n),
+                   [idx] { g_maker = idx; })
+                .val([n] { return util::fmt("%d", n); });
+        }
+    };
+    ui::get(g_makerPage).rebuild = [](ui::Menu& m) {
+        validate();
+        if (g_maker < 0 || g_maker >= int(g_makers.size())) return;
+        const std::string mk = g_makers[size_t(g_maker)];
+        m.title = i18n::name("weapon_label", mk, mk);
+        for (const Weapon& w : g_all)
+            if (mk == w.c->maker) giveRow(m, w);
+        for (const CatVariant* v : g_variants) {
+            const Weapon* b = find(v->base);
+            if (b && mk == b->c->maker) variantRow(m, *v);
         }
     };
 
@@ -805,7 +1257,8 @@ int buildMenu() {
         // 0.12.1 (Gamen0ut's #120, #115): no native lowers the ammo on 1.0.2.1 (_REMOVE_ALL_PED_AMMO does nothing,
         // SET_AMMO_IN_CLIP crashes the game), so the game's ammo records are written instead (ammo.cpp). Infinite Ammo
         // and No Reload go off first, or they'd fill it straight back.
-        .action("Remove All Ammo", "Empties every gun you carry: no spare ammo and an empty magazine. Throwables are left alone (at 0 they'd be gone). Turns Infinite Ammo and No Reload off.", [] {
+        .action("Remove All Ammo", "Empties every gun you carry, magazine included. Throwables are left alone. Turns "
+                                   "Infinite Ammo and No Reload off.", [] {
             g_infAmmo = false;
             g_noReload = false;
             WEAPON::SET_PED_INFINITE_AMMO_CLIP(game::me(), FALSE);
@@ -823,6 +1276,7 @@ int buildMenu() {
     extras::weaponRows(ui::get(gun));  // Weapons Anywhere
     more_tpweap::gunModeRows(ui::get(gun));
     more_guns::rows(ui::get(gun));  // Weapon Tweaks
+    wmods::gunplayRows(ui::get(gun));
     return id;
 }
 
@@ -831,6 +1285,7 @@ void tick(double now) {
     if (!p.valid()) return;
     if (!g_validated && models::validationDone()) validate();  // once, after the model checks
     if (g_noReload) WEAPON::SET_PED_INFINITE_AMMO_CLIP(p, TRUE);
+    wmods::tick(now);  // No Spread / No Recoil (Gamen0ut's #242)
     if (g_infAmmo && now >= g_nextAmmo) {
         g_nextAmmo = now + 0.25;
         uint32_t w = currentWeapon(p);
@@ -857,6 +1312,16 @@ void giveMe(uint32_t w) {
         if (give(game::me(), w, true)) { g_bodyAt = -1; util::notify("%s", nm.c_str()); }
         else util::notify("The game didn't take the %s (the log says why)", nm.c_str());
     });
+}
+int variantsMenu() { return g_varMenu; }
+// Weapon customization (0.13.0) links a gun's own variants: the page, set to that gun; *count how many it has.
+int variantsOf(uint32_t gun, int* count) {
+    validate();
+    int n = 0;
+    for (const CatVariant* v : g_variants) n += v->base == gun;
+    if (count) *count = n;
+    g_varGun = gun;
+    return g_varGunPage;
 }
 std::vector<std::pair<uint32_t, std::string>> findWeapons(const std::string& text, size_t most) {
     validate();

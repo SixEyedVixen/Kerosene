@@ -130,8 +130,8 @@ int buildMenu() {
 
     ui::get(teleportM)
         .action("Teleport to Waypoint", "Puts you on the ground at the waypoint (or on the water) once it has loaded.", [] { waypoint(); })
-        .action("Undo Last Teleport", "Go back to where you were before your last teleport (waypoint, bookmark, coordinates, "
-                "Go to Ped, Move Player to Camera, teleport gun). Press again to keep going back, up to 10 jumps.",
+        .action("Undo Last Teleport", "Go back to where you were before your last teleport. Press again to keep "
+                "going back, up to 10 jumps.",
                 [] { undoTeleport(); })
         .val([] {
             if (g_undo.empty()) return i18n::tr("none");
@@ -139,10 +139,10 @@ int buildMenu() {
             return d < 1000.f ? util::fmt("%.0f m back", d) : util::fmt("%.1f km back", d / 1000.f);
         })
         .link("Locations", locations::menuId(), "1,400+ named places in Leonida: search, nearest, by region or category, interiors.")
-        .link("Saved Locations", g_listMenu, "Your own spots, by name (bookmarks.txt): save where you stand or where the freecam "
-              "is, then go back, rename or overwrite them.")
+        .link("Saved Locations", g_listMenu, "Your own saved spots, by name: save where you stand or where the "
+              "freecam is, then go back to them.")
         .val([] { return g_marks.empty() ? std::string() : util::fmt("%zu", g_marks.size()); })
-        .action("Go to Coordinates...", "Type X Y Z for that exact spot, or just X Y to land on the ground there (spaces or commas).", [] {
+        .action("Go to Coordinates...", "Type X Y Z for an exact spot, or X Y to land on the ground there.", [] {
             ui::textInput("Coordinates X Y Z (or X Y):", "", [](const std::string& s) {
                 Vector3 p;
                 const int n = parseXYZ(s, &p);
@@ -162,6 +162,8 @@ int buildMenu() {
         });
     more_tpweap::teleportRows(ui::get(teleportM));
     more_mapmoney::waypointRows(ui::get(teleportM));
+    settingsm::hotkeyRow(ui::get(teleportM), ui::Hotkey::Waypoint, "Waypoint Hotkey");
+    settingsm::hotkeyRow(ui::get(teleportM), ui::Hotkey::UndoTeleport, "Undo Teleport Hotkey");
     ui::get(g_listMenu).rebuild = [](ui::Menu& m) {
         m.action("Save Current Location...", "Name it, and it's saved to bookmarks.txt (vehicle position when driving).", [] {
              ui::textInput("Name this location:", util::fmt("Spot %zu", g_marks.size() + 1), [](const std::string& s) {

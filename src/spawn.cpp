@@ -236,6 +236,12 @@ bool giveItem(const Ped& p, uint32_t item, int count, std::string* why) {
     return giveItemRaw(p, item, uint64_t(uint32_t(count)) | (0xFFFFFFFFull << 32), 0xE4DF46D5ull << 32, 1, why);
 }
 bool giveItemRaw(const Ped& p, uint32_t item, uint64_t c3, uint64_t c4, uint64_t c5, std::string* why) {
+    const uint64_t none[2] = {0, 0};
+    return giveItemRawTo(p, none, item, c3, c4, c5, why);
+}
+// The block's first 16 bytes (0.13.0): an inventory item's GUID, tried as where the item goes (a weapon part onto its
+// gun, research/weapons/CATALOG.md); zeros for the character, as every give before.
+bool giveItemRawTo(const Ped& p, const uint64_t parent[2], uint32_t item, uint64_t c3, uint64_t c4, uint64_t c5, std::string* why) {
     std::string w;
     if (!why) why = &w;
     if (!ready(why)) return false;
@@ -243,7 +249,7 @@ bool giveItemRaw(const Ped& p, uint32_t item, uint64_t c3, uint64_t c4, uint64_t
     if (!prog) { *why = "no script program found on any TLS slot"; return false; }
     uint32_t token = tokenFor(prog, kVehicleTask);
     if (!token) { *why = "no task type for the report"; return false; }
-    uint64_t b[6] = {0, 0, item, c3, c4, c5};
+    uint64_t b[6] = {parent[0], parent[1], item, c3, c4, c5};
     nativeInit(0xF6B90B9A3B4F8493ull);
     nativePush64(p.a);
     nativePush64(p.b);
@@ -268,6 +274,17 @@ bool giveItemRaw(const Ped& p, uint32_t item, uint64_t c3, uint64_t c4, uint64_t
     }
     *why = "still running";
     return true;
+}
+
+// 0.13.0: a quantity of an item (cards, documents, consumables, tools, treasures, weapon parts). The block, as the
+// game's request builder reads it (0x192DA80, read in game_scarlett_master.exe 1.0.2.1): +0x10 item, +0x14 a bundle id
+// (0: none), +0x18 the quantity mode (0 the item's default quantity times +0x1C, 1 exactly +0x1C, 2 a fill, 3 and 4
+// infinite ammo and clip: weapons), +0x1C the quantity, +0x24 the reason, +0x28 the landing (0 add, 1 swap, 2 store),
+// +0x2C kept on the request. giveItem's "count | -1 << 32" is mode `count` with a quantity of -1: one-of-a-kind items
+// (weapons, clothing) don't mind, but anything counted got -1 of itself, which adds nothing (status 5 all the same).
+bool giveQuantity(const Ped& p, const uint64_t parent[2], uint32_t item, int quantity, uint64_t landing, std::string* why) {
+    const uint64_t modeAndQuantity = 1ull | (uint64_t(uint32_t(std::max(1, quantity))) << 32);
+    return giveItemRawTo(p, parent, item, modeAndQuantity, 0xE4DF46D5ull << 32, landing, why);
 }
 
 int slot() { return g_slot; }

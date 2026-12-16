@@ -462,9 +462,8 @@ int buildMenu() {
     };
 
     ui::get(id)
-        .action("Drive to Waypoint", "Your vehicle takes itself to the waypoint on the map (a car to the road nearest it). Get in the "
-                "driver's seat and set a waypoint first. W, A, S, D, Space or the arrow keys take the wheel back; it slows down near "
-                "the end and stops when you arrive. Boats, helicopters (they land) and planes too: not yet checked in game.",
+        .action("Drive to Waypoint", "Your vehicle drives itself to the map waypoint and stops there. Set a "
+                "waypoint, sit in the driver's seat, then press. Steer or brake to take over.",
                 [] { start(); })
         .val([] {
             if (!active()) return i18n::tr("Off");
@@ -475,21 +474,20 @@ int buildMenu() {
         })
         .link("Drive to Saved Location", g_savedMenu, "Your saved locations (bookmarks): pick one and it drives there.")
         .link("Drive to a Place", g_placesMenu, "The 1,400+ named places: nearest first, or search by name, street or area.")
-        .action("Cruise Around", "No destination: the car drives around the city by itself, keeping to the roads, until you take "
-                "the wheel or stop it. For filming. Cars only.", [] { begin(Target::Wander, Vector3{}, ""); })
+        .action("Cruise Around", "No destination: the car wanders the city on the roads until you take the wheel. "
+                "Good for filming. Cars only.", [] { begin(Target::Wander, Vector3{}, ""); })
         .action("Stop Auto Drive", "Gives the wheel back to you.", [] { stop(); })
-        .integer("Auto Drive Speed", &g_speedKmh, 30, 200, 10, "%d km/h", "The speed the car keeps on the way (it slows for "
-                 "corners and near the end). Changes at once, also while driving, and is remembered.", [] { applyChange(); })
-        .list("Driving Style", &g_style, styles, "Calm keeps to the traffic rules; Fast goes round traffic and through red lights; "
-              "Aggressive drives as fast as it can, dirt tracks too; Off-Road goes the shortest way, across fields. Changes at once, also while "
-              "driving, and is remembered.", [] { applyChange(); })
-        .info("Vehicle Type", "What Auto Drive takes it for: Car (roads), Boat, Helicopter (lands at the end) or Plane (hands "
-              "you the controls at the end, at least 250 km/h).", [] {
+        .integer("Auto Drive Speed", &g_speedKmh, 30, 200, 10, "%d km/h", "The speed Auto Drive keeps (it slows for "
+                 "corners and the end). Changes at once and is remembered.", [] { applyChange(); })
+        .list("Driving Style", &g_style, styles, "Calm obeys traffic rules, Fast weaves and runs red lights, "
+              "Aggressive goes flat out, Off-Road cuts across fields. Changes at once.", [] { applyChange(); })
+        .info("Vehicle Type", "What Auto Drive treats your vehicle as: Car, Boat, Helicopter (lands at the end) or "
+              "Plane (hands you control at the end).", [] {
             const Vehicle v = game::vehicle();
             return v.valid() ? i18n::tr(kindName(kindOf(v))) : std::string("-");
         })
-        .action("Hotkey", "Starts or stops Auto Drive. Press this, then the key you want (Esc: no key; Backspace cancels), or hold "
-                "one pad button and press another (B alone cancels); also in Settings > Hotkeys. Right clears it.",
+        .action("Hotkey", "Starts or stops Auto Drive. Press this, then a key, or hold one pad button and press "
+                "another. Esc: no key. Right clears it.",
                 [] { settingsm::rebindHotkey(ui::Hotkey::AutoDrive); })
         .val([] { return settingsm::hotkeyValue(ui::Hotkey::AutoDrive); })
         .right([] { settingsm::clearHotkey(ui::Hotkey::AutoDrive); }, "Clear Hotkey");

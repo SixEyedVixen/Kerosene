@@ -103,48 +103,64 @@ void buildMenus() {
     const int mission = world::buildMission();
     const int addonsM = addons::buildMenu();
     const int settingsM = settingsm::buildMenu();
+    const int favoritesM = favorites::buildMenu();  // 0.13.0
+    const int searchM = search::buildMenu();        // 0.13.0: last, so every page it searches exists
     (void)locs;
 
     ui::get(spawnerM)
-        .link("Vehicle Spawner", vspawner, "Every vehicle in the game by category, police, coast guard, military and taxi versions, "
-              "no trackers, spawn inside, despawn previous, placement.")
+        .link("Vehicle Spawner", vspawner, "Every vehicle by category, with police, coast guard, military and taxi "
+              "versions. Spawn inside, no trackers, despawn the previous one.")
         .link("Ped Spawner", peds::spawnerMenu(), "Any ped in front of you: story characters, police, gangs, animals, by "
               "category or by name, and dressed as you like.")
         .link("Bodyguards", guardsM, "Armed guards that follow you, ride with you and fight anyone who comes for you.")
-        .link("Spawn by Hash", hashspawn::buildMenu(), "Anything the game has, by its hash or name: vehicles, peds and animals "
-              "(spawn or become), objects, clothing and accessories (wear), vehicle parts, weapons and presets. Ctrl+V pastes.",
+        .link("Spawn by Hash", hashspawn::buildMenu(), "Spawn anything by hash or name: vehicles, peds, objects, "
+              "clothing, vehicle parts, weapons and presets. Ctrl+V pastes.",
               [] { hashspawn::preset(hashspawn::kAuto); })
-        .markNew("0.12.0");
+        .markNew("0.12.0")
+        .link("Item Spawner", items::buildMenu(), "Put any item in your inventory: STAKS cards, treasures, "
+              "magazines, story items, food, tools and more. Missing Only shows what you missed.")
+        .markNew("0.13.0");
     more_props::rows(ui::get(spawnerM));  // Object Spawner
     ui::get(creator)
         .toggle("Clean Recording Mode", &ui::settings.cleanMode,
-                "For OBS: while the menu is closed, Kerosene draws nothing (no marker, freecam bar or notifications). Hotkey: "
-                "Settings > Hotkeys.")
+                "For recording: while the menu is closed, Kerosene draws nothing on screen. Hotkey in Settings > "
+                "Hotkeys.")
         .noSave();  // always starts off, so a fresh game never hides the menu's notifications
+    settingsm::hotkeyRow(ui::get(creator), ui::Hotkey::CleanMode, "Clean Recording Hotkey");
+    settingsm::hotkeyRow(ui::get(creator), ui::Hotkey::Ghost, "Ghost Observer Hotkey");
     ui::get(home).rebuild = [=](ui::Menu& m) {
-        m.link("Player", playerM, "God mode, health and abilities, the wanted level and heat, movement (noclip, run speed, super "
-               "jump), your clothes, becoming anyone, animations, first person, cash, Jason and Lucia.")
+        // 0.13.0: Search All and Favorites at the top.
+        m.link("Search All", searchM, "Find anything as you type: every option and page, plus vehicles, peds, "
+               "animations and places. Use a result there or press Right to go to it. / opens it anywhere.",
+               [] { search::beginTyping(); })
+            .markNew("0.13.0")
+            .link("Favorites", favoritesM, "Your own shortlist of up to 50 rows and pages, plus favorite vehicles, "
+                  "peds, weapons, items, places and animations. = adds or removes a row; Shift+= the page.")
+            .val([] { return util::fmt("%d", favorites::count() + favorites::thingTotal()); })
+            .markNew("0.13.0");
+        m.link("Player", playerM, "God mode, health, wanted level, movement, clothes, becoming anyone, animations, "
+               "first person, cash, Jason and Lucia.")
             .link("Weapons", weaponsM, "Every weapon by name, loadouts, infinite ammo, explosive rounds and gun modes.")
-            .link("Vehicle", vehicleM, "Repair and flip, Auto Drive, Vehicle Modifications (paint, presets, a police siren, nitrous), performance, "
-                  "Grip, Vehicle Jump, fuel and keys, the speedometer.")
+            .link("Vehicle", vehicleM, "Repair and flip, Auto Drive, mods (paint, presets, siren, nitrous), "
+                  "performance, grip, vehicle jump, fuel and the speedometer.")
             .link("Teleport", teleportM, "The waypoint, Undo Last Teleport, 1,400+ named places, your saved locations, coordinates.")
             .link("Spawner", spawnerM, "Vehicles, peds, objects and bodyguards, and anything by its hash.")
             .link("World", worldM, "Time and weather, clear the area, freeze traffic, riot mode, traffic and peds, gravity, "
                   "reveal the map.")
             .link("NPC Inspector", npcM, "Director mode: scan, select and mark the peds around you, then command them, give them "
                   "weapons or dress them.")
-            .link("Visuals", visualsM, "ESP for peds and vehicles, waypoint marker, crosshair, game minimap blips, overlay radar, "
+            .link("Visuals", visualsM, "ESP for peds and vehicles, waypoint marker, crosshair, minimap blips, radar, "
                   "info panel, hide from capture.")
             .link("Creator & Freecam", creator, "Ghost Observer, detached freecam, clean recording mode.")
-            .link("Spooner", spoonerM, "Place objects, vehicles and peds from a free camera: select, drag, turn, edit exactly, attach "
-                  "to vehicles. By Kyuhl (pull request #106).")
-            .link("Sandbox", sandboxM, "Tornado, Black Hole, Vehicle Gun, Super Punch, Ground Slam, Telekinesis, Car & Ped "
-                  "Rain, Meteor Shower, Earthquake and more: 24 toys for the world around you. By Gamen0ut (pull request #174).")
+            .link("Spooner", spoonerM, "Place objects, vehicles and peds from a free camera: select, drag, turn, "
+                  "edit and attach them. By Kyuhl (PR #106).")
+            .link("Sandbox", sandboxM, "24 toys for the world: Tornado, Black Hole, Vehicle Gun, Super Punch, "
+                  "Telekinesis, Meteor Shower and more. By Gamen0ut (PR #174).")
             .link("Mission", mission, "Force a mission fail.");
         if (addons::known() > 0)
             m.link("Addons", addonsM, "Pages added by other plugins that use Kerosene's addon API.");
-        m.link("Settings", settingsM, "Appearance, language, hotkeys (keyboard and controller), "
-               "Remember Options, NEW tags, experimental options, turn everything off.");
+        m.link("Settings", settingsM, "Appearance, language, hotkeys, Remember Options, NEW tags, experimental "
+               "options, and turning everything off.");
     };
 }
 
@@ -226,6 +242,8 @@ void uiMain() {
                     util::notify("This ViceHook.dll can't reload on a pad combo: install Kerosene 0.11.0's ViceHook.dll (update.bat)");
             }
             PERF("keybinds::tick", keybinds::tick(now));  // Key Bindings (0.11.0): after the menu, which had this frame's keys first
+            PERF("search::tick", search::tick(now));        // Search All and Favorites' hotkeys (0.13.0)
+            PERF("favorites::tick", favorites::tick(now));
             PERF("bookmarks::tickHotkeys", bookmarks::tickHotkeys());
             PERF("models::validateSome", models::validateSome(40));
             PERF("game::learnRotationUnits", game::learnRotationUnits());
@@ -304,7 +322,12 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         pads::shutdown();         // the game gets every pad button back; the HID reader ends (no natives)
         bodyshape::shutdown(reserved != nullptr);  // our pose callbacks off, once no game thread is inside them (no natives)
         spooner::shutdown();      // the game window's messages stop coming to this DLL (no natives)
+        ui::shutdownInput();      // the same for the text boxes' key-message guard (0.13.0)
+        weatherfix::shutdown();   // Fix Game Weather's three bytes back as the game has them (0.13.0)
+        weather::shutdown();      // the game's own snow cover look and snow level back (0.13.0)
         firstperson::shutdown();  // puts the game's camera call and view request back (no natives)
+        wmods::shutdown();        // No Spread / No Recoil (Gamen0ut's #242): the game's values back (no natives)
+        vpreview::shutdown();     // the vehicle pictures' thread stops (no natives)
         keyboardHandlerUnregister(ui::onKeyboard);
         scriptUnregister(module);
         instance::release();      // a copy that waits can take the game over (no natives)

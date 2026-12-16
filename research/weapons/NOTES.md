@@ -84,3 +84,67 @@ the native's 48-byte block after the ped is {guid 16 bytes, item, count mode / c
 
 Credit: letilav0/VISE (MIT) docs/re-deep/inventory-weapons-combat-1.0.2.1 for the limit fields and the request
 layout; KillianG/gta6-cheat-menu (MIT) for the in-game behaviour past the limit. Rechecked here against the binary.
+
+# Recoil and spread (#214, #195): research started 2026-12-16
+
+No native touches the player's own recoil or spread (`_SET_PLAYER_LOCAL_ACCURACY_FLOOR_MODIFIER` and
+`_SET_ACCURACY_AGAINST_LOCAL_PLAYER_MODIFIER` look like AI accuracy against you). The field names aren't in the exe as
+text; they're joaat hashes of the GTA V CWeaponInfo names, used as immediates in the stat getters:
+
+| field (GTA V name) | hash | getter RVA | default read from |
+| --- | --- | --- | --- |
+| AccuracySpread | C580A49F | 0xC919F0 | stats + 0x24 |
+| RecoilAccuracyMax | 648541A7 | 0xB1D720 | stats + 0x50 |
+| RecoilErrorTime | FE789124 | 0xC918B0 | stats + 0x54 |
+| RecoilRecoveryRate | F2E05687 | 0xC91820 | stats + 0x58 |
+
+- stats = `[[[w + 0x28] + 0x28] + 0x68]` with w the getter's `this`. Each getter then asks RVA 0x5334830 with the
+  field hash (key built by 0x5FD8F0, type tag 0xE4DF46D58451F94F) for an override (attachments / modifiers) and uses
+  it when there is one, so a weapon with a modifier may ignore the base value.
+- AccuracySpread getter: modes 3 / 4 of the owner's weapon state (RVA 0xC91AB0) take their spread from 0x2515780 /
+  0x2515810 instead. The caller 0xC91940 returns spread * (1 - accuracy) (accuracy squared unless a global flag is set).
+- Also seen: AccuracyModifier (663A23B4) at RVA 0xB1C8D3, RunAndGunAccuracyModifier (76038829), BatchSpread
+  (FE4F6A6A), RecoilAccuracyToAllowHeadShotAI / Player. Not hit: RecoilShakeAmplitude, TimeBetweenShots, the
+  camera-shake names (the visual kick may live elsewhere).
+- Lab: `wstat [HASH]` dumps both candidates for the stats block ([[def+0x28]+0x68] and [[[def+0x28]+0x28]+0x68],
+  def = lookup rva 0x0081790); `wpokef ADDR FLOAT` writes one value.
+
+## Tested in game (2026-12-16, Vodka, Jason, assault rifle 298D4E30, no attachments)
+- stats block = `[[def + 0x28] + 0x68]` (the s1 candidate; one more hop down is garbage). The rifle's values: +0x24
+  AccuracySpread 2.5, +0x4C 0.15, +0x50 RecoilAccuracyMax 1, +0x54 RecoilErrorTime 0, +0x58 RecoilRecoveryRate 1,
+  +0x5C 0.175. Plain floats, writable; the write holds (read back) and takes effect on the next shot.
+- AccuracySpread 2.5 -> 0: "the bullets land way tighter". The HUD circle still opened up while firing.
+- RecoilAccuracyMax 1 -> 0 on top: "circle stays small" (the bloom capped at none).
+- The block is per weapon type, so it changes the weapon for everyone who uses it, until the game restarts (or it's
+  written back). Camera kick: not checked yet.
+- +0x5C grows the bloom per shot; +0x68 must stay (at 0 the circle sits at its widest the moment you aim).
+
+## The climb (No Recoil), found 2026-12-16
+Not fake mouse input: the look input (camera node +0xA70) and the raw stick stay at 0 while the pitch climbs.
+- Camera side: the aim update RVA 0x420A0E0 adds a per-frame pitch delta (angle node +0x1F0, heading +0x50) and the
+  result is copied back into the base every frame (0x420A189, 0x6777C7, 0x2A6930, 0x4208D90), so each kick stays.
+  +0x1F0 is filled by a generic port (0x2A6690, don't patch) from a contributor written by the camera's weapon-follow
+  node (vtable g+65BAB10, RVA 0x17B2A50): (vector now - vector last frame) * 0.9638889 (global constant at 0x6159B38).
+- The vector is [state + 0x30]. The path, as the camera takes it (0x17B2C40): the ped's entity id at CPed + 0x9C
+  (type bits 0x3E0000 = 0x60000) through RVA 0x4F3A1D0 to its pool object; that + 0x1410 through RVA 0x50975B0(this, 0)
+  to the owner; [owner + 0xBB0] is a holder of the held weapon's recoil states, an array at +0x10 with the count at
+  +0x28 (the rifle: 3 states, patterns 0x40 bytes apart; the camera's is the second). CPed + 0x1410 itself is empty:
+  passing it gives no owner. state: +0x00 recoil pattern, +0x08 clamp box, +0x10 / +0x20 / +0x30 three vec4 stages (the camera follows +0x30),
+  +0x40 shots fired. All zero at rest.
+- RVA 0x504F7B0 eases +0x10 -> +0x20 -> +0x30 (curves in the pattern at +0x10 / +0x18). RVA 0x4EA990 (once per shot)
+  sets the target +0x20 = clamp(kick) + +0x30: the kick is drawn by 0x4EABB0 from the pattern entry for the current
+  shot count (0x4EAB10), scaled by a constant (x) and a tunable (joaat 0x1C6D3AF6, y) read by 0x4EAB50.
+- Pattern: entries at [+0x30] (count word [+0x38]), 0x18 bytes each {int first shot, list of boxes, word count}.
+  Boxes (vtable g+63E5680) hold min at +0x10 and max at +0x20 (vec4). Rifle 298D4E30: one box, x -1..1, y 0..2; clamp
+  box (also g+63E5680, [pattern + 8]) 0/-10..10/20.
+- Zeroing the box's min and max (+0x10..+0x2C): "seems good", no climb (in game, rifle, 2026-12-16). Patterns live
+  in a table keyed by hash (seen from 0x12E60CC60); the weapon definition doesn't point at them directly, so Kerosene
+  reaches the held one through the ped's recoil state.
+- In Kerosene (Weapons > Bullets & Gun Modes, 2026-12-16): No Recoil walks every state in the holder and zeroes every
+  g+63E5680 box of each pattern; "works perfectly fine", on while firing stops the climb, off brings it back. No
+  Spread zeroes +0x24 and +0x50 of the held weapon's stats; on and off both checked on the Duke 556. Both keep the
+  values they replace and put them back when turned off and when Kerosene unloads (DllMain): without the unload step
+  a reload with No Spread on left the Duke at 0 / 0 with nothing kept to restore it.
+
+This section is Gamen0ut's research from pull request #242 (2026-12-16), carried as he wrote it. 0.13.0 also
+scales +0x54 / +0x58 / +0x5C (Gunplay: Bloom While Firing, Bloom per Shot, Bloom Recovery) from the same block.

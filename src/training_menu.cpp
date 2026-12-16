@@ -176,7 +176,7 @@ std::string levels(int who) {
     return util::fmt("%d / %d / %d", str.level + 1, card.level + 1, focus.level + 1);
 }
 void healthRows(ui::Menu &m, int who) {
-    m.info("Max Health", "The character's maximum health. Each strength level adds 10, as the game's own workouts do.",
+    m.info("Max Health", "Your character's max health. Each strength level adds 10, like the game's workouts.",
            [who] { return number(readout(who).fitness.maxHealth); })
         .info("Max Stamina", "The character's maximum stamina. Each cardio level adds 10, as the game's own workouts do.",
               [who] { return number(readout(who).fitness.maxStamina); })
@@ -238,7 +238,7 @@ void addSkill(ui::Menu &m, int who, training::Skill skill, training::Value curre
             return training::read(who, skill, v) ? std::to_string(v.points) : std::string();
         })
         .toggle(lockLabels[skill], &s.locked,
-                "Keep the current level and progress between sessions. Changing a value here also changes what is held.",
+                "Keep the current level and progress between sessions. Changing a value here updates what's kept.",
                 [=] { toggle(who, skill); });
 }
 } // namespace
@@ -257,8 +257,8 @@ int buildMenu() {
                 addSkill(m, who, training::Strength, str);
                 addSkill(m, who, training::Cardio, card);
                 addSkill(m, who, training::Focus, focus);
-                m.action("Max Out Training", "Strength, cardio and focus at level 4, the highest the workouts give, with "
-                         "their progress at zero. Max health and stamina go up with them.", [who] { maxOut(who); });
+                m.action("Max Out Training", "Strength, cardio and focus to level 4, the highest workouts give. Max "
+                         "health and stamina rise with them.", [who] { maxOut(who); });
             } else {
                 m.info("Training data is not ready.", getGameVersion() != KEROSENE_GAME_BUILD
                                                           ? "Training levels require GTA VI game build 1.0.2.1."

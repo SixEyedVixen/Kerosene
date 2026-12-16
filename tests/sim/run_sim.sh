@@ -65,6 +65,31 @@ KEROSENE_SIM_ROOT="$PWD/run_drive/" KEROSENE_SIM_DRIVE=1 ./sim
 # Delete Current Vehicle keeps trying (0.11.1, #112).
 rm -rf run_delete && mkdir -p run_delete/mods/Kerosene && cp -r ../../data/* run_delete/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_delete/" KEROSENE_SIM_DELETE=1 ./sim
+# Text boxes, Search All and Favorites (0.13.0): two sessions on one folder.
+rm -rf run_quick && mkdir -p run_quick/mods/Kerosene && cp -r ../../data/* run_quick/mods/Kerosene/
+KEROSENE_SIM_ROOT="$PWD/run_quick/" KEROSENE_SIM_QUICK=1 ./sim
+KEROSENE_SIM_ROOT="$PWD/run_quick/" KEROSENE_SIM_QUICK=2 ./sim
+# Fix Game Weather (0.13.0): a stand-in game image (season, locks, holds, the patch); a release build has no Snow on the
+# Ground. Then the same with Snow on the Ground built in, as a lab build has it (-DKEROSENE_SNOW_GROUND: the snow cover settings).
+rm -rf run_wfix && mkdir -p run_wfix/mods/Kerosene && cp -r ../../data/* run_wfix/mods/Kerosene/
+KEROSENE_SIM_ROOT="$PWD/run_wfix/" KEROSENE_SIM_WFIX=1 ./sim
+g++ -std=c++17 -O1 -w -DKEROSENE_SNOW_GROUND -Ishim -I"$VICEHOOK/sdk/inc" -I../../src sim.cpp training_test.cpp hashspawn_test.cpp addons_test.cpp bodyshape_test.cpp dump_test.cpp ../../src/*.cpp -o sim_ground
+rm -rf run_wfix && mkdir -p run_wfix/mods/Kerosene && cp -r ../../data/* run_wfix/mods/Kerosene/
+KEROSENE_SIM_ROOT="$PWD/run_wfix/" KEROSENE_SIM_WFIX=1 ./sim_ground
+rm -rf run_wfix sim_ground
+rm -rf run_quick
+# The weapon catalog (0.13.0, #17): every weapon of the game's item catalog, categories, makers, unique variants, search.
+rm -rf run_weapons && mkdir -p run_weapons/mods/Kerosene && cp -r ../../data/* run_weapons/mods/Kerosene/
+KEROSENE_SIM_ROOT="$PWD/run_weapons/" KEROSENE_SIM_WEAPONS=1 ./sim
+rm -rf run_weapons
+# Spawner > Item Spawner (0.13.0, #17): the item catalog, what you have, giving, Missing Only, the collection, search.
+rm -rf run_items && mkdir -p run_items/mods/Kerosene && cp -r ../../data/* run_items/mods/Kerosene/
+KEROSENE_SIM_ROOT="$PWD/run_items/" KEROSENE_SIM_ITEMS=1 ./sim
+rm -rf run_items
+# Weapons > Customize Weapons (0.13.0, #195): parts fitted under the base part, needs, finishes, setups saved and put back.
+rm -rf run_wmods && mkdir -p run_wmods/mods/Kerosene && cp -r ../../data/* run_wmods/mods/Kerosene/
+KEROSENE_SIM_ROOT="$PWD/run_wmods/" KEROSENE_SIM_WMODS=1 ./sim
+rm -rf run_wmods
 # NEW tags (0.10.3): two sessions.
 rm -rf run_new && mkdir -p run_new/mods/Kerosene && cp -r ../../data/* run_new/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_new/" KEROSENE_SIM_NEW=1 ./sim
@@ -94,3 +119,7 @@ done
 # Mod Shop, Saved Vehicles, Brake Power, versions (0.11.1).
 rm -rf run_shop && mkdir -p run_shop/mods/Kerosene && cp -r ../../data/* run_shop/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_shop/" KEROSENE_SIM_SHOP=1 ./sim
+# Vehicle Pictures (0.13.0): the game's own pictures, when its store is there (KEROSENE_SIM_TTPF, else skipped).
+rm -rf run_vpic && mkdir -p run_vpic/mods/Kerosene && cp -r ../../data/* run_vpic/mods/Kerosene/
+KEROSENE_SIM_ROOT="$PWD/run_vpic/" KEROSENE_SIM_VPIC=1 ./sim
+rm -rf run_vpic

@@ -50,7 +50,7 @@ INSTALL BY HAND (2 minutes)
 
 3. Open the "mods" folder in this zip and copy EVERYTHING in it into that folder:
 
-      ViceHook.dll        the script hook Kerosene runs on (larp-support build, reports 0.3.3)
+      ViceHook.dll        the script hook Kerosene runs on (ViceHook 0.10.1, larp-support build)
       Kerosene.asi        the menu
       Kerosene\           its data folder (keep the name)
 
@@ -101,7 +101,7 @@ INSTALL BY HAND (2 minutes)
    press Enter, then the key). ViceHook reloads every plugin on Insert; if something else uses
    Insert (OptiScaler's overlay), move it or switch it off in Settings > Hotkeys > Reload Plugins.
 
-   Keyboard: with the menu open only its own keys (arrows, Enter, Backspace, -, numpad) are kept from
+   Keyboard: with the menu open only its own keys (arrows, Enter, Backspace, -, /, =, numpad) are kept from
    the game, so WASD still walks and drives (menu_keys_only=0 in settings.ini keeps the whole
    keyboard, as before). In the driver's seat W and S are always the throttle and brake: where a
    layer leaves them out, Kerosene adds them (keyboard_driving=0 turns that off).
@@ -153,6 +153,11 @@ CONTROLS
    Change a value     Left / Right   (also pages through long lists)
    Select             Enter          (controller: A / cross)
    Back               Backspace or -   (controller: B / circle)
+   Search All         /  (on any page; type, Up / Down, Enter uses a result)
+   Favorites          =  on any row adds it (on a page's row, the page); Shift+= adds the page you're
+                      on; Shift+Up / Down moves one on Favorites
+   In a text box      hold Backspace to keep deleting; Left / Right / Home / End move the caret,
+                      Ctrl+Backspace takes a word, Ctrl+A / C / X / V
    Ghost Observer     F9
    Noclip             F11
    First Person       F5

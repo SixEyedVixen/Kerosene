@@ -240,8 +240,8 @@ std::string describe(const Saved& s) {
 int g_page = -1, g_saveAs = -1, g_rename = -1, g_delete = -1;
 
 void buildPage(ui::Menu& m) {
-    m.action("Save Current Vehicle", util::fmt(i18n::tr("Saves the vehicle you're in, exactly as it is (model, version, paint, wrap, "
-             "every part, wheels and tires), into the first free slot of %d. You name it.").c_str(), slots()),
+    m.action("Save Current Vehicle", util::fmt(i18n::tr("Saves the vehicle you're in exactly as it is (paint, parts, "
+             "wheels...) in the first free slot of %d. You name it.").c_str(), slots()),
              [] { saveInto(0, true); });
     m.link("Save Current As...", g_saveAs, "Saves the vehicle you're in into a slot you pick, replacing what's there.");
     util::Ini ini;

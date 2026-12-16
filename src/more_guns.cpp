@@ -631,10 +631,6 @@ void rows(ui::Menu& m) {
             .real("Rapid Fire Speed", &g_rapidMult, 1.5f, 10.f, 0.5f, "%.1fx",
                   "How many times faster Rapid Fire makes a gun fire (the shortest gap between shots is 0.03 s). Applied to "
                   "the gun in your hands at once.", [] { g_rapidNext = 0; }).exp()
-            .toggle("No Bullet Spread", &g_noSpread,
-                    "Shots go where the crosshair points: the random spread of each shot is taken away. It changes the game's shot code for every shooter, so NPC "
-                    "shots lose their spread too. Off puts the game's code back. Game build 1.0.2.1 only.",
-                    [] { spreadChanged(); }).exp().noSave()
             .toggle("Gun Light / Laser", &g_light,
                     "Switches on the flashlight or laser of each gun you take out, if it has one. Off puts the gun in your "
                     "hands back the way it was. Game build 1.0.2.1 only.", [] { lightChanged(); }).exp().noSave()
@@ -643,7 +639,7 @@ void rows(ui::Menu& m) {
                     "Game build 1.0.2.1 only.", [] { cycleAmmo(); }).exp()
             .val([] { return ammoInfo(); });
     }
-    m.link("Weapon Tweaks", page, "Rapid fire, no bullet spread, the gun's light or laser, its ammo type.").exp();
+    m.link("Weapon Tweaks", page, "Rapid fire, the gun's light or laser, its ammo type.").exp();
 }
 
 namespace {

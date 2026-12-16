@@ -1182,8 +1182,8 @@ int g_settingsId = -1, g_limitsId = -1;
 void rebuildPage(ui::Menu& m) {
     const std::vector<Addon*> list = listed();
     if (list.empty()) {
-        m.info("No addons loaded", "An addon is a plugin in the mods folder that uses Kerosene's addon API. It is found within a "
-               "couple of minutes of the game starting. Settings > Advanced > Addon Settings rescans for it.");
+        m.info("No addons loaded", "Plugins that use Kerosene's addon API show up here a minute or two after the "
+               "game starts. Rescan Addons looks again.");
         return;
     }
     for (Addon* a : list) {
@@ -1207,14 +1207,18 @@ void rebuildLimits(ui::Menu& m) {
     m.integer("Max Queued Events", &g_cfg.maxEvents, 16, 512, 16, "%d", "Events waiting to be delivered on the next frame; more are dropped.", save);
     m.integer("Notification Interval", &g_cfg.notifyMs, 0, 5000, 50, "%d ms", "The least time between two notifications of one addon (0: no limit).", save);
     m.integer("Max Data Entries", &g_cfg.maxData, 100, 10000, 100, "%d", "Vehicles, peds and scenarios one addon may add, each.", save);
-    m.integer("Max Spawned Entities", &g_cfg.maxSpawns, 1, 512, 1, "%d", "Vehicles, peds and objects one addon may have spawned and still there at once. Above that its spawn calls are refused.", save);
+    m.integer("Max Spawned Entities", &g_cfg.maxSpawns, 1, 512, 1, "%d", "How many vehicles, peds and objects one "
+                                                                         "addon can have spawned at once. Past this, "
+                                                                         "its spawns are refused.", save);
     m.integer("Log Lines Per 10 s", &g_cfg.logLines, 5, 500, 5, "%d", "How many log lines one addon may write in 10 seconds.", save);
 }
 
 void rebuildSettings(ui::Menu& m) {
     m.toggle("Addons Enabled", &g_cfg.enabled, "Master switch. Off: every addon is stopped and none is started.", [] { setMaster(); });
-    m.toggle("Save Addon Values", &g_cfg.saveValues, "Remember the values an addon asked to keep (in its folder under mods\\Kerosene\\addons), and give them back next time. Off: they start from the addon's own defaults.", [] { settingsm::save(); });
-    m.action("Rescan Addons", "Look for newly loaded addons now (otherwise Kerosene looks a few times after the game starts, then every 2 minutes).", [] {
+    m.toggle("Save Addon Values", &g_cfg.saveValues, "Keep the values an addon saves and give them back next time. "
+                                                     "Off: it starts from its own defaults.", [] { settingsm::save(); });
+    m.action("Rescan Addons", "Look for new addons now. Kerosene also checks on its own after the game starts, then "
+                              "every 2 minutes.", [] {
         const size_t before = g_addons.size();
         instance::rescan();
         util::notify("Rescan done: %d new addon(s)", int(g_addons.size() - before));

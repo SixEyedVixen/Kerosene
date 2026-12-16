@@ -72,7 +72,7 @@ rem release names what it is: Kerosene.asi's version info must match src\version
 rem build.bat), and ViceHook.dll and its loader must carry ViceHook's (src\version.rc and loader\xinput1_4.rc in
 rem ViceHook's source, from 0.3.5 on the larp-support branch). Windows' own reader checks them, as Properties shows them.
 set "KASI=%~dp0build\Kerosene.asi"
-powershell -NoProfile -Command "$ok = $true; $k = (Get-Item -LiteralPath $env:KASI).VersionInfo; if ($k.ProductName -ne 'Kerosene' -or $k.ProductVersion -ne $env:VER -or $k.FileVersion -ne $env:VER) { Write-Host ('build\Kerosene.asi has the version info [' + $k.ProductName + ' ' + $k.ProductVersion + '], not Kerosene ' + $env:VER + ': build.bat builds it in with rc.exe from the Windows SDK (Desktop development with C++).'); $ok = $false }; foreach ($f in @($env:VICEHOOK_DLL, $env:VICEHOOK_LOADER)) { $v = (Get-Item -LiteralPath $f).VersionInfo; if ($v.ProductName -ne 'ViceHook' -or -not $v.ProductVersion) { Write-Host ($f + ' has no ViceHook version info: build ViceHook from a source that has it (src\version.rc, larp-support).'); $ok = $false } }; if (-not $ok) { exit 1 }" || goto fail
+powershell -NoProfile -Command "$ok = $true; $k = (Get-Item -LiteralPath $env:KASI).VersionInfo; if ($k.ProductName -ne 'Kerosene' -or $k.ProductVersion -ne $env:VER -or $k.FileVersion -ne $env:VER) { Write-Host ('build\Kerosene.asi has the version info [' + $k.ProductName + ' ' + $k.ProductVersion + '], not Kerosene ' + $env:VER + ': build.bat builds it in with rc.exe from the Windows SDK (Desktop development with C++).'); $ok = $false }; foreach ($f in @($env:VICEHOOK_DLL, $env:VICEHOOK_LOADER)) { $v = (Get-Item -LiteralPath $f).VersionInfo; if ($v.ProductName -ne 'ViceHook' -or -not $v.ProductVersion) { Write-Host ($f + ' has no ViceHook version info: build ViceHook from a source that has it (build_vicehook_only.cmd: ACDevkit/vicehook, larp-support).'); $ok = $false } }; if (-not $ok) { exit 1 }" || goto fail
 echo Version info: Kerosene %VER% on Kerosene.asi, ViceHook's on ViceHook.dll and its loader.
 
 rem SDL 3 for the larp zip (sdl3\SDL3.dll): install.bat puts it into larp's bin only when there is none (tools\get_sdl3.cmd).
@@ -130,6 +130,14 @@ rem The .sh files must still be LF after that (Set-Content -NoNewline writes the
 for /r "%~dp0dist" %%S in (*.sh) do (
   powershell -NoProfile -Command "if ([IO.File]::ReadAllText('%%S').Contains([char]13)) { exit 1 }" || (echo %%S got Windows line endings. Nothing was zipped. & goto fail)
 )
+
+rem ---- 3b. Nothing but Kerosene's own files --------------------------------------------------------
+rem ViceMenu (ViceHook's own menu) is never part of Kerosene, and Kerosene.asi is the only plugin a zip carries.
+for %%D in ("%STAGE%" "%LSTAGE%") do (
+  dir /s /b "%%~D\*ViceMenu*" >nul 2>&1 && (echo %%~D has a ViceMenu file in it: ViceMenu is never shipped with Kerosene. Nothing was zipped. & goto fail)
+)
+for /r "%STAGE%" %%A in (*.asi) do if /i not "%%~nxA"=="Kerosene.asi" (echo %%A: Kerosene.asi is the only plugin the zips carry. Nothing was zipped. & goto fail)
+for /r "%LSTAGE%" %%A in (*.asi) do if /i not "%%~nxA"=="Kerosene.asi" (echo %%A: Kerosene.asi is the only plugin the zips carry. Nothing was zipped. & goto fail)
 
 rem ---- 4. Zip -----------------------------------------------------------------------------------
 rem Windows 10 and 11 ship tar.exe, which writes a standard zip.

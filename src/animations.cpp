@@ -87,7 +87,8 @@ void addItems(ui::Menu& m, int group, const std::string& filter) {
         const std::string name = i18n::nameHash("animation", a.hash, a.name);
         const std::string group = i18n::name("category", kGroups[a.group], kGroups[a.group]);
         m.action(name, util::fmt("%s. Scenario 0x%08X.", group.c_str(), h), [h, name] { play(h, name); })
-            .val([h] { return h == g_last ? i18n::tr("Playing") : std::string(); });
+            .val([h] { return h == g_last ? i18n::tr("Playing") : std::string(); })
+            .thing("animation", util::fmt("%08X", h));
     }
 }
 
@@ -109,8 +110,32 @@ int testSearchCount(const char* q) {
 
 int buildMenu() {
     int id = ui::create("Animations", "animations");
+    // Favorites (0.13.0): = on an animation anywhere puts it on Favorites > Animations.
+    favorites::addKind("animation", "Animations", "Your favorite animations: Enter plays one.", [](ui::Menu& m, const std::string& id) {
+        const uint32_t h = uint32_t(strtoul(id.c_str(), nullptr, 16));
+        for (int i = 0; i < kCount; ++i)
+            if (kAnims[i].hash == h) {
+                const size_t before = m.items.size();
+                addItems(m, kAnims[i].group, "");  // its group's rows; keep only this one
+                for (size_t k = before; k < m.items.size(); ++k)
+                    if (m.items[k].thing && m.items[k].thing->id == id) {
+                        ui::Item keep = m.items[k];
+                        m.items.resize(before);
+                        m.items.push_back(std::move(keep));
+                        return true;
+                    }
+                m.items.resize(before);
+                return false;
+            }
+        return false;
+    });
     g_groupMenu = ui::create("Animations", "anim_group");
     g_searchMenu = ui::create("Search Animations", "anim_search");
+    // Search All (0.13.0): animations by name, played as from Search Animations.
+    search::addSource("Animations", [](ui::Menu& m, const std::string& q) { addItems(m, -1, q); }, [](const std::string& q) {
+        ui::get(g_searchMenu).filter = q;
+        ui::push(g_searchMenu);
+    });
 
     ui::get(id).rebuild = [](ui::Menu& m) {
         m.action("Stop Animation", "End the current animation (on whoever \"Play On\" points at).", [] { stop(); });

@@ -773,7 +773,8 @@ void addModelItems(ui::Menu& menu, const std::vector<int>& idx, const std::strin
             .right([key] {
                 g_versionsKey = key;
                 ui::push(g_versionsMenu);
-            }, "Versions");
+            }, "Versions")
+            .thing("vehicle", id);
         if (m.state < 0) menu.na();
     }
 }
@@ -875,6 +876,36 @@ int buildSpawner() {
     int id = ui::create("Vehicle Spawner", "vehicle_spawner");
     g_catMenu = ui::create("Category", "vehicle_category");
     g_searchMenu = ui::create("Search Vehicles", "vehicle_search");
+    vpreview::init();  // the selected vehicle's picture beside the menu (0.13.0)
+    // Favorites (0.13.0): = on a vehicle or a version of it anywhere (a category, a search, Search All) puts it on
+    // Favorites > Vehicles: Enter spawns it as from its category, Right lists every version of it.
+    favorites::addKind("vehicle", "Vehicles", "Your favorite vehicles and versions: Enter spawns one, Right lists its versions.",
+                       [](ui::Menu& m, const std::string& id) {
+        const size_t bar = id.find('|');
+        if (bar == std::string::npos) return false;
+        const uint64_t key = strtoull(id.substr(0, bar).c_str(), nullptr, 16);
+        const std::string setup = id.substr(bar + 1);
+        auto& all = models::list(models::VEHICLES);
+        for (size_t i = 0; i < all.size(); ++i) {
+            if (all[i].key != key || all[i].setup != setup) continue;
+            const bool rej = g_showRejected;
+            g_showRejected = true;  // a favorite stays listed (grayed if the game rejects it)
+            const size_t before = m.items.size();
+            addModelItems(m, std::vector<int>{int(i)}, "");
+            g_showRejected = rej;
+            return m.items.size() == before + 1;
+        }
+        return false;
+    });
+    // Search All (0.13.0): vehicles by name, spawned as from Search Vehicles (Right: every version of it).
+    search::addSource("Vehicles", [](ui::Menu& m, const std::string& q) {
+        std::vector<int> all(models::list(models::VEHICLES).size());
+        for (size_t i = 0; i < all.size(); ++i) all[i] = int(i);
+        addModelItems(m, all, q);
+    }, [](const std::string& q) {
+        ui::get(g_searchMenu).filter = q;
+        ui::push(g_searchMenu);
+    });
 
     ui::get(g_catMenu).rebuild = [](ui::Menu& m) {
         auto& cats = models::categories(models::VEHICLES);
@@ -926,27 +957,21 @@ int buildSpawner() {
     };
 
     ui::get(id).rebuild = [](ui::Menu& m) {
-        m.toggle("Spawn Inside", &g_spawnInside, "Seat you in the driver's seat as soon as it spawns. Off: it appears in the "
-                 "nearest clear spot in front of you.")
-            .toggle("Despawn Previous", &g_despawnPrev, "One spawned vehicle at a time: the one you spawned before is deleted "
-                    "before the next one appears. Sitting in it, it's held still while the new one appears beside it, you're "
-                    "moved into the new one and the old one goes at once. Off: they stay, each in its own clear spot, up to the "
-                    "Spawn Limit.")
+        m.toggle("Spawn Inside", &g_spawnInside, "Puts you in the driver's seat as soon as it spawns. Off: it "
+                 "appears in the nearest clear spot ahead.")
+            .toggle("Despawn Previous", &g_despawnPrev, "One spawned vehicle at a time: the last one is deleted when "
+                    "you spawn another (you're moved over if you're in it). Off: they stay, up to the Spawn Limit.")
             .list("Placement", &g_place, {"Beside You", "On the Road"},
-                  "Where a new vehicle goes. Beside You: the nearest clear spot ahead of you, then beside and behind, like a "
-                  "car park. On the Road (EXP): lined up on the nearest road, facing the traffic, using the game's own road "
-                  "nodes; beside you when there's no clear road spot. Every spot is checked against the vehicles around it.")
-            .toggle(i18n::tr("No Trackers"), &vtrackers::enabled(), i18n::tr("Every vehicle you spawn comes without "
-                    "a tracker, the factory part most police, military and expensive cars have: it's taken off with "
-                    "the game's own remove call and checked again. If it won't come off, a plain spawn gets a "
-                    "tracker-free preset (paint and trim can differ); a police version keeps its look. Vehicle "
-                    "Modifications > Remove Tracker does it for the car you're in."))
+                  "Beside You: the nearest clear spot ahead or around you. On the Road (EXP): lined up on the "
+                  "nearest road, facing traffic.")
+            .toggle(i18n::tr("No Trackers"), &vtrackers::enabled(), i18n::tr("Spawned vehicles come without a "
+                    "tracker. If one won't come off, you get a tracker-free version (paint may differ). Remove "
+                    "Tracker does it for the car you're in."))
             .saveAs("No Trackers")
-            .toggle("No Key Needed", &vnokey::enabled(), "Every vehicle you spawn starts without the Key Cloner, at any point "
-                    "in the story: no \"Clone Key\", the engine starts. Kerosene unlocks it and clears its immobilizer as it "
-                    "appears (and again 1 s and 4 s later). Vehicle > Fuel & Keys > Unlock (No Key) does it for the car you're in.")
-            .integer("Spawn Limit", &g_limit, 2, 50, 1, "%d", "With Despawn Previous off: the most spawned vehicles kept. "
-                     "Spawning one more deletes the oldest (never the one you're in).")
+            .toggle("No Key Needed", &vnokey::enabled(), "Spawned vehicles start without the Key Cloner, at any "
+                    "point in the story: no \"Clone Key\", the engine just starts.")
+            .integer("Spawn Limit", &g_limit, 2, 50, 1, "%d", "With Despawn Previous off: how many spawned vehicles "
+                     "are kept. The oldest goes first (never the one you're in).")
             .action("Delete Last Spawned", "Remove the last vehicle you spawned.", [] { deleteVehicleJob(g_last, g_lastName); })
             .val([] { return game::exists(g_last) ? g_lastName : std::string(); })
             .action("Delete All Spawned", "Remove every vehicle this spawner made that's still in the world.", [] { deleteAllSpawned(); })
@@ -954,8 +979,7 @@ int buildSpawner() {
             .link("Search All Vehicles", g_searchMenu, "Find any vehicle by name.")
 
             .action("Spawn by Model Name...",
-                    "Type an internal model name exactly as in the game files (e.g. banshee), or a 64-bit key (0x...) "
-                    "from the ViceHook console's GET_ENTITY_MODEL veh.", [] {
+                    "Type a model name exactly as in the game files (e.g. banshee), or a 64-bit key (0x...).", [] {
                 ui::textInput("Model name or 0x key:", "", [](const std::string& typed) {
                     std::string s = util::trim(typed);
                     if (s.empty()) return;
@@ -979,6 +1003,11 @@ int buildSpawner() {
              })
                 .val([n] { return util::fmt("%d", n); });
         }
+        m.toggle("Vehicle Pictures", vpreview::enabled(), "Shows the selected vehicle's own picture from the game in "
+                 "a card beside the menu. Read from the game's files; nothing downloaded. Same as Settings > "
+                 "Appearance > Picture Previews.", [] { settingsm::save(); })
+            .noSave()
+            .markNew("0.13.0");
         m.toggle("Show Rejected Models", &g_showRejected, "Also list names the game rejected (for research: they can't spawn).", [] { ui::refresh(); })
             .info("Models Checked", "Vehicles are checked in the background against the running game.",
                   [] { return util::fmt("%d / %zu", models::checked(models::VEHICLES), models::list(models::VEHICLES).size()); });
@@ -1004,14 +1033,12 @@ int buildOptions() {
     for (int sub : {perfM, jumpM, protM, fuelM}) ui::get(sub).rememberAs = "vehicle_options";
     const int mods = vcustom::buildMenu([](ui::Menu& m) {
         m
-        .action(i18n::tr("Next Preset"), i18n::tr("Puts the next of the game's presets for the car you're in: paint and trim on a plain car (a "
-                "Lowline has 4), department and livery on a police car (a police Lowline has 6). Add Current Vehicle to List "
-                "keeps the one you pick."), [] { cycleVersion(+1); })
+        .action(i18n::tr("Next Preset"), i18n::tr("Puts the game's next preset on your car: paint and trim, or "
+                "department and livery on police cars. Add Current Vehicle to List keeps the one you like."), [] { cycleVersion(+1); })
         .val([] { return g_versionText; })
         .action(i18n::tr("Previous Preset"), i18n::tr("The one before."), [] { cycleVersion(-1); })
-        .action(i18n::tr("Remove Tracker"), i18n::tr("Takes the tracker off the car you're in (any car: one you spawned, stole or own) with the "
-                "game's own remove call, then checks it. Its look stays as it is. Value: what the game says is in the "
-                "tracker slot now (? when this build can't read it)."), [] {
+        .action(i18n::tr("Remove Tracker"), i18n::tr("Takes the tracker off the car you're in (spawned, stolen or "
+                "owned) and checks it. Its look doesn't change."), [] {
             Vehicle v = needVehicle();
             if (v.valid()) vtrackers::watch(v, true, std::string(), true);
         })
@@ -1025,10 +1052,8 @@ int buildOptions() {
             return s_text;
         })
         // 0.11.0, from Gamen0ut's #70: the siren parts every police preset shares, put on with the game's add routine.
-        .action("Police Siren", "Gives the vehicle you're in a police siren, lights and sound: the horn turns it on and off, "
-                "as in a police car. Works on cars and motorbikes, and its look doesn't change. It stays on that vehicle. The "
-                "first time in a session Kerosene looks for the game's siren parts (up to a few seconds). Game build 1.0.2.1 "
-                "only.", [] {
+        .action("Police Siren", "Gives your car or bike a police siren and lights; the horn turns it on and off. The "
+                "first use each session takes a few seconds. Build 1.0.2.1 only.", [] {
             Vehicle v = needVehicle();
             if (v.valid()) siren::add(v);
         })
@@ -1046,23 +1071,22 @@ int buildOptions() {
             Vector3 r = ENTITY::GET_ENTITY_ROTATION(v, 2);
             ENTITY::SET_ENTITY_ROTATION(v, game::vec(0, 0, r.z), 2, TRUE);
         })
-        .link("Mod Shop", shop, "Every slot the vehicle you're in has and every part the game lists for it, named: engine, "
-              "brakes, gearbox, body kit, rims, tires, liveries, lights, tints, interior... Full Upgrade, Random Look, Back "
-              "to Stock, and parts no shop sells for it.")
+        .link("Mod Shop", shop, "Every slot and part the game lists for the vehicle you're in: engine, brakes, body "
+              "kit, rims, liveries, lights... Full Upgrade, Random Look and Back to Stock too.")
         .markNew("0.11.1")
-        .link("Wheels & Tires", wheels, "Rims and tires, wheel and rim size, width, camber, track width, offset, ride height, "
-              "tire grip, sidewall and tread; Bulletproof Tires.")
+        .link("Wheels & Tires", wheels, "Rims, tires, wheel size, width, camber, ride height, tire grip and more; "
+              "Bulletproof Tires.")
         .markNew("0.11.1")
-        .link("Saved Vehicles", saved, "Save the vehicle you're in exactly as it is (model, version, paint, wrap, every part, "
-              "wheels and tires) and spawn it again any time. 10 slots, up to 200.")
+        .link("Saved Vehicles", saved, "Save the vehicle you're in exactly as it is (paint, parts, wheels...) and "
+              "spawn it again any time. 10 slots, up to 200.")
         .val([] { return vsaved::usedText(); })
         .markNew("0.11.1")
-        .link("Auto Drive", autoDrive, "Your vehicle drives itself to the waypoint, a saved location or a named place, or cruises "
-              "around: speed, driving style, hotkey.")
+        .link("Auto Drive", autoDrive, "Your vehicle drives itself to the waypoint, a saved spot or a named place, "
+              "or cruises around.")
         .val([] { return vautodrive::active() ? i18n::tr("Driving") : std::string(); })
-        .link("Vehicle Modifications", mods, "Custom paint in any colour, the game's presets for the car (police and taxi "
-              "versions too), the tracker, a police siren, nitrous.")
-        .link("Performance", perfM, "Engine power, top speed, Grip (a downforce), Max Performance, a speed boost and a dead stop.")
+        .link("Vehicle Modifications", mods, "Custom paint in any color, the game's presets (police and taxi "
+              "versions too), the tracker, a police siren and nitrous.")
+        .link("Performance", perfM, "Engine power, top speed, grip, Max Performance, a speed boost and a dead stop.")
         .link("Vehicle Jump", jumpM, "The vehicle you drive hops 1-10 m on a key you pick, the same height on a bike or a truck.")
         .link("Protection & Repair", protM, "Indestructible, kept repaired, and fixed tyres.")
         .val([] { return g_god ? i18n::tr("Indestructible") : std::string(); })
@@ -1084,19 +1108,16 @@ int buildOptions() {
             if (g_power == 0 && v.valid()) VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(v, 1.0f);
         })
         .integer("Top Speed Boost", &g_topSpeed, 0, 100, 5, "+%d%%",
-                 "Raises the top speed by this percentage, in every vehicle you get into (checked in game with the "
-                 "Speedometer's peak speed).", [] {
+                 "Raises top speed by this percentage in every vehicle you drive.", [] {
             Vehicle v = game::vehicle();
             if (v.valid()) VEHICLE::MODIFY_VEHICLE_TOP_SPEED(v, float(g_topSpeed));
         })
         .list("Brake Power", &g_brake, std::vector<std::string>(std::begin(kBrakeNames), std::end(kBrakeNames)),
-              "Stronger brakes for the vehicle you drive: 2x, 3x, 5x or 10x the stopping power, or Instant (a dead stop "
-              "the moment you brake). Braking is the left trigger or S, while rolling forward; reversing is left alone. "
-              "Not on boats, aircraft or trailers.")
+              "Stronger brakes for the vehicle you drive: 2x to 10x, or Instant (a dead stop). Reversing isn't "
+              "affected. Not on boats, aircraft or trailers.")
         .markNew("0.11.1")
-        .real("Grip", &g_grip, 1.0f, 5.0f, 0.5f, "%.1fx", "Holds the vehicle you drive to the road: a downforce like heavier gravity "
-              "that grows with speed (full from about 72 km/h), for more grip in corners and less rolling over. 1x is stock; "
-              "3x works well, 5x is a lot. Never in the air, in water or upside down, and not on boats, aircraft or trailers.")
+        .real("Grip", &g_grip, 1.0f, 5.0f, 0.5f, "%.1fx", "Presses the vehicle you drive onto the road for more grip "
+              "and less rolling over, growing with speed. 1x is stock, 3x works well. Not on boats or aircraft.")
         .markNew("0.11.0")
         .action("Max Performance", "Engine x5, +40% top speed, indestructible, repaired.", [] {
             Vehicle v = needVehicle();
@@ -1118,9 +1139,8 @@ int buildOptions() {
         });
     more_vehicle::performanceRows(ui::get(perfM));
     ui::get(jumpM)
-        .action("Vehicle Jump", "The vehicle you drive hops straight up to Vehicle Jump Height, keeping its speed: the same height on "
-                "a bike or a truck. From the ground, for the driver, once a second; not on boats, aircraft or trailers. Pick a "
-                "key in Vehicle Jump Key to jump while driving.", [] {
+        .action("Vehicle Jump", "The vehicle you drive hops up to Vehicle Jump Height, keeping its speed. Once a "
+                "second, from the ground. Set Vehicle Jump Key to use it while driving.", [] {
             std::string why;
             if (vehicleJump(util::now(), &why) == VJumpNo::Other) util::notify("%s", why.c_str());
         })
@@ -1128,9 +1148,8 @@ int buildOptions() {
         .real("Vehicle Jump Height", &g_vjumpHeight, 1.0f, 10.0f, 0.5f, "%.1f m", "How high Vehicle Jump lifts the vehicle, in "
               "metres (3 m clears a car).")
         .markNew("0.11.0")
-        .action("Vehicle Jump Key", "The key that makes the vehicle you drive hop. Press this, then the key you want (Esc: "
-                "no key; Backspace cancels), or hold one pad button and press another (B alone cancels); also in Settings "
-                "> Hotkeys. No key until you pick one; Right clears it.",
+        .action("Vehicle Jump Key", "The key that makes your vehicle hop. Press this, then a key, or hold one pad "
+                "button and press another. Esc: no key. Right clears it.",
                 [] { settingsm::rebindHotkey(ui::Hotkey::VehicleJump); })
         .val([] { return settingsm::hotkeyValue(ui::Hotkey::VehicleJump); })
         .right([] { settingsm::clearHotkey(ui::Hotkey::VehicleJump); }, "Clear Hotkey")
@@ -1144,8 +1163,8 @@ int buildOptions() {
                 VEHICLE::SET_VEHICLE_TYRES_CAN_BURST(v, TRUE);
             }
         })
-        .toggle("Auto Repair", &g_autoRepair, "Keeps the vehicle you're in repaired: fixed as soon as it takes damage (an "
-                "undamaged car is left alone, so turrets and fitted parts stay as they are).")
+        .toggle("Auto Repair", &g_autoRepair, "Repairs the vehicle you're in as soon as it takes damage. An "
+                "undamaged car is left alone.")
         .action("Fix Tyres", "Repair every tyre.", [] {
             Vehicle v = needVehicle();
             if (v.valid()) for (int t = 0; t < 8; ++t) VEHICLE::SET_VEHICLE_TYRE_FIXED(v, t);
@@ -1167,10 +1186,10 @@ int buildOptions() {
             if (now >= s_next || v != s_v) { s_next = now + 0.5; s_v = v; s_text = vfuel::status(v); }
             return s_text;
         })
-        .toggle("Infinite Fuel", &vfuel::infinite(), "The vehicle you're in never runs out of fuel: its tank is kept full "
-                "(any vehicle you get into while this is on). Off: it burns fuel again from where it is.")
-        .action("Unlock (No Key)", "Lets you start the car you're in without the Key Cloner: unlocks it and clears its "
-                "immobilizer, so \"Clone Key\" goes away and the engine starts. Works on any car, at any point in the story.", [] {
+        .toggle("Infinite Fuel", &vfuel::infinite(), "Keeps the tank full in any vehicle you get into. Off: it burns "
+                "fuel again.")
+        .action("Unlock (No Key)", "Unlocks the car you're in and clears its immobilizer, so you can start it "
+                "without the Key Cloner. Any car, any point in the story.", [] {
             Vehicle v = needVehicle();
             if (!v.valid()) return;
             if (!vnokey::supported()) return util::notify("Unlock needs natives this game build doesn't have");

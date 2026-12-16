@@ -12,8 +12,9 @@ How Kerosene is built and where its data comes from. For install and use, see th
 | `vehicles_saved.ini` | Saved Vehicles (0.11.1): `count=N` (10 to 200), `slot.N=name|model|key|kit|preset|dirt|slot:part,...|part,...` (hex) |
 | `vehicles_captured.txt` | vehicles added with Add Current Vehicle to List: `Captured|model|0xKEY|preset=0x...;items=0x...,...;kind=police` (0.9.2; older ones may still be at the end of `vehicles.txt`) |
 | `bookmarks.txt` | `name|x|y|z|heading` |
-| `spawn_by_hash.ini` | Spawner > Spawn by Hash's Recent (0.12.0): `recent.N=<type>|0x<hash>|<name>`, newest first, 20 at most (type: 1 vehicle, 2 ped, 3 object, 4 clothing, 5 part, 6 weapon, 7 preset) |
+| `spawn_by_hash.ini` | Spawner > Spawn by Hash's Recent (0.12.0): `recent.N=<type>|0x<hash>|<name>`, newest first, 20 at most (type: 1 vehicle, 2 ped, 3 object, 4 clothing, 5 part, 6 weapon, 7 preset, 8 inventory item (0.13.0)) |
 | `training.ini` | Training Levels' locks (0.12.0): `jason.` / `lucia.` + `strength.` / `cardio.` / `focus.` + `level`, `points`, `sessions` (levels from 0), only for a skill that's locked |
+| `items.txt` | the Item Spawner's list (0.13.0, `tools/re/gen_items.py`), for reading: `0xHASH|name|category|group` (1,627 items of the game's item catalog); the menu uses `src/items_catalog.inc` |
 | `objects.txt` | the Spooner's object names (0.12.0, Kyuhl's #106): `category|model name`, about 4,800 read from the running game (not every object: the game's name lists are obfuscated) |
 | `sandbox_state.ini` | what the Sandbox made (0.12.0, Gamen0ut's #174): `pid`, `count`, `e<N>=<handle>:<handle>` (hex), `fxcount`, `fx<N>`; deleted after a hot reload in the same run of the game (same `pid`), else cleared |
 | `loadouts.txt` | your loadouts: `name|weapon hash,weapon hash,...` (hex), written by Weapons > Loadouts |
@@ -53,7 +54,18 @@ hook, for files not yet moved), one file per feature area, `i18n.cpp` (translati
 `docs/ADDONS.md`; 0.10.0, by NaVAWU), `bodyshape.cpp` (Wardrobe > Body Shape: body controls, size and a
 hook on the game's skeleton posing for face, fit, bounce and standing; 0.10.0, from the Modmee Character Editor, KLVS
 and Z-ROX), `keybinds.cpp` (Settings > Key Bindings: any key, combination or pad combo runs a menu row with the menu
-closed, through `ui::pickRow` / `ui::runRow`; 0.11.0, from Gamen0ut's #109), `main.cpp` (entry, two script fibers). Features on the
+closed, through `ui::pickRow` / `ui::runRow`; 0.11.0, from Gamen0ut's #109), `favorites.cpp` and `search.cpp` (0.13.0:
+Favorites and Search All, on the menu engine alone: rows named by `ui::RowRef`, found with `ui::findRef`, reached with
+`ui::goToRef`; a module offers its things by name to Search All with `search::addSource`, made by its own row code),
+`weapons.cpp` (0.13.0: the weapon catalog from `src/weapons_catalog.inc`, which `tools/re/gen_weapons.py` writes from the
+game's item catalog with the locale keys; `research/weapons/CATALOG.md`; simulator `KEROSENE_SIM_WEAPONS=1`),
+`items.cpp` (0.13.0: the Item Spawner, from `src/items_catalog.inc`, which `tools/re/gen_items.py` writes from the game's
+item catalog with the locale keys; `research/items/CATALOG.md`; simulator `KEROSENE_SIM_ITEMS=1`, `items::simGive` stands in
+for the game's give), `inventory.cpp` (0.13.0: a story character's inventory walked, `namespace inv`, shared by the weapons
+page and the Item Spawner),
+`weatherfix.cpp` (0.13.0: Fix Game Weather, the game's own stuck weather on 1.0.2.1: every address it uses checked
+against the instruction that uses it; `research/weather/FIX-NOTES.md`; simulator `KEROSENE_SIM_WFIX=1` on a stand-in image),
+`main.cpp` (entry, two script fibers). Features on the
 engine can't call natives at all; `src/ENGINE.md` explains moving a feature, adding a build or swapping the hook,
 and `python tools/check_layers.py` shows how far the move has got. Slow work (spawning, model loading, ground
 probing) runs on a second fiber so the menu never freezes. `tests/sim` runs the whole plugin against a
@@ -143,7 +155,7 @@ first), and PowerShell is called with `-NoProfile -NonInteractive -Command` only
   line endings (`.gitattributes`; release.bat refuses them otherwise). In game, `src/wine.cpp` is everything that
   differs under Wine and Proton; it does nothing on Windows. `KEROSENE_SIM_WINE_RUN` in the simulator covers it.
 - Research folders: `research\larp` (running ViceHook and Kerosene under larp / CNF), `research\cash` (wallet), `research\map` (fog of war: the game's one fog map behind Reveal Map, 0.10.1; `BLIPS.md` and `blip_styles.txt` are the game's blip styles and icons behind Game Minimap Blips, decoded by `tools\re\blips\blip_styles.py`),
-  `research\wardrobe` (the game's MetaPed look, its 241 categories, Take Off Everything and how a piece is put on and taken off in place), `research\camera` (the game's first-person view: the camera component, its fields and how Kerosene finds it), `research\weapons` (how a give lands, the carry limits and classes, and how Loadouts swap without drops), `research\wardrobe` (outfit natives, what works and the leads), `research\paint` (vehicle paint and parts, N/A), `research\relationships` (ped attitudes and wanted tuning, untested), `research\visuals` (how the overlay draws
+  `research\wardrobe` (the game's MetaPed look, its 241 categories, Take Off Everything and how a piece is put on and taken off in place), `research\camera` (the game's first-person view: the camera component, its fields and how Kerosene finds it), `research\weapons` (how a give lands, the carry limits and classes, and how Loadouts swap without drops; CATALOG.md: every weapon and unique variant; MODS.md: parts, finishes and how a part is fitted in game; DATA.md: stats, the game's builds, finish colours and slot names; NOTES.md: the stats block and recoil, from Gamen0ut's #242), `research\wardrobe` (outfit natives, what works and the leads), `research\paint` (vehicle paint and parts, N/A), `research\relationships` (ped attitudes and wanted tuning, untested), `research\visuals` (how the overlay draws
   and captures, what ESP is built on, what's next).
   0.10.1 adds `research\criminal` and `research\temperament` (Criminal Profile: the condition behind Irredeemable, and the
   score with its bands and setter), `research\relationship` (Jason and Lucia's relationship and its range),

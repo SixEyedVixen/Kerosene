@@ -1175,7 +1175,9 @@ int buildMenu() {
     const int pedM = ui::create("Ped ESP");
     ui::get(pedM)
         .toggle("Show Peds", &S.ped, "Boxes, labels and health over the peds around you that pass the filters below.", sv)
-        .integer("Max Distance", &S.pedDist, 10, 500, 10, "%d m", "Peds further away are not drawn. The game only has peds loaded within a few hundred metres, so very far settings find no more.", sv)
+        .integer("Max Distance", &S.pedDist, 10, 500, 10, "%d m", "Peds farther than this aren't drawn. The game "
+                                                                  "only loads peds within a few hundred metres "
+                                                                  "anyway.", sv)
         .integer("Max Peds Drawn", &S.pedMax, 1, 64, 1, "%d", "Only the nearest this many are drawn.", sv)
         .toggle("Police & Law", &S.pedCat[POLICE], "Show police, security and other law peds.", sv)
         .toggle("Gangs", &S.pedCat[GANG], "Show gang members.", sv)
@@ -1245,9 +1247,10 @@ int buildMenu() {
         const int page = ui::create(kMmKinds[k].title);
         ui::get(page)
             .list("Style", &L.style, styles,
-                  "The game's own blip style: its colour, size and default icon (colours as the game's blip data has them).", sv)
+                  "The game's own blip style: its color, size and default icon.", sv)
             .list("Icon", &L.icon, icons,
-                  kMmKinds[k].vehicle ? "The icon on the map. Car, Boat, Plane picks by the vehicle's type. Style's Own keeps the style's."
+                  kMmKinds[k].vehicle ? "The icon on the map. Car, Boat, Plane picks by vehicle type; Style's Own "
+                                        "keeps the style's icon."
                                       : "The icon on the map. X is the game's dead-ped icon. Style's Own keeps the style's.", sv)
             .toggle("Pulse", &L.pulse, "The blip pulses (the game's blip_modifier_pulse_forever; not yet tested in game).", sv).exp();
         ui::get(lookM).link(kMmKinds[k].title, page, kMmKinds[k].desc, {});
@@ -1261,24 +1264,26 @@ int buildMenu() {
         });
     }
     ui::get(lookM).integer("Blip Size", &S.mmSize, 50, 200, 10, "%d%%",
-                           "Size of all of Kerosene's blips (SET_BLIP_SCALE; not yet tested in game). 100% is each style's own size.",
+                           "Size of all Kerosene's blips. 100% is each style's own size.",
                            refreshed).exp();
 
     const int mmM = ui::create("Game Minimap Blips");
     ui::get(mmM)
         .toggle("Show On Game Minimap", &S.mm,
-                "Puts the peds and vehicles around you on the game's own minimap and pause map, as the game's blips, "
-                "following them. Uses the Ped ESP and Vehicle ESP type filters. They are part of the game's picture: "
-                "Hide From Capture can't hide them, Clean Recording Mode takes them off.", sv).exp()
-        .toggle("Peds", &S.mmPeds, "A blip on each ped that passes the Ped ESP type filters. Peds in a vehicle show as the vehicle's blip while Vehicles is on.", sv)
-        .toggle("Vehicles", &S.mmVehicles, "A blip on each vehicle that passes the Vehicle ESP filters (not yours), coloured by its driver: police, hostile.", sv)
+                "Puts nearby peds and vehicles on the game's minimap and pause map, using the ESP filters. Hide From "
+                "Capture can't hide these; Clean Recording Mode does.", sv).exp()
+        .toggle("Peds", &S.mmPeds, "A blip on each ped that passes the Ped ESP filters. Peds in vehicles show as the "
+                                   "vehicle's blip when Vehicles is on.", sv)
+        .toggle("Vehicles", &S.mmVehicles, "A blip on each vehicle that passes the Vehicle ESP filters (not yours), "
+                                           "colored by its driver.", sv)
         .toggle("Dead Peds", &S.mmDead, "Dead peds get the Dead look (an X) instead of disappearing.", sv)
         .toggle("Wrecked Vehicles", &S.mmWrecks, "Destroyed vehicles get the Wrecked Vehicles look.", sv)
         .toggle("Only Hostile Peds", &S.mmHostileOnly, "Only peds fighting you.", sv)
         .list("Range", &S.mmRange, names(kRangeNames, 4), "How far from you blips are kept.", sv)
         .integer("Max Ped Blips", &S.mmMaxPeds, 1, 40, 1, "%d", "The nearest this many peds get a blip.", sv)
         .integer("Max Vehicle Blips", &S.mmMaxVehs, 1, 30, 1, "%d", "The nearest this many vehicles get a blip.", sv)
-        .link("Blip Look", lookM, "Style (colour) and icon for people, police, hostile, bodyguards, dead, and each kind of vehicle.")
+        .link("Blip Look", lookM, "Blip color and icon for people, police, enemies, bodyguards, the dead and each "
+                                  "kind of vehicle.")
         .info("Blips On The Map", "How many blips Kerosene has on the game's map now.",
               [] { return S.mm ? util::fmt("%d", int(g_mm.size())) : i18n::tr("Off"); })
         .action("Refresh Blips", "Takes Kerosene's blips off the map; they come back on the next scan.", [] { mmClear(); });
@@ -1311,7 +1316,7 @@ int buildMenu() {
         .list("Speed Units", &S.infoUnits, names(kUnitNames, 2), "mph or km/h.", sv)
         .toggle("Game Time", &S.infoTime, "The in-game clock.", sv)
         .toggle("FPS", &S.infoFps, "Frames per second.", sv)
-        .toggle("Wanted Level", &S.infoWanted, "Your stars. EXP: the engine reads them with the player index, which the native table disputes; compare with the HUD.", sv).exp()
+        .toggle("Wanted Level", &S.infoWanted, "Your wanted stars. EXP: may not match the HUD; compare them.", sv).exp()
         .toggle("Nearby Counts", &S.infoCounts, "Peds and vehicles within the ESP distances that pass the filters.", sv);
 
     const int styleM = ui::create("Colours & Style");
@@ -1338,8 +1343,8 @@ int buildMenu() {
     const int recM = ui::create("Recording & Capture");
     ui::get(recM)
         .toggle("Hide From Capture", &S.hideCapture,
-                "You still see the menu and visuals, but screen recordings, display capture (OBS), screenshots and screen "
-                "sharing don't. Windows 10 2004 or later. OBS Game Capture never records Kerosene anyway: it draws in its own window.",
+                "Screen recordings, OBS, screenshots and screen sharing won't show the menu or visuals, but you "
+                "still see them. Windows 10 2004 or later.",
                 [] { ui::hideFromCapture(S.hideCapture); save(); })
         .exp()
         .val([] {
@@ -1348,7 +1353,7 @@ int buildMenu() {
             return i18n::tr(st == 1 ? "Hidden" : st == -1 ? "Refused" : "Waiting");
         })
         .toggle("Show In Clean Mode", &S.showInClean,
-                "Keep drawing the visuals while Clean Recording Mode is on. Use it with Hide From Capture, or they will be recorded.", sv)
+                "Keep drawing visuals in Clean Recording Mode. Use with Hide From Capture, or they'll be recorded.", sv)
         .info("Clean Recording Mode", "Hides everything Kerosene draws (menu closed). Switch it with its hotkey or in Creator & Freecam.",
               [] { return i18n::tr(ui::settings.cleanMode ? "On" : "Off") + "  (" + ui::keyName(ui::hotkey(ui::Hotkey::CleanMode)) + ")"; });
 

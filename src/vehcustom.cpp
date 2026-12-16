@@ -217,15 +217,15 @@ int buildMenu(const std::function<void(ui::Menu&)>& afterPaint) {
     for (const Preset& p : kPresets) presets.emplace_back(p.name);
     ui::get(paintM)
         .list("Paint Colour", &g_preset, presets,
-              "Paints the vehicle you're in: the nearest of the game's own paints to this colour, on at once. Sets the "
-              "Primary sliders too.", [] {
+              "Paints your vehicle with the game's closest paint to this color, at once. Also sets the Primary "
+              "sliders.", [] {
             const Preset& p = kPresets[size_t(g_preset) % std::size(kPresets)];
             g_rgb[0] = p.r, g_rgb[1] = p.g, g_rgb[2] = p.b;
             paint(true, false, false);
         })
         .quietRestore()  // the colours come back, but nothing is painted by itself at a start (Remember Options)
-        .toggle("Live Paint", &g_live, "On: every change of a colour below goes on the car at once. Off: pick the colours, "
-                "then Apply Paint.")
+        .toggle("Live Paint", &g_live, "On: color changes below go on the car at once. Off: pick colors, then Apply "
+                "Paint.")
         .integer("Primary Red", &g_rgb[0], 0, 255, 5, "%d", "The primary colour's red.", [] { live(true); })
         .quietRestore()
         .integer("Primary Green", &g_rgb[1], 0, 255, 5, "%d", "The primary colour's green.", [] { live(true); })
@@ -238,14 +238,14 @@ int buildMenu(const std::function<void(ui::Menu&)>& afterPaint) {
         .quietRestore()
         .integer("Secondary Blue", &g_rgb[5], 0, 255, 5, "%d", "The secondary colour's blue.", [] { live(false); })
         .quietRestore()
-        .action("Apply Paint", "Puts both colours on the vehicle you're in: each the nearest of the game's own paints (about "
-                "4,000 in 1.0.2.1), fitted the way the mod shop fits them.", [] { paint(true, true, true); })
+        .action("Apply Paint", "Puts both colors on your vehicle, each matched to the closest of the game's ~4,000 "
+                "paints, as the mod shop would.", [] { paint(true, true, true); })
         .action("Secondary Same As Primary", "Copies the primary colour to the secondary, and paints it.", [] {
             g_rgb[3] = g_rgb[0], g_rgb[4] = g_rgb[1], g_rgb[5] = g_rgb[2];
             paint(false, true, true);
         })
-        .action("Restore Original Paint", "Puts back the paint the vehicle had before Kerosene first painted it (the last "
-                "vehicle you painted).", [] {
+        .action("Restore Original Paint", "Puts back the paint your last painted vehicle had before Kerosene changed "
+                "it.", [] {
             const Vehicle v = inVehicle();
             if (!v.valid()) return;
             if (g_original.v != v) return util::notify("Kerosene hasn't painted this vehicle");
@@ -263,12 +263,12 @@ int buildMenu(const std::function<void(ui::Menu&)>& afterPaint) {
             const size_t n = vmods::paints().size();
             return n ? util::fmt(i18n::tr("%zu paints").c_str(), n) : i18n::tr("not readable");
         });
-    ui::get(id).link("Paint", paintM, "Custom paint in any colour, primary and secondary, live as you change it, from the game's "
-                     "own paints; 13 presets and Restore Original Paint.");
+    ui::get(id).link("Paint", paintM, "Custom primary and secondary paint in any color, live as you change it. 13 "
+                     "presets and Restore Original Paint.");
     if (afterPaint) afterPaint(ui::get(id));
     ui::get(id)
-        .action("Nitrous", "Fits nitrous to the vehicle you're in (the mod shop's basic nitrous), or takes it off. Fire it "
-                "while you accelerate: L3 on a pad, the horn key on a keyboard. Value: what the vehicle has now.", [] {
+        .action("Nitrous", "Fits or removes basic nitrous on your vehicle. Fire it while accelerating: L3 on a pad, "
+                "the horn key on keyboard.", [] {
             const Vehicle v = inVehicle();
             if (!v.valid()) return;
             const int64_t cur = readSlot(v, kSlotBoost);
@@ -283,8 +283,8 @@ int buildMenu(const std::function<void(ui::Menu&)>& afterPaint) {
             }
         })
         .val(nitrousState)
-        .toggle("Unlimited Nitrous", &g_unlimited, "Keeps the nitrous of the vehicle you're in full, in any vehicle you get "
-                "into. One without nitrous gets it while this is on (and loses it again when you turn this off or get out).",
+        .toggle("Unlimited Nitrous", &g_unlimited, "Keeps your vehicle's nitrous full in any vehicle you get into. "
+                "Cars without nitrous get it while this is on.",
                 [] {
             if (g_unlimited && !nitrousNatives()) {
                 g_unlimited = false;

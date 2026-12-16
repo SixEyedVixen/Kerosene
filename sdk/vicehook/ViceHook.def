@@ -1,5 +1,6 @@
-; ViceHook exports (upstream 0.3.2, plus getPadState from the larp-support branch), for building Kerosene without a ViceHook build of your own.
-; build.bat turns this into ViceHook.lib with MSVC's lib.exe.
+; ViceHook exports, from sdk/inc/main.h of the ViceHook Kerosene ships (ACDevkit/vicehook, branch larp-support:
+; upstream 0x000NULL/vicehook 0.10.1 plus the loader and createTextureFromPixels / setTexturePixels), for building
+; Kerosene without a ViceHook build of your own. build.bat (lib.exe) and the Makefile (llvm-lib) turn this into ViceHook.lib.
 LIBRARY ViceHook.dll
 EXPORTS
     scriptRegister
@@ -12,16 +13,58 @@ EXPORTS
     keyboardHandlerRegister
     keyboardHandlerUnregister
     blockGameInput
+    blockGameKey
+    keyToText
     getPadState
     drawRect
     drawText
+    getTextWidth
     createTexture
     drawImage
+    createTextureFromPixels
+    setTexturePixels
     showNotification
     spawnObject
     spawnVehicle
     spawnPed
+    mapMarkerAdd
+    mapMarkerAddForEntity
+    mapMarkerMove
+    mapMarkerRemove
+    mapMarkerName
+    giveWeapon
+    getVehicleParts
+    addVehiclePart
+    removeVehiclePart
+    addStoryCash
+    flowRun
+    getFlowState
+    setFlowRunning
+    getFlowActiveNodes
+    holdGameSaves
+    dropHeldSaves
+    autosaveRunning
+    nativeWatch
+    phoneAppAdd
+    phoneAppRemove
+    phoneAppShown
     getGameVersion
+    getGameBuildName
+    gameStoryKnown
     getHookVersion
     logLine
     getGameBase
+    getNativeCount
+    getLayerName
+    getLogPath
+    getPatterns
+    pluginsReload
+    unloadHandlerRegister
+    getPluginCount
+    getPluginInfo
+    getHookBuild
+    getHookKey
+    setHookKey
+    requestPluginReload
+    setPerfLog
+    gameInView

@@ -558,31 +558,27 @@ int buildMenu() {
     ui::get(id).rebuild = [](ui::Menu& m) {
         load();
         m.info("Now", "Whether the character you play has a head and a body right now.", [] { return nowText(); });
-        m.action("Restore Jason", "Jason back to his latest restore point: his own body, his wardrobe and every piece he wore, "
-                 "1:1. The head and body come back even when the save's record has lost them (by their keys, else his own "
-                 "look). Works when he's invisible and nothing else restores him. Switches you to Jason first.",
+        m.action("Restore Jason", "Puts Jason back to his latest restore point: his body, wardrobe and outfit "
+                 "exactly. Works even when he's invisible. Switches you to Jason first.",
                  [] { restore(1, false); })
             .val([] { return when(g_latest[1]); });
-        m.action("Restore Jason (First Good Point)", "The same, from the first good look ever kept for Jason: later sessions never "
-                 "replace it, so it's there when a session starts on a damaged save.", [] { restore(1, true); })
+        m.action("Restore Jason (First Good Point)", "The same, from the first good look ever kept for Jason. Later "
+                 "sessions never replace it, so it survives a damaged save.", [] { restore(1, true); })
             .val([] { return when(g_golden[1]); });
-        m.action("Restore Lucia", "Lucia back to her latest restore point: her own body, her wardrobe and every piece she wore, "
-                 "1:1. The head and body come back even when the save's record has lost them (by their keys, else her own "
-                 "look). Works when she's invisible and nothing else restores her. Switches you to Lucia first.",
+        m.action("Restore Lucia", "Puts Lucia back to her latest restore point: her body, wardrobe and outfit "
+                 "exactly. Works even when she's invisible. Switches you to Lucia first.",
                  [] { restore(0, false); })
             .val([] { return when(g_latest[0]); });
-        m.action("Restore Lucia (First Good Point)", "The same, from the first good look ever kept for Lucia: later sessions never "
-                 "replace it, so it's there when a session starts on a damaged save.", [] { restore(0, true); })
+        m.action("Restore Lucia (First Good Point)", "The same, from the first good look ever kept for Lucia. Later "
+                 "sessions never replace it, so it survives a damaged save.", [] { restore(0, true); })
             .val([] { return when(g_golden[0]); });
-        m.action("Restore Both Characters", "Jason and Lucia each back to their latest restore point, one after the other, ending "
-                 "on the one you play now (the game's character swap in between).", [] { restoreBoth(); });
-        m.action("Save Current As Restore Point", "Keep what the character you play wears now as their restore point and as their "
-                 "first good point. Only a whole look is kept: with a head and a body, and not in a character's look.",
+        m.action("Restore Both Characters", "Restores Jason and Lucia one after the other, ending on the one you "
+                 "play now.", [] { restoreBoth(); });
+        m.action("Save Current As Restore Point", "Keep what your character wears now as their restore point. Only a "
+                 "whole look (head and body) can be kept.",
                  [] { saveCurrent(); });
-        m.info("Good to Know", "Kerosene keeps a restore point for Jason and Lucia by itself: when a session starts and right "
-               "before the first change you make, only when their head and body are there (Kerosene\\restore_point.ini). After a "
-               "restore, save the game: the game keeps the look in your save, and a damaged one comes back with every load until "
-               "you do.", [] { return std::string(); });
+        m.info("Good to Know", "Kerosene saves a restore point for Jason and Lucia on its own, before your first "
+               "change each session. After a restore, save the game so it sticks.", [] { return std::string(); });
     };
     return id;
 }

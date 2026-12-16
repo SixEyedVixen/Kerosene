@@ -150,9 +150,8 @@ int buildMenu() {
             util::notify("Peak speed reset");
         })
         .info("Speed Check",
-              "The game's speed next to the speed measured from how far the vehicle actually moved in the last half "
-              "second. On a straight road they match within a few percent; corners and bumps read a little low. "
-              "Slow motion makes 'moved' read low too (the game's speed is per game second).",
+              "The game's speed beside the speed measured from how far you actually moved. They match within a few "
+              "percent on a straight road.",
               [] { return i18n::tr(checkText()); });
     return id;
 }

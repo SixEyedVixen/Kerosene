@@ -40,6 +40,12 @@
 //   wfit HASH MODE       give a weapon with an explicit landing mode: 0 keep (no swap), 1 swap (the game's pickup way, drops
 //                        the replaced one), 2 store, 3 swap removing the replaced one (what the menu uses)
 //   loadout              log every weapon on your body with its loadout kind and the game's carry class
+//   wcat                 every weapon of the catalog (0.13.0): accepted by IS_WEAPON_VALID, group, carry class, and the unique variants
+//   wvar MOD             one unique variant (0.13.0), as Give Weapons > Unique Variants gives it: the gun, then its part, each step logged
+//   items                the Item Spawner's list against the game (0.13.0): what the collection tracks and has found, what you have
+//   wtree                the parts of the gun in your hands (item, slot, fitted), from its inventory record (0.13.0)
+//   wpart PART [SLOT]    one part fitted on the gun in your hands, the game's way (transaction into its slot, then fitted)
+//   igive HASH [mark]    one item into your inventory, as the Item Spawner gives it (mark: also counted found in the collection)
 //   mped [strip|items|raw|keys]  the ped you control: its MetaPed component categories by name (metaped.cpp); items: each piece
 //                        with its item, definition and the key read from its record; raw (0.12.1): the entry, record and definition
 //                        bytes of every piece; keys (0.12.1): the key the game builds for each piece next to the record's; strip does what
@@ -297,6 +303,11 @@ void run(const std::vector<std::string>& lines) {
         else if (cmd == "wstate") weather::logState(arg(1).empty() ? "state" : arg(1).c_str());
         else if (cmd == "wnormal") weather::backToNormal();
         else if (cmd == "wdump") weather::dumpTypes();
+        else if (cmd == "wfix") weatherfix::logState();       // Fix Game Weather: season, story, locks, holds (0.13.0)
+        else if (cmd == "wfixgo") weatherfix::letGoNow();     // Fix Game Weather: let go of a forced weather now
+        else if (cmd == "wfallen") weather::fallenLab();       // the game's fallen snow settings (found once; 0.13.0)
+        else if (cmd == "wfset") weather::fallenSetLab(arg(1), arg(2), float(atof(arg(3).c_str())));  // wfset ITEM|all FIELD VALUE
+        else if (cmd == "wground") weather::groundLab(atoi(arg(1).c_str()));  // wground 0..4: None, Light, Covered, Deep, Extreme
         else if (cmd == "wlevel") weather::snowLevelLab(float(atof(arg(1).c_str())));  // wlevel X: only the snow level
         else if (cmd == "date") {  // date DAY MONTH YEAR (month as the game counts it); logs the date before and after
             util::log("lab: date was %d/%d/%d", CLOCK::GET_CLOCK_DAY_OF_MONTH(), CLOCK::GET_CLOCK_MONTH(), CLOCK::GET_CLOCK_YEAR());
@@ -372,6 +383,18 @@ void run(const std::vector<std::string>& lines) {
                       weapons::giveWithFit(uint32_t(parseU64(arg(1))), int(parseU64(arg(2)))).c_str());
         } else if (cmd == "loadout") {
             util::log("lab: %s", weapons::loadoutState().c_str());
+        } else if (cmd == "wcat") {
+            util::log("lab: %s", weapons::catalogLab().c_str());
+        } else if (cmd == "wvar") {
+            util::log("lab: %s", weapons::variantLab(uint32_t(parseU64(arg(1)))).c_str());
+        } else if (cmd == "items") {
+            util::log("lab: %s", items::scanLab().c_str());
+        } else if (cmd == "wtree") {
+            util::log("lab: %s", wmods::treeLab().c_str());
+        } else if (cmd == "wpart") {
+            util::log("lab: %s", wmods::fitLab(uint32_t(parseU64(arg(1))), uint32_t(parseU64(arg(2)))).c_str());
+        } else if (cmd == "igive") {
+            util::log("lab: igive %s: %s", arg(1).c_str(), items::giveLab(uint32_t(parseU64(arg(1))), arg(2) == "mark").c_str());
         } else if (cmd == "carry") {
             util::log("lab: %s", weapons::carryState(arg(1)).c_str());
         } else if (cmd == "inv") {

@@ -185,21 +185,19 @@ int buildMenu() {
             const float v = value();
             if (std::isfinite(v)) g_target = int(std::lround(v));
         }
-        m.info("Now", "Jason and Lucia's relationship as the game has it, from 0 to 100, and the range the story allows "
-                      "at this point (the game's own changes stay inside it; Set Relationship can go past it).",
+        m.info("Now", "Jason and Lucia's relationship now (0 to 100) and the range the story allows at this point.",
                [] { return status(); });
         m.integer("Relationship", &g_target, 0, 100, 1, "%d",
                   "The value to set, from 0 to 100: higher is closer. Pick it, then Set Relationship.")
             .noSave();  // read from the game each time the page opens (Remember Options)
         if (!ok) m.na();
-        m.action("Set Relationship", "Sets Jason and Lucia's relationship to the value above, even outside the range "
-                 "the story allows right now, with the matching grade. The game moves it again as you play (Lock: it "
-                 "doesn't). Game build 1.0.2.1 only.", [] {
+        m.action("Set Relationship", "Sets the relationship to the value above, even outside the story's range. The "
+                 "game changes it again as you play unless it's locked.", [] {
             if (apply(g_target, false) && g_lock) g_locked = g_target;
         });
         if (ok) m.exp(); else m.na();
-        m.toggle("Lock Relationship", &g_lock, "Keeps the relationship on the value last set (or the one it has now) "
-                 "whatever happens in the story: when the game changes it, it's set back within a couple of seconds.", [] {
+        m.toggle("Lock Relationship", &g_lock, "Keeps the relationship at the value last set: the game's changes are "
+                 "undone within a couple of seconds.", [] {
             if (!g_lock) return;
             if (!supported()) { g_lock = false; return util::notify("Relationship can't be changed on this game build"); }
             const float v = value();

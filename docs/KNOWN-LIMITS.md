@@ -3,8 +3,7 @@
 These need a native function GTA VI 1.0.2.1 doesn't have, or one nobody has found yet. The rows are in the menu,
 marked **N/A**, and say what to use instead.
 
-- Liveries. Custom paint and nitrous are in Vehicle > Vehicle
-  Modifications (Vehicle Mods, since 0.10.2): they fit the game's own mod items with the four-cell fit (vehicle, item, false). Paint is matched to the
+- Vehicle paint, liveries, parts and nitrous (they work: Vehicle > Vehicle Modifications since 0.10.2, Mod Shop since 0.11.1). They fit the game's own mod items with the four-cell fit (vehicle, item, false). The limits that remain: paint is matched to the
   nearest of the game's own paints (about 4,000 in 1.0.2.1), so an exact RGB value can land a shade off. A vehicle with
   no mod component (some can't be modded) ignores the calls: the menu says so. Mod Shop (0.11.1, build 1.0.2.1 only):
   Full Upgrade picks the highest "Stage" / "Level" by name, else the last part listed, which may not be the strongest
@@ -97,6 +96,32 @@ marked **N/A**, and say what to use instead.
 - No Vehicle Ejection (0.12.1, #161, build 1.0.2.1): motorcycles and bicycles only (a bike the game doesn't call one
   and Kerosene's list doesn't have, such as an addon model, isn't held); going through a car's windscreen is another
   mechanism, not covered.
+- Give Weapons (0.13.0, #17): the list is the game's item catalog of 1.0.2.1 (130 weapons); a weapon a later build adds
+  isn't listed until the catalog is read again (tools/re/gen_weapons.py), though Spawn by Hash gives it. Hidden & Unused
+  (EXP) are items with no name, no shop and no description: the game accepts them as weapons, but they may do little
+  or nothing in your hands. The Story & NPC Versions (EXP) are what missions and NPCs carry. Names, classes and
+  descriptions are the game's in every language it has; Turkish has no game text, and the new category names are in
+  English until they're translated. Engraved, a weapon part that fits no gun, is left out. The Metal Detector is grayed
+  out: the game gives it but won't put it in your hands from a menu (SET_CURRENT_PED_WEAPON and the same by its
+  inventory GUID both leave you unarmed, checked in game); only its own metal detecting does.
+- Item Spawner (0.13.0, #17): works in game (STAKS cards and a document, 15 Dec); other kinds not each checked yet. Only
+  Jason and Lucia keep items (as anyone else it says so). Items are booked through the game's purchase transaction (no
+  price): a kind the game finds no slot for is refused, and the log says so ("no slot for it").
+  Have is the game's own quantity of the item. Where an item lands is the game's choice; a give that lands nowhere is
+  tried two other ways and then reported (the log says where it went). Story Items (EXP) are the items missions hand you: outside their mission one may do nothing or confuse that
+  mission, so save first. Hunting & Wildlife and Hidden & Unused are EXP (carcasses and nameless items may do nothing).
+  The game's collection (Mark Found in Collection, Register What I Have, EXP): the STAKS cards aren't tracked there by
+  their item hash (checked in game), so for them it does nothing; an item it doesn't track is simply given, and one it
+  does is counted found once, never more (research/items/CATALOG.md: `lab items` tells). The list is the catalog of 1.0.2.1; Spawn by Hash's Inventory Item takes any other hash.
+- Unique Variants (0.13.0, EXP): the gun and the variant's part go in (in game, 16 Dec), and the gun keeps showing its
+  standard look: a gun's own slot holds one base part, and the standard one stays the one shown. ViceHook.log's
+  `weapons: variant` line says what happened (research/weapons/MODS.md).
+- Customize Weapons (0.13.0, works in game): only Jason and Lucia keep parts. A part goes on every copy of the gun you
+  carry (each Give Weapon adds a copy; the one in your hands can be any of them), and a copy kept elsewhere (a stash)
+  keeps what it had. A finish goes into an empty finish slot; one already set stays as it is (the game takes no second
+  finish there). Parts and finishes are the game's own inventory items; whether they stay after a save and reload isn't checked.
+  A gun with a unique variant on takes its standard base part back before a part goes on (a variant's base part has
+  no part slots). ViceHook.log's `wmods:` lines say where each part went.
 - Remove All Ammo (0.12.1, #120, build 1.0.2.1 only): no ammo native lowers the ammo, so it writes the game's ammo
   records, found by a search the first time in a session (a few seconds, when other jobs wait), and again after a load
   moves them. Throwables are left alone (at 0 the game takes them away). A weapon it emptied is filled again by Refill
@@ -408,12 +433,17 @@ marked **N/A**, and say what to use instead.
 - Weather (0.9.2): set the game's own persistent way (read from its code) and checked in game. Mission weathers
   are made for one mission's scene and can look odd elsewhere. Snow (EXP): GTA VI draws no falling snow of its own,
   so Snow is its hail effect on a rainy sky plus its snow level (snow on cars, specks on grass); the roads don't
-  turn white. The snow level is one value in the game's memory, written only on 1.0.2.1 after a check. Falling rain
+  turn white (see Snow on the ground, below). The snow level is one value in the game's memory, written only on 1.0.2.1 after a check. Falling rain
   doesn't draw under the PC layer we test on (larp):
   the game's own Heavy Rain and Thunderstorm weathers darken the sky and bring wind, thunder and rain sound, but no
   drops, with or without Kerosene. Kerosene sets everything the game uses for rain (the weather and its rain module);
   the drops are the GPU particle pass, which is the layer's to fix. Rain (EXP) uses the script timecycle slot, so a
   mission that sets its own timecycle look takes turns with it.
+- Snow on the ground: not in the release. The game has a renderer for snow lying on roads, roofs and trees, unused
+  in this build; Kerosene can switch it on (its xmas coverage, winter's full cover, the temperature skipped, a white
+  coverage texture), and in game every value is set as meant, but nothing lies on the ground (Vodka and darner, 15 Dec
+  2026). Until that's solved it's only in lab builds (`build.bat lab`); research/weather/SNOW-NOTES.md has what's
+  known.
 - Bodyguards: police outfits can't be bodyguards. In this game a police model won't fight police and goes after you
   when the police come for you, whatever Kerosene sets (its group, law flags, combat profile), so the SWAT types are gone
   and a cop can't be recruited (0.9.1). See `research\bodyguards\POLICE.md`.
@@ -463,3 +493,29 @@ marked **N/A**, and say what to use instead.
   loaded and checked in the simulator, not yet read in game). French, German, Latin American
   Spanish, Brazilian Portuguese, Russian and Turkish don't have 0.12.0's yet (the Spooner, the Sandbox, Training Levels,
   Spawn by Hash and the rest, about 450 to 540 texts each): those show in English until they're translated.
+- Search All (0.13.0) searches every row and page of the menu, and vehicles, peds, weapons, places and animations by
+  name. A page behind a link that sets something up first (a vehicle category, a wardrobe category, a saved outfit or
+  vehicle) isn't opened to search it: its link is found, and the things in it are found through their own kind (a
+  vehicle by name) or not at all (clothing pieces: Wardrobe > Search has them, Spawn by Hash for any piece). Several
+  words must all match; a word inside a description counts from three letters. The menu is indexed when you arrive on
+  Search All, at most every 30 s (about 10 ms in the simulator), so a row that appeared since is found the next time.
+  A controller can use Search All's results but can't type: the text comes from the keyboard.
+- Favorites (0.13.0) holds 15. A favorite on a page behind such a link (a vehicle in Super) can't work on the Favorites
+  page itself: Enter there goes to it, as you would, and uses it. A row whose name changes with its value (a slot named
+  after what's saved in it) is kept by its name when you added it: once the name changes it's listed as not found.
+  Reset Kerosene's Reset Settings to Defaults takes Favorites and the last searches with the other settings (the old
+  settings.ini is in the backup), as it does Key Bindings.
+- Text boxes (0.13.0): while you type, keys reach nothing but the box, including other mods that read the game window's
+  key messages or raw input (MFG Unlocker). ViceHook's own keys still work (` its console, Insert Reload Plugins unless
+  you moved it), and a program with a system-wide keyboard hook (outside the game) still sees keys. Characters come from
+  your keyboard layout through ViceHook's keyToText; dead keys (^ then e) don't combine, and an input method (Chinese,
+  Japanese) can't type into the box. 40 characters at most.
+- Fix Game Weather (0.13.0, EXP): 1.0.2.1 only (later builds have Rockstar's own fix; it says so and stays off), and
+  only in free roam: a mission's weather stays the mission's. It moves the season forward with the story, never back
+  (pick a season to go back), through five story points: the story's later parts may have more. A weather a script
+  forced in free roam is let go after 3 minutes even if the script meant it to stay (a free-roam story scene with its
+  own weather); Let Go of Stuck Weather off keeps every such weather. Some of the launch build's smaller weather bugs
+  aren't fixed (a weather at the turn of a season's first day can be the wrong one; CLEAR_WEATHER_TYPE_PERSIST during a
+  timed change; _RESET_WEATHER_OVERRIDES does nothing): those need hooks in the game's code. A season you pick is
+  saved with your game. If your layer has a weather fix of its own turned on (larpcity's, Vodka's Dynamic Weather Fix),
+  use one or the other. Not yet checked in game: research/weather/weatherfix_lab.run.txt logs what it sees.

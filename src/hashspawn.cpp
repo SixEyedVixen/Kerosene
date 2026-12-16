@@ -12,6 +12,7 @@
 //   Part        the Mod Shop's fit, in the slot the game names for it (any part, named or not)
 //   Weapon      the Weapons page's give
 //   Preset      a vehicle preset (police, taxi, livery kits) on the car you're in
+//   Item        into your inventory, as the Item Spawner gives (0.13.0: cards, treasures, magazines, story items...)
 // Hashes: GTA VI's models (vehicles, peds, objects) are 64-bit keys, the low half of MurmurHash3_x64_128 of the name;
 // items (clothing, parts, weapons, presets) are 32-bit. So 1-8 hex digits are an item, 9-16 a model key; a name is
 // tried as a model (its key) and as an item (joaat), then searched for in every list Kerosene has by name.
@@ -26,10 +27,10 @@
 
 namespace hashspawn {
 namespace {
-enum Kind { Auto = 0, Veh, PedK, Obj, Cloth, Part, Weap, Preset, KindCount };
+enum Kind { Auto = 0, Veh, PedK, Obj, Cloth, Part, Weap, Preset, ItemK, KindCount };  // appended only: Recent keeps the number
 const char* const kKindNames[KindCount] = {"Auto", "Vehicle", "Ped / Character", "Object / Prop", "Clothing & Accessory",
-                                           "Vehicle Part", "Weapon", "Vehicle Preset"};
-const char* const kKindShort[KindCount] = {"", "Vehicle", "Ped", "Object", "Clothing", "Vehicle Part", "Weapon", "Vehicle Preset"};
+                                           "Vehicle Part", "Weapon", "Vehicle Preset", "Inventory Item"};
+const char* const kKindShort[KindCount] = {"", "Vehicle", "Ped", "Object", "Clothing", "Vehicle Part", "Weapon", "Vehicle Preset", "Item"};
 bool modelKind(int k) { return k == Veh || k == PedK || k == Obj; }
 
 constexpr uint64_t kGetModelDimensions = 0x2FAB58182347222Aull;
@@ -263,8 +264,19 @@ bool resolveItem(uint32_t h, int want, Found& f) {
         if (!f.known) f.label = hexOf(h, false);
         return true;
     };
+    // 0.13.0: an item of the Item Spawner's list (the game's item catalog); forced, any hash is offered (the game decides).
+    auto item = [&](bool forced) {
+        if (!items::known(h) && !forced) return false;
+        f.kind = ItemK;
+        f.known = items::known(h);
+        f.label = f.known ? items::label(h) : hexOf(h, false);
+        f.detail = items::detail(h);
+        if (!f.known) f.why = "Not in the Item Spawner's list: the game decides whether it takes it.";
+        return true;
+    };
     switch (want) {
         case Cloth: return clothing(true);
+        case ItemK: return item(true);
         case Part:
             if (part()) return true;
             f.why = "The game has no vehicle part with this hash.";
@@ -280,7 +292,7 @@ bool resolveItem(uint32_t h, int want, Found& f) {
             f.why = "Presets are checked when applied: get in the vehicle it's for.";
             return true;
         default:  // Auto: what Kerosene names first, then what the game says
-            if (clothing(false) || weapon() || part()) return true;
+            if (clothing(false) || weapon() || part() || item(false)) return true;
             f.why = "Kerosene doesn't know this hash and the game says it's no weapon or vehicle part. Pick a Type to try it "
                     "anyway (Clothing & Accessory: pieces outside Kerosene's lists still go on).";
             return false;
@@ -296,6 +308,7 @@ std::vector<Result> search(const std::string& text, int want) {
     if (want == Auto || want == Cloth) add(Cloth, wardrobe::findItems(text, kResultsPerList));
     if (want == Auto || want == Weap) add(Weap, weapons::findWeapons(text, kResultsPerList));
     if (want == Auto || want == Part) add(Part, vshop::findParts(text, kResultsPerList));
+    if (want == Auto || want == ItemK) add(ItemK, items::findItems(text, kResultsPerList));
     if (want == Auto || want == Veh || want == PedK) {
         std::vector<std::string> words;
         for (const std::string& w : util::split(util::lower(text), ' ')) if (!w.empty()) words.push_back(w);
@@ -362,11 +375,13 @@ void resolve() {
             return;
         }
     }
-    if (g_kind == Auto || g_kind == Cloth || g_kind == Part || g_kind == Weap) {
+    if (g_kind == Auto || g_kind == Cloth || g_kind == Part || g_kind == Weap || g_kind == ItemK) {
         Found f;
         const uint32_t h = util::joaat(p.name.c_str());
-        // Forced Clothing only takes a hash Kerosene knows for a name (any 32-bit value would "resolve" otherwise).
-        const bool hit = g_kind == Cloth ? wardrobe::itemKind(h) != 0 && resolveItem(h, Cloth, f) : resolveItem(h, g_kind, f);
+        // Forced Clothing or Item only takes a hash Kerosene knows for a name (any 32-bit value would "resolve" otherwise).
+        const bool hit = g_kind == Cloth   ? wardrobe::itemKind(h) != 0 && resolveItem(h, Cloth, f)
+                       : g_kind == ItemK ? items::known(h) && resolveItem(h, ItemK, f)
+                                         : resolveItem(h, g_kind, f);
         if (hit) { g_found = f; return; }
     }
     g_results = search(p.name, g_kind);
@@ -493,8 +508,8 @@ void actions(ui::Menu& m) {
         case PedK:
             m.action("Spawn Ped", "In front of you, facing you, as the Ped Spawner does. The NPC Inspector selects it.",
                      [f, l] { remember(f); peds::spawnKey(f.value, l); })
-                .action("Become", "As Model Changer does: Wear Their Look (you stay Jason or Lucia in their look) or Become Them, "
-                        "whichever Model Changer is set to. Restore Original Character brings you back.",
+                .action("Become", "Works like Model Changer: you wear their look or become them, as Model Changer is "
+                        "set. Restore Original Character brings you back.",
                         [f, l] { remember(f); peds::becomeKey(f.value, l); });
             break;
         case Obj:
@@ -515,8 +530,8 @@ void actions(ui::Menu& m) {
                 .val(selectedText);
             break;
         case Part:
-            m.action("Fit to Your Vehicle", "In its slot, with the Mod Shop's fit: a part made for another model goes on too (it "
-                     "may not show on this one). Back to Stock is in the Mod Shop.", [f, l] {
+            m.action("Fit to Your Vehicle", "Fits it in its slot on your vehicle. A part made for another model goes "
+                     "on but may not show. Back to Stock is in the Mod Shop.", [f, l] {
                          const int r = vshop::fitByHash(uint32_t(f.value));
                          if (r < 0) return util::notify("Get in a vehicle first");
                          if (r == 0) return util::notify("The game says %s isn't a vehicle part", l.c_str());
@@ -525,8 +540,12 @@ void actions(ui::Menu& m) {
                 .val(carText);
             break;
         case Weap:
-            m.action("Give Weapon", "Into your hands with full ammo, as the Weapons page gives: if that kind is full, it replaces "
+            m.action("Give Weapon", "Puts it in your hands with full ammo. If that kind of slot is full, it replaces "
                      "one; nothing is dropped.", [f] { remember(f); weapons::giveMe(uint32_t(f.value)); });
+            break;
+        case ItemK:
+            m.action("Add to Inventory", "Into Jason's or Lucia's inventory, as the Item Spawner gives (its Amount and Mark "
+                     "Found in Collection apply).", [f] { remember(f); items::giveMe(uint32_t(f.value)); });
             break;
         case Preset:
             m.action("Apply to Your Vehicle", "The game's preset (a police, taxi or livery kit and its parts) on the car you're in.",
@@ -556,12 +575,12 @@ void load(const Result& r) {
 
 void buildPage(ui::Menu& m) {
     loadRecent();
-    m.action("Hash or Name", "A hash (0x8AB4E6C3, or a 16-digit model key), a decimal hash, or a name (banshee, a_c_shark, "
-             "aviator). Ctrl+V pastes.", enterText)
+    m.action("Hash or Name", "A hash (0x8AB4E6C3 or a 16-digit model key), a decimal hash, or a name (banshee, "
+             "a_c_shark). Ctrl+V pastes.", enterText)
         .val([] { return g_text.empty() ? i18n::tr("(type or paste)") : g_text; });
     const std::vector<std::string> kinds(std::begin(kKindNames), std::end(kKindNames));  // the menu translates list options
-    m.list("Type", &g_kind, kinds, "Auto asks the game what it is. Pick one to say what you mean (a clothing piece Kerosene "
-           "doesn't list, a vehicle preset).", [] { resolve(); ui::refresh(); }).noSave();
+    m.list("Type", &g_kind, kinds, "Auto asks the game what it is. Pick a type to say what you mean (a clothing "
+           "piece, a vehicle preset...).", [] { resolve(); ui::refresh(); }).noSave();
     m.info("Found", foundDesc(), foundText);
     actions(m);
     if (!g_results.empty())

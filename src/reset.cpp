@@ -149,28 +149,24 @@ int buildMenu() {
     id = ui::create("Reset Kerosene", "reset_kerosene");
     ui::get(id).remember = false;
     ui::get(id).rebuild = [](ui::Menu& m) {
-        m.action("Reset Everything", "Every Kerosene setting back to its default and Jason and Lucia back as they were before "
-                 "Kerosene (their first good restore point). Your old settings go to Kerosene\\backup first; saved outfits, "
-                 "NPCs, vehicles and places stay. Press twice.", [] {
+        m.action("Reset Everything", "Every setting back to default, and Jason and Lucia back as they were before "
+                 "Kerosene. Settings are backed up first; your saves stay. Press twice.", [] {
             if (confirmed(0, "Press Reset Everything again within 5 s: every setting back to its default and your characters back as they were"))
                 characters(true);
         });
-        m.action("Reset Settings to Defaults", "Every option, Remembered Options, hotkeys, Key Bindings, the menu's look and "
-                 "language, the Training Levels locks and Body Shape back to how Kerosene comes. Effects are switched off, your "
-                 "old settings are moved to Kerosene\\backup, and Kerosene reloads. Press twice.", [] {
+        m.action("Reset Settings to Defaults", "Every option, hotkey, key binding, the menu's look and Body Shape "
+                 "back to how Kerosene comes. Old settings are backed up and Kerosene reloads. Press twice.", [] {
             if (!confirmed(1, "Press Reset Settings to Defaults again within 5 s: your current settings are backed up first")) return;
             if (g_busy) return util::toast("%s", i18n::tr("Reset Kerosene is already running").c_str());
             settingsNow();
         });
-        m.action("Reset Characters to Original", "Jason and Lucia back as they were before Kerosene: out of any model or look, "
-                 "Stay Undressed, Body Shape and the training locks off, and each put back from their first good restore point "
-                 "(Restore Character (Failsafe)). Your settings stay. Press twice.", [] {
+        m.action("Reset Characters to Original", "Jason and Lucia back as they were before Kerosene: no model or "
+                 "look, Body Shape off, restored from their first good point. Settings stay. Press twice.", [] {
             if (confirmed(2, "Press Reset Characters to Original again within 5 s: Jason and Lucia go back to their first good look"))
                 characters(false);
         });
-        m.info("What Stays", "Saved outfits, Saved NPCs, saved vehicles, places, loadouts, Saved Character Looks, Spawn by Hash's "
-               "Recent and the restore points are yours and stay. The game's own progress (cash, training levels, the story) is "
-               "never set back. Asked for in issue #101.",
+        m.info("What Stays", "Your saved outfits, NPCs, vehicles, places, loadouts and looks always stay. Game "
+               "progress (cash, training, story) is never set back.",
                [] { return g_lastBackup.empty() ? std::string() : g_lastBackup; });
     };
     return id;

@@ -5,6 +5,422 @@ Kerosene was called Vice VI up to 0.4.2-alpha; entries before 0.5.0 use the old 
 Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-beta`). The version lives in
 `src/version.h`; bump it and add an entry here for every build you hand out.
 
+## 0.13.0-alpha (2026-12-16)
+
+**Customize Weapons, Vehicle Pictures, Search All, Favorites, every weapon in the game, an Item Spawner, text boxes that type like text boxes, and the game's own weather unstuck.**
+
+Search All, at the top of the Main Menu (or / on any page), finds anything in the menu as you type: every option and
+page by name, and vehicles, peds, weapons, places and animations, and you use what it finds right there. Favorites
+keeps your own shortlist of up to 50 options and pages at the top of the Main Menu, and lists of your favorite vehicles,
+peds, weapons, items, places and animations: = on any row adds it. And every
+text box of the menu now types like any other: a held Backspace keeps deleting, there's a caret to move, and while you
+type no key reaches the game, Kerosene's hotkeys or another mod (MFG Unlocker opened on Backspace). And Fix Game
+Weather (World > Time & Weather) works around the launch build's stuck weather: the season follows your story out of
+winter, and weather a mission left behind goes back to the weather cycle. Give Weapons now has every weapon the game
+defines, read from its own item catalog: the ones no list had, the story versions, the hidden ones, and all 130 unique
+variants (The Silver 1922, Nightmare KZ-59, Raul's 1922, FIB SM-69...), by category or by maker. And the new Item
+Spawner gives you any of 1,627 items the game has, from its own catalog: every STAKS card, treasure, magazine, book,
+note, membership, valuable and story item, so whatever you missed comes back without unlocking anything else (Missing
+Only shows just what you don't have). **Customize Weapons** fits every part, finish, color and camo the game has on your
+guns, the game's way (seen on the gun at once), with what each does to Handling, Accuracy and Range, the 639 builds
+the game itself gives its guns, and each weapon's facts, and **Search Weapons** finds any gun as you type; **Saved
+Weapons** and **Saved Loadouts** now keep up to 200 each, 1:1 like Saved Vehicles (the weapons and every part and
+finish on them); Gamen0ut's **No Spread** and **No Recoil** come with it, with spread and bloom sliders from his
+research. On a controller, the menu's combo (RB + Left) no longer reaches the game first, so opening the menu doesn't
+put you in cover. And **Vehicle Pictures** shows each vehicle's own picture from the game beside the menu
+as you scroll, read from your game's files: nothing downloaded or saved.
+
+<!-- highlights: Customize Weapons: every part, finish, color and camo the game has, on 85 guns, seen on the gun at once (#195) | Game Builds: the 639 setups the game itself gives its guns, one press each | Saved Weapons and Saved Loadouts: 200 each, kept 1:1 with every part and finish | No Spread and No Recoil (Gamen0ut, #242), with spread and bloom sliders | Every weapon in the game: 130 from its own item catalog, 17 never listed before, by category or maker (#17) | Unique Variants: all 130 one-of-a-kind weapons, from The Silver 1922 to Raul's 1922 and the Cursed Knife (EXP) | Search Weapons: any gun as you type, in Give Weapons and Customize Weapons | Item Spawner: 1,627 items, every STAKS card, treasure, magazine and story item, and Missing Only for what you missed (#17) | Search All: the whole menu as you type, plus vehicles, peds, weapons, places and animations (/ on any page) | Favorites: 50 options and pages, plus your favorite vehicles, peds, weapons, items, places and animations (= on any row) | Vehicle Pictures: each vehicle's own picture from the game beside the menu, nothing downloaded | Fix Game Weather: the season follows your story out of winter, and weather a mission left behind lets go (EXP) | On a controller, RB + Left opens the menu without taking cover | Text boxes: hold Backspace to keep deleting, a caret, Ctrl+Backspace for a word, and typing reaches nothing else (not the game, a hotkey or MFG Unlocker) | Hotkeys for Search All and Favorites, and shorter, clearer descriptions across the menu | ViceHook 0.10.1 in both zips -->
+
+### Added
+
+- **Search All: the whole menu by name, as you type** (Main Menu, first row; / on any page; a hotkey of its own in
+  Settings > Hotkeys, no automatic key; asked for by [Lenny4250gh](https://github.com/Lenny4250gh) in
+  [#147](https://github.com/ACDevkit/Kerosene/issues/147), and [Gamen0ut](https://github.com/Gamen0ut)'s pull request
+  [#200](https://github.com/ACDevkit/Kerosene/pull/200) had the same idea). The results follow every letter you type, and Up / Down (the d-pad) move
+  through them without stopping: Enter uses the selected one, Esc stops typing and keeps the results to work with the
+  menu's own keys. It finds every row and page of the menu by its name (in your language or in English), the pages on
+  the way to it and, from three letters, words in its description; several words find rows with all of them ("instant
+  repair", "police ignore"). A row found works right there, as on its own page: a switch flips, a number or a list steps
+  with Left / Right, an action runs, and a page opens above the results (Back comes back to them). Right on an action,
+  a page or a text row goes to it in the menu instead: its page, the row selected. It also finds **vehicles, peds,
+  weapons, places and animations by name** (spawn, give, teleport, play right from the results), up to 15 of each with
+  a row that opens that kind's own search for the rest, and **Look In** narrows it to the menu's options or one kind.
+  The last 8 searches are listed when the box is empty (kept in settings.ini). = on a result adds it to Favorites. A row
+  behind a link that sets something up first (a vehicle category, a saved outfit) is found by that link; clothing
+  pieces aren't searched (Wardrobe > Search has them). Checked in the simulator (the menu indexed in about 10 ms: 1,338
+  rows on 143 pages), not yet in game.
+- **Favorites: up to 50 options and pages of your own, and lists of your favorite things** (Main Menu, second row,
+  with how many you have; a hotkey of its own). **Things**: = on a vehicle, a ped or animal, a weapon, a unique variant,
+  an item, a place or an animation, wherever its row is (its category, a search, Search All's results), puts the thing
+  itself on Favorites, in a list of its kind (Vehicles, Peds, Weapons, Unique Variants, Items, Places, Animations,
+  Weapon Setups), up to 200 of each. Each list's rows are made by that kind's own page, so Enter spawns the vehicle (Right:
+  its versions), gives the weapon, adds the item, teleports to the place, plays the animation, spawns the ped beside you
+  (Right becomes it); = there takes one off, Shift+Up / Shift+Down move it, Remove All empties a list. Kept in
+  settings.ini as favthing.N, by the thing's own id (a model key, an item hash, a place's id), so they survive a
+  language switch and a reorganized menu. **All Switches On / All Switches Off** turn every favorite switch on or off
+  at once, each through its own page's code (the idea of [lemonteaau](https://github.com/lemonteaau)'s pull request
+  [#103](https://github.com/ACDevkit/Kerosene/pull/103)). Favorites hold options and **pages**, any page at any depth (Player > Movement, a vehicle category, Settings >
+  Hotkeys). Press **=** on any row of any page to add it, or on the row that opens a page to add the page; on any page,
+  **Shift+=** adds the page you're on (its title then shows the favorite's mark). = (or Shift+=) again takes it off.
+  Favorites > Add Favorite... does the same by going to a row and pressing Enter (Right on a page's row), for a
+  controller. On Favorites each one works as on its own page: a switch flips, a number or a list steps, an action runs,
+  a page opens (Back returns to Favorites); Right goes to it in the menu. A row behind a category or a saved item (a
+  vehicle in Super, say) is reached as you would reach it, so Enter there spawns it. **Organize Favorites** moves them
+  (or Shift+Up / Shift+Down on either page), gives one a name of your own, or takes one or all off, and says what each
+  is (a page, a switch, a number, a list, an action). A small diamond in the accent colour marks a favorite on its own
+  page, a favorite page by its title, and favorites in Search All's results. Kept in settings.ini by where each one
+  is (the links from the Main Menu and its English name), so a language switch or a reorganized page doesn't lose it; one
+  that isn't in the menu any more stays listed, dimmed, until you take it off. Checked in the simulator (two sessions:
+  things from Search All and categories, spawned from their list, All Switches, 50 kept), not yet in game.
+- **Text boxes edit like any other**: a caret you move with Left / Right (Ctrl: a word at a time), Home and End;
+  Delete; **Ctrl+Backspace** and Ctrl+Delete take a whole word; Ctrl+A selects everything (what you type next replaces
+  it), Ctrl+C copies and Ctrl+X cuts the text, Ctrl+V pastes at the caret; a long name scrolls to keep the caret in
+  view. Characters come from your keyboard layout (Shift and AltGr symbols, accented letters) through ViceHook's
+  keyToText; with an older ViceHook.dll, the US keys as before. Every text box of the menu has them: names, Spawn by
+  Hash, every search. Checked in the simulator.
+- **Search All and Favorites hotkeys** (Settings > Hotkeys): open the menu on Search All, typing, or on Favorites; the
+  same key again closes it. No automatic key; a pad combo too.
+- **Every weapon in the game** (Weapons > Give Weapons, issue #17). The list now comes from the game's own item catalog,
+  which defines 130 weapons besides Unarmed; 0.12 read the game's weapon text table instead, so it showed 113 and
+  missed every weapon that table doesn't name. New: a second H-AT launcher (a story version, a weapon type of its own),
+  a second Binoculars, two more Shovels, a throwable with no name and twelve unnamed items of Unarmed's type. Each row
+  shows the game's class ("Service Pistol") and says the gun's class, caliber, firing mode and maker and the game's own
+  description, in your language where the game has it. 17 categories: Pistols, Revolvers, SMGs, Assault Rifles,
+  Rifles, Shotguns, Sniper Rifles, Machine Guns, Launchers, **Special Guns** (flare gun, stun gun, speargun),
+  Throwables, **Knives & Blades**, **Bats, Clubs & Tools**, **Sports & Toys** (the five golf clubs by their own names:
+  Driver, Iron, Wedge, Putter, Mini Putter), **Gadgets** (binoculars, camera, flashlight, metal detector, gas can,
+  fishing rod), **Story & NPC Versions** (EXP) and **Hidden & Unused** (EXP: no name and no shop in the game's files;
+  they may do little in your hands). **By Manufacturer**: the 22 makers, each with its guns and their unique variants.
+  Search All finds every one by name. Checked in the simulator (39 checks) and in game. The **Metal Detector** is shown
+  grayed out (EXP): the game gives it, but won't put it in your hands from a menu, by either of its ways (only its own
+  metal detecting does). Any other weapon that won't go in your hands now says so instead of a plain "given".
+- **Unique Variants** (EXP; Weapons > Give Weapons): all 130 one-of-a-kind weapons the game has, by the weapon they're
+  built on (51 of them): the 28 shop exclusives (The Silver 1922 at Big Shots, Nightmare KZ-59 at Rodgers Ranch, Star
+  Spangled 556 at Phil's Ammu-Nation...), the two story signatures (Caminos Signature K17, Duval Signature ES9) and 100
+  named for the people, gangs and agencies that carry them (Raul's 1922, Brian's 1922, Marabunta Grande KZ-59, FIB
+  SM-69, IAA SMS-01, CPD Moreland 850, Francisco's LMG 6, Cursed Knife, Bae-Luxe's Bat...). Each is the weapon with a
+  named part in its base slot. Kerosene gives the weapon, then books the part into the gun's own slot with the game's
+  add request and fits it, as Customize Weapons fits a part; every step is in ViceHook.log. The weapons and the part go
+  in (in game, 16 Dec); the gun keeps showing its standard look.
+- **Item Spawner** (Spawner > Item Spawner, issue [#17](https://github.com/ACDevkit/Kerosene/issues/17) by
+  [king-linxi](https://github.com/king-linxi); on Discord 3060ti): any item the game has, into Jason's or Lucia's inventory, so a
+  collectible, card, magazine or story item you missed comes back without resetting the story or unlocking anything
+  else. 1,627 items from the game's own item catalog, with its names and descriptions in your language, in 15
+  categories: **STAKS Cards** (all 513, by who's on them: sports stars, comics, celebrities, each in its colors),
+  **Treasures & Relics** (relics, doubloons, meteorites, the Ornate Pocket Watch), **Magazines & Comics**, **Books &
+  Movies**, **Notes, Photos & Letters**, **Memberships & Passes**, **Valuables & Watches** (Novak and Crowex watches,
+  rings, chains, data), **Story Items** (EXP: Lucia's Chain, the Bracelet for Lucia, the Old Band T-Shirt for Jason...),
+  **Food & Drink**, **Health & Boosts**, **Tools & Lures** (lockpick, jammers, Key Cloner, parachute, lures),
+  **Contraband & Cash**, **Hunting & Wildlife** (EXP: 211 animals, Ruined, Good or Pristine), **Supplies & Salvage**
+  and **Hidden & Unused** (EXP: no name of their own). Each category shows how many you have of all it holds, each row
+  whether you have it; **Missing Only** hides what you have, so what's left is what you missed. **Search Items** by
+  name, an **Amount** for things that stack, and a link to the 130 **Unique Weapon Variants**. After each give Kerosene
+  checks your inventory and says whether it landed. The game's collection (EXP): what you're given is also counted as
+  found there when the game tracks it (**Mark Found in Collection**, once, never counted up twice), and **Register What
+  I Have** does it for everything you already own; nothing else is unlocked. Only Jason and Lucia keep items. Search
+  All and Spawn by Hash (a new Type, **Inventory Item**: by hash or name) find them too. **Works in game** (Vodka,
+  1.0.2.1, 15 Dec): STAKS cards and a business card went straight into Jason's pockets, each row showing Have; checked
+  in the simulator (40 checks). Giving works through the game's own purchase transaction, booked with no price: thank you to
+  [ReSerendipity](https://github.com/ReSerendipity), whose pull request #223 (Add All to Wardrobe) found it and wrote the
+  add-items call Kerosene uses, to [Gamen0ut](https://github.com/Gamen0ut), whose #236 (Fill Consumables) showed it filling
+  the same pockets slot, to [badswine](https://github.com/badswine) (#131: the game's transaction takes any item, not just
+  cash), to [Maxello1](https://github.com/Maxello1) (#122: loot through the inventory transaction), and to
+  [realKarasu](https://github.com/realKarasu) (#98) and [AC-Storm-YT](https://github.com/AC-Storm-YT) (#125), whose
+  BuckMe transaction it's all built on. None of those pull requests is merged here; their way of adding items is.
+- **Customize Weapons** (Weapons > Customize Weapons; asked for by HassanHitman88 on Discord, with Gamen0ut's notes in
+  [#195](https://github.com/ACDevkit/Kerosene/issues/195)): every part, finish, color
+  and camo the game has for a weapon, on the weapons Jason and Lucia own, fitted the way the game fits them. 85 weapons,
+  read from the game's own item catalog with its names in your language: each slot of a gun as a list (Magazine, Muzzle,
+  Optic, Light / Laser, Barrel, Stock, Grip, Foregrip, Trigger, Iron Sights, Frame, Slide, Handguard, Magwell...), Left /
+  Right to choose and Enter to fit it, with what each part does to **Handling, Accuracy and Range** (the shop's own
+  numbers) and the gun's **Part Stats** with everything fitted. A part that needs another (the Duke 1922's lights need
+  its Tactical frame) gets it fitted first. **Finishes**, region by region (Primary Frame, Secondary Parts, Details,
+  Polymer and Wood Furniture, Camo & Pattern): every color (192 a region), coating, plating, wood stain, camo and
+  pattern the game has, and each weapon's own finishes. **Setups**: Stock Setup, Best Handling, Best Accuracy, Best Range
+  and Random Setup. **Game Builds**: the setups the game itself gives each gun (its gangs', cops' and other people's
+  guns and the ones lying around the world): 639 on 63 weapons, read from the game's weapon data, named by their parts,
+  Enter fits one whole. **About This Weapon**: class, maker, caliber, firing mode, magazine, most ammo, damage per hit,
+  range and the shop's four bars, from the game's own weapon data. The 994 colors the game leaves unnamed are told apart
+  by their real color ("Color 12: Crimson"). The gun's **Unique Variants** are linked from its page. Weapon in Hand and the guns you carry come first;
+  Every Weapon lists all 85, and one you don't own can be given from its page. **Works in game** (Vodka, 1.0.2.1, 16 Dec:
+  muzzles, magazines and finishes changed on the Vom Feuer VF-G1, seen on the gun at once). How: the game's own slot
+  search names the part of the gun that holds each slot (a gun's own slot can hold several parts, each with slots of
+  its own), the part is booked there with the game's inventory transaction (ReSerendipity's #223), or with the game's
+  add request where the slot already holds a part (Maxello1's #122), and fitted; the gun is then put away and drawn
+  again so it shows. It goes on every copy of the gun you carry (each Give Weapon adds a copy, and the one in your hands
+  can be any of them). A finish goes into an empty finish slot; one already set stays as it is. Research:
+  research/weapons/MODS.md.
+- **Saved Weapons** (Customize Weapons > Saved Weapons, and Save This Weapon on any gun's page): up to 200 weapons
+  kept 1:1, like Saved Vehicles and outfits: the weapon, its base part (standard or a unique variant) and every part and
+  finish slot. Enter puts one back exactly, giving the weapon first if you don't have it; Right opens its page (Put It
+  On, Overwrite, Customize It, Rename, Delete) and shows what's on it slot by slot; = puts it on Favorites. 10 slots to
+  start, Add More Slots up to 200, Save Weapon in Hand As... over any slot. Kept in Kerosene\weapons_saved.ini; the
+  Saved Setups of earlier 0.13.0 builds come over by themselves.
+- **Saved Loadouts, 1:1** (Weapons > Loadouts): up to 200, each keeping every weapon you carry with its parts, finishes
+  and unique variant, and the one in your hands. Equipping puts all of it back exactly; Save Current Loadout... and
+  Save Current As... (into a slot you pick), a page per loadout (Equip, Overwrite With What I Carry, Edit in Builder,
+  Rename, Delete), and the Builder saves back into its slot, keeping the parts of the weapons that stay. Kept in
+  Kerosene\loadouts_saved.ini; loadouts.txt comes over by itself. When a part can't go in through the purchase
+  transaction, Kerosene now asks the game's own add request, the way [Maxello1](https://github.com/Maxello1)'s pull
+  request #122 found it (rechecked against 1.0.2.1 and signature-checked before use).
+- **Search Weapons** (top of Give Weapons and of Customize Weapons): Search All opened on weapons only, typing at once:
+  every weapon and unique variant to give, or every weapon that takes parts, each opening its Customize Weapons page.
+- **No Spread and No Recoil** (Weapons > Bullets & Gun Modes, and Customize Weapons; by
+  [Gamen0ut](https://github.com/Gamen0ut), pull request [#242](https://github.com/ACDevkit/Kerosene/pull/242); asked for by
+  [wy2503240700-source](https://github.com/wy2503240700-source) in [#195](https://github.com/ACDevkit/Kerosene/issues/195)
+  and [sshihabb007](https://github.com/sshihabb007) in [#214](https://github.com/ACDevkit/Kerosene/issues/214)): your bullets go where the crosshair points and its circle stays small while you fire; your aim doesn't climb.
+  For whatever weapon you hold, written to the game's own weapon data and put back when turned off or when Kerosene
+  unloads. Tested in game by Gamen0ut (Duke 556). New with them, from the fields his research mapped: **Spread**,
+  **Bloom While Firing**, **Bloom per Shot** and **Bloom Recovery** as a share of the game's own value (0-300%,
+  recovery to 500%), and Reset Gunplay. Gamen0ut's translations of both names (eight languages) and his research
+  notes on the weapon stats block and the recoil patterns (research/weapons/NOTES.md) come with them.
+- **Vehicle Pictures** (Settings > Appearance > Picture Previews, and on the Vehicle Spawner; on by default; asked for by
+  [HACKDATESECK](https://github.com/HACKDATESECK) in [#182](https://github.com/ACDevkit/Kerosene/issues/182) and #183
+  and [manyuedefuyun](https://github.com/manyuedefuyun) in [#185](https://github.com/ACDevkit/Kerosene/issues/185)): the selected vehicle's own picture from the game, beside the
+  menu wherever its row is (a category, Search Vehicles, Search All, Favorites > Vehicles): the picture edge to edge,
+  its name big along the bottom in Pricedown, its category and spawn code as small tags, the theme's accent lines, and
+  each new one rising into place. The pictures are the game's studio shots from its Progress menu (278 of the 327 vehicles have one; trailers,
+  trains and a few others don't, and the card says so). Nothing is shipped, downloaded or saved: Kerosene reads the one
+  picture asked for from the game's own texture store as you scroll (data\ttdb\ui\ttdb_ui.ttpf, about 100 KB),
+  decodes it in memory on a thread of its own (a few milliseconds, the game's frame untouched) and keeps the last 24.
+  Needs this release's ViceHook.dll (it draws pictures from memory). The game's folder is found however the game runs
+  (under Vodka, from its launcher's settings); settings.ini's game_folder= sets it by hand. The card is
+  [kipavy](https://github.com/kipavy)'s, from pull request [#221](https://github.com/ACDevkit/Kerosene/pull/221) (a
+  picture beside the Vehicle Spawner), and the idea of pictures for every vehicle [afkarxyz](https://github.com/afkarxyz)'s
+  #151; the store's format from [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs) (Ahmet Dedeler, MIT / Apache-2.0).
+  All 278 pictures decode bit for bit as bcpack-rs does them (4 ms a picture, 11 for the 82 BCPack ones). **Works in
+  game** (Vodka, 16 Dec).
+- **Fix Game Weather** (EXP; World > Time & Weather > Fix Game Weather; off until you turn it on). Not Kerosene's
+  weather rows, which already worked: the game's own weather on 1.0.2.1 is stuck, which Rockstar fixed in 1.0.2.2
+  ("weather not changing for extended periods of time"). Read in the game's code: the season never moves (every save
+  stays in early winter, the driest part of the year: nothing but a loaded save changes it), a weather a mission sets
+  for a while stays for good (SET_WEATHER_TYPE always asks its timed change to stay, whatever the script asked) and
+  stops the weather cycle until a script lets go, which most never do, and some hold times land a day or more ahead.
+  With it on, in free roam only: **the season follows your story** forward (the five story points that start late
+  winter, spring, late spring, summer and autumn), or **Season** sets one of the eight yourself and keeps it, saves
+  included; **Let Go of Stuck Weather** hands a weather a mission or script forced and left behind back to the weather
+  cycle, the game's own way (20 s after a mission, 30 s after a loading screen, 3 minutes otherwise, counting only while
+  the clock runs); **Timed Weather Ends Properly** fixes the game's three bytes so a timed change stays only when the
+  script asked (put back when it's off); holds more than a day ahead are cleared. Never during a mission, an activity
+  or a scripted weather change, and never the weather you set in Time & Weather. **Let Go of Stuck Weather Now**, and
+  rows for what's going on: Status, Season Now, Story Season, Weather Lock, Fixed This Session. 1.0.2.1 only: every
+  address it uses is checked in the running game first (it says why if it can't run). Researched in the game's code
+  with the published work of lowbit (ps5-gta6-weather), VI-Patch (ZiZc3, TaPiOn-, idarius), sov87 / maxdoorman
+  (larp-weather-fix) and the larp authors. Checked in the simulator on a stand-in game image (30 checks), not yet in
+  game: send ViceHook.log with research/weather/weatherfix_lab.run.txt if the weather still sticks.
+
+### Fixed
+
+- **Pad combos no longer reach the game first** (Settings > Hotkeys > Pad Combo Window): pressing RB + Left to open the
+  menu used to put Jason into cover, because the game got RB the moment it went down. Now the buttons of every pad combo
+  (the menu's, the hotkeys', Key Bindings') are kept from the game's pad reading as they go down. If the other button
+  follows within 150 ms it's the combo and the game never sees either; if not, the button is the game's and reaches it
+  at most 150 ms late (a tap still a tap, a hold still a hold). And a combo is now two buttons pressed together: RB
+  held for the game and Left pressed later no longer opens the menu, so changing the radio in a car doesn't open it by
+  accident ([#216](https://github.com/ACDevkit/Kerosene/issues/216), [#217](https://github.com/ACDevkit/Kerosene/issues/217),
+  [manyuedefuyun](https://github.com/manyuedefuyun)). 0 ms turns this off (as before). Through the
+  GameInput filter, so every pad and every layer that reads pads through it. **Works in game** (Vodka, DualSense, 16
+  Dec: R1 + Left opens the menu with no cover).
+- **Holding Backspace in a text box deletes on and on**, as in any text box (as [Gamen0ut](https://github.com/Gamen0ut)'s
+  pull request [#202](https://github.com/ACDevkit/Kerosene/pull/202) does too): one character at once, then about 30 a
+  second after 0.4 s (Delete, the arrows and a held letter repeat too). ViceHook passes a key to Kerosene once when it
+  goes down and once when it comes up, never Windows' repeats, so a held key did nothing more: deleting a name meant
+  pressing Backspace once per letter. Checked in the simulator.
+- **Typing in a text box no longer reaches anything but the box.** The game already got no key, but another mod in the
+  game that reads the game window's own key messages still did: under builds with MFG Unlocker, Backspace in a name
+  opened it (the - key as Back was the way around it). While a box is open the key messages and the keyboard's raw input
+  of the game window are now kept from everything behind Kerosene as well, and the keys held when it closes (the Enter
+  or Esc that closed it, a held Backspace) stay kept until they're let go: the Esc that cancels a name no longer opens
+  the game's pause menu, and the Backspace that cleared a search doesn't go back a page. Kerosene's hotkeys and Key
+  Bindings already waited while you type. ViceHook's own console (`) and Reload Plugins (Insert) keys are ViceHook's and
+  still work. Checked in the simulator (the forwarder in front of the game window's procedure isn't in the simulator),
+  not yet in game.
+
+### Changed
+
+- **Shorter descriptions across the menu.** About 370 of the longest row descriptions were rewritten to say what the
+  row does in a line or two (most under 130 characters), and a few that no longer matched the menu were corrected: a
+  pad combo's buttons don't reach the game since the combo fix, and Key Bindings say so. A part slot's description
+  lists each part's changes as H(andling) / A(ccuracy) / R(ange), an item group names four items and counts the rest,
+  and a place's position note is one short sentence. Every language keeps its translation of the longer text until
+  it's translated again.
+- **ViceHook 0.10.1** (both zips): Kerosene's ViceHook is now upstream ViceHook 0.10.1 (where Kerosene's overlay, pad
+  and version-info work went as pull requests #51 to #54), plus the loader for larp, Nerr and VODKA and
+  `createTextureFromPixels` / `setTexturePixels`, which Vehicle Pictures draws with. From upstream it brings the menu
+  above a borderless full-screen game under Wine's X11 driver (Linux: X11, XWayland, Gamescope; XandarNull's #60) and
+  everything of 0.10.0. ViceHook.dll's Properties say 0.10.1 (0.3.5 before).
+- **The Main Menu starts with Search All and Favorites**, above Player.
+- **Settings, in the order you reach for them**: Appearance, Hotkeys, Key Bindings, Language, Remember Options, Experimental
+  Options, then Turn Everything Off, Reset Kerosene, Advanced and About. Appearance starts with the theme, then where the
+  menu sits and how wide, then what it shows: Picture Previews (new), the banner, Pricedown headings, snow, key hints and
+  **NEW Tags** (moved here from Settings, with Mark All as Seen).
+- **Give Weapons' categories are the game's own** (from its catalog, not the weapon groups): Heavy & Launchers is
+  Launchers, Melee is Knives & Blades and Bats, Clubs & Tools, Tools & Other is Sports & Toys and Gadgets. Golf clubs
+  are named by kind, not numbered. data/weapons.txt is the whole catalog, readable, without the calibers, makers and
+  firing modes the text table had mixed in; the locale files lose their name keys for those.
+- **Spawn by Hash knows inventory items**: a new Type, Inventory Item, and Auto finds the Item Spawner's 1,627 by hash
+  or name (Add to Inventory gives one as the Item Spawner does).
+- **/ and = are the menu's keys while it's open** (/ Search All, = add or take off a favorite; Num / and Num + too), kept
+  from the game like the menu's other keys. A hotkey you've put on one of them still wins.
+- **Every hotkey where you use it, and = can be changed**: Settings > Hotkeys has a new one, **Add / Remove Favorite**
+  (= until you pick another key, and it takes a pad combo too, so a controller can add favorites from any page; with
+  Shift it's the page you're on), and lists them in the order they're used (the menu, Search All, Favorites, Add /
+  Remove Favorite, Noclip, First Person, Spooner Mode, Ghost Observer, Clean Recording, the teleports, Auto Drive,
+  Vehicle Jump, Restore, ViceHook's reload), each row saying what it does. Each feature's own page now has its hotkey
+  row too (Enter picks the key or pad combo, Right clears it): Favorites (Favorites, Add / Remove Favorite and Search
+  All), Spooner, Noclip, First Person, Creator & Freecam (Ghost Observer, Clean Recording) and Teleport (Waypoint, Undo
+  Teleport), as Auto Drive, Vehicle Jump and Restore Original Character already had.
+
+### Pull requests in this release
+
+None of these is merged as it stands; what each one gave 0.13.0, and how. Each one (but #98, whose commit came with
+0.12.0) has a commit of its own just before the release commit, holding its lines of 0.13.0, with its author as
+co-author (the release commit adds the rest); Settings > About credits them all:
+
+- **Code carried into Kerosene** (adapted, with credit in the code):
+  - [#223](https://github.com/ACDevkit/Kerosene/pull/223), [ReSerendipity](https://github.com/ReSerendipity): the
+    add-items call through the game's purchase transaction (`wallet::addItems`, unchanged), behind the Item Spawner and
+    every weapon part.
+  - [#242](https://github.com/ACDevkit/Kerosene/pull/242), [Gamen0ut](https://github.com/Gamen0ut): No Spread and No
+    Recoil (the code, its translations into eight languages and its research notes).
+  - [#122](https://github.com/ACDevkit/Kerosene/pull/122), [Maxello1](https://github.com/Maxello1): the game's add
+    request with its parent and slot named (`wallet::addItemAt`), which fits a part into a slot that holds one already.
+  - [#221](https://github.com/ACDevkit/Kerosene/pull/221), [kipavy](https://github.com/kipavy): the picture card
+    beside the menu, where it sits and its frame (the glow, accent bar and border); the card shows the game's own
+    picture, where #221 loads a folder of pictures and spawns a turning preview car.
+  - Built on the transaction builder carried in 0.12.0 from [#98](https://github.com/ACDevkit/Kerosene/pull/98)
+    ([realKarasu](https://github.com/realKarasu)) and [#125](https://github.com/ACDevkit/Kerosene/pull/125)
+    ([AC-Storm-YT](https://github.com/AC-Storm-YT)); #125's reading of how many a slot takes is what tells a full slot
+    from a free one.
+- **Ideas and findings, done in Kerosene's own code**:
+  - [#200](https://github.com/ACDevkit/Kerosene/pull/200) and [#202](https://github.com/ACDevkit/Kerosene/pull/202),
+    Gamen0ut: a menu search, and text boxes that keep deleting while Backspace is held (Search All and the text boxes
+    do the same).
+  - [#236](https://github.com/ACDevkit/Kerosene/pull/236), Gamen0ut: the purchase transaction filling the pockets slot,
+    the proof the Item Spawner needed.
+  - [#131](https://github.com/ACDevkit/Kerosene/pull/131), [badswine](https://github.com/badswine): the game's
+    transaction takes any item, not just cash.
+  - [#103](https://github.com/ACDevkit/Kerosene/pull/103), [lemonteaau](https://github.com/lemonteaau): Favorites' All
+    Switches On / Off.
+  - [#151](https://github.com/ACDevkit/Kerosene/pull/151), [afkarxyz](https://github.com/afkarxyz): a picture for
+    every vehicle (Kerosene reads the game's own instead of shipping any).
+
+### Developer notes
+
+- `items.cpp`'s give (0.13.0): the game's own purchase transaction without a price, `wallet::addItems` from
+  ReSerendipity's pull request #223 (Add All to Wardrobe), as Gamen0ut's #236 (Fill Consumables) uses it for the same
+  pockets slot; carried unchanged in `wallet.cpp` (whichever of them lands first, the other drops its copy).
+  VI_GIVE_ITEM_TO_PED_ASYNC only reaches the weapon inventory (its submit, 0x2EE4C60, is the weapon inventory's) and stays as the last
+  try. research/items/CATALOG.md has the natives read on the way.
+- `spawn.cpp`: `vspawn::giveQuantity` (0.13.0): VI_GIVE_ITEM_TO_PED_ASYNC's block as the game reads it (0x192DA80): +0x18
+  is a quantity mode (1: exactly +0x1C), not a count; the old "count | -1 << 32" asked for -1 of an item. Used by the
+  Item Spawner and the unique weapon parts; weapons and clothing keep their tested give. research/items/CATALOG.md.
+- `items.cpp` (0.13.0, #17): the Item Spawner. `tools/re/gen_items.py` writes `src/items_catalog.inc` (kItemCats,
+  kItemGroups: the card subjects and animals, kItems: hash, category, flags, group, name, description), `data/items.txt`
+  and the `name.item.*`, `name.item_desc.*`, `name.item_group.*` keys of every locale from the game's text tables, from
+  the same catalog_sp.zmt inputs as gen_weapons.py. Gives with `vspawn::giveItem`; what you have is `inv::counts`, one
+  walk of your character node and the inventory's top level. The collection: `_COLLECTABLE_GET_CATEGORY`,
+  `_GET_NUM_FOUND`, `_INCREMENT_NUM_FOUND` (read in the executable: research/items/CATALOG.md). Lab: `items` (what the
+  collection tracks, the records you have against `_INVENTORY_GET_INVENTORY_ITEM_COUNT_WITH_ITEMID`), `igive HASH
+  [mark]`. Simulator: KEROSENE_SIM_ITEMS=1 (`items::simGive` stands in for the game's give task).
+- `inventory.cpp` (0.13.0): the inventory walk (recOf, childOf, rootOf, characterNode, findUnder, findMine) moved out of
+  weapons.cpp into `namespace inv`, shared by the weapons page and the Item Spawner; `inv::counts` is new.
+- `hashspawn.cpp`: a ninth Type, Inventory Item (kItem), appended so Recent's saved numbers keep their meaning.
+- `weapons.cpp`: the catalog. `tools/re/gen_weapons.py` writes `src/weapons_catalog.inc` (kCatalog: hash, category,
+  name, model, class, maker, caliber, firing mode, description; kVariants: mod, gun, slot, name, shop, description) and
+  `data/weapons.txt` from catalog_sp.zmt (items.json from cat.py, cat_sp.json from dec.py) and the text tables, and the
+  `name.weapon.*`, `name.weapon_desc.*`, `name.weapon_label.*` keys of every locale from each language's own text
+  (the old non-weapon keys go). `src/weapons_default.inc` is gone. research/weapons/CATALOG.md has the audit (the 17,
+  the categories, the unique variants and their slots, DurtyFree's 112 weapon types as a cross-check). Unique variants
+  (`giveVariant`): the gun, then the part with VI_GIVE_ITEM_TO_PED_ASYNC (to the character, then to the gun: the block's
+  GUID, `vspawn::giveItemRawTo`), found anywhere in the character's inventory
+  tree (from the wallet up to the root, then down, as the wardrobe reads it) and put on with
+  `_INVENTORY_EQUIP_ITEM_WITH_GUID` in the gun's slot; the log says where the game filed it. `_ADD_INVENTORY_ITEM_TO_PED`
+  (0xCB938A84ADA7AA53) faulted in game on the first test and the game hung: not used.
+  Lab: `wcat`, `wvar MOD`. Simulator: `KEROSENE_SIM_WEAPONS=1` (the catalog with one hidden item refused, a part
+  found under another item and put on, a part that never arrives).
+- `weaponmods.cpp` (new): Customize Weapons. `readGun` takes the gun's copies (`gunCopies`: every Give Weapon adds one)
+  and walks each one's tree three levels down, keeping each part's parent and the slot of the gun it hangs from
+  (`Part::rootSlot`); `inUse` counts what hangs from the gun's own slot. `fit` asks `wallet::slotOwners` which part of
+  the gun holds the slot, books the part there with `wallet::addItemTo` (6 when the slot is full: then
+  `wallet::addItemAt`), equips it with `_INVENTORY_EQUIP_ITEM_WITH_GUID` and takes the old one off; a set finish slot
+  is said at once ("finishset"). `onEveryCarriedCopy` runs a fitting on every copy in the locker's gun slots
+  (`7A78C04D`, `B0D77466`, `1D2757A5`); `redraw` puts the gun away and draws it again once a fitting ends. Kits
+  (`WEAPON:BASE:slot=part,...`) are what Saved Weapons (`weapons_saved.ini`) and Saved Loadouts (`loadouts_saved.ini`)
+  keep; the first builds' `wsetup.N` and `loadouts.txt` come over once. Gunplay scales the stats block's +0x24 / +0x50 /
+  +0x58 / +0x5C from the game's values, kept and put back as No Spread's. Catalogs: `src/weapon_mods_catalog.inc`
+  (`tools/re/gen_weapon_mods.py`) and `src/weapon_info_catalog.inc` (`tools/re/gen_weapon_info.py`: facts, Game Builds,
+  color tones; research/weapons/DATA.md). Lab: `wtree`, `wpart PART [SLOT]`. Simulator: `KEROSENE_SIM_WMODS=1` (53
+  checks: fitting, needs, finishes, setups, Game Builds, About, saved weapons and loadouts, Search Weapons).
+- `wallet.cpp`: `addItemTo` matches the slot search's owners against the parent with each 64-bit half's words swapped
+  (the search writes GUIDs that way), never another owner, and returns 6 for a full slot; `slotOwners` lists the owners
+  offered for an item (in the records' layout) with how many each takes; `addItemAt` is Maxello1's #122 add request
+  (the request layout checked by a static_assert, ten code signatures checked before the first use, the inventory's
+  mutex held round it).
+- `pads.cpp`: the GameInput stub (v3) also ANDs every reading's buttons with `gkeep` and ORs in `orBits` until `orUntil`;
+  `guardPad` sets them, `giBits` turns XInput bits into GameInput's. A 0.12.x stub found after a hot reload is replaced
+  as 0.11's was. `tests/pads/stub_exec_test.c` runs the stub's bytes on x64 (gcc, ms_abi). `ui.cpp`'s `padGuard`
+  decides per button (pending, passed on, combo) every frame; `comboPressed` wants the second button within
+  `pad_combo_window` (settings.ini, ms, 0 off) of the first. Simulator: `KEROSENE_SIM_PADKEYS=1` (59 checks).
+- `search.cpp`: `search::openIn(source)` opens Search All on one kind, typing; a source added with `inEverything` false
+  (Customize Weapons) is reached only through Look In.
+- `build.bat` keeps the compiler's output in `build\cl.log`.
+
+- `weatherfix.cpp` (new): Fix Game Weather. 19 addresses of 1.0.2.1's weather state, each checked against the
+  instruction that uses it (`kRefs`) after the PE timestamp; the season through native 0xA1AFF1EBFAAD1345 with the
+  names read from the game's season tables; the story's season from the game's condition set (linear probing, as
+  0xFCE80); the 3-byte patch at 0x3E95141 checked with the code round it and put back on DllMain detach.
+  `weather::owned()` tells it Kerosene's own weather is in force. Lab: `wfix`, `wfixgo`. Notes:
+  research/weather/FIX-NOTES.md. Simulator: `KEROSENE_SIM_WFIX=1` maps a stand-in image (weatherfix::testUseImage).
+- `weather.cpp`: Snow on the Ground, in lab builds only (`build.bat lab`: KEROSENE_LAB; or KEROSENE_SNOW_GROUND)
+  until it's seen working in game. The fallen snow renderer at image+0x92E32C8 (research/weather/SNOW-NOTES.md): its
+  coverage type (+0x220) set to 2, its three constant buffers (+0x2A0) pointed at winter's, its CFallenSnowData items
+  (+0x230) changed, the per-frame temperature skipped (+0x810, +0x808), the coverage texture slot (image+0x9165038,
+  empty: the 1x1 black default image+0xA958670 drawn) given the engine's 1x1 white (image+0x9DD6F30); all put back on
+  Off and on DllMain detach, thirteen code signatures checked first. Checked in game on 15 Dec (Vodka, darner): every
+  value set as meant, and still nothing lies on the ground. Its rows (Snow on the Ground, White Christmas, Snow Cover
+  Settings), Snow's Whiteout and ground snow under Snow and Snow Day are left out of a release build, which has Snow as
+  0.12.1 had it. Lab: `wfallen`, `wfset`, `wground`. Simulator: eight stand-in items (`weather::testFallen`), built
+  with -DKEROSENE_SNOW_GROUND; a plain build checks the release's Time & Weather.
+- `ui.cpp`: the text box keeps a caret (a byte offset on a UTF-8 boundary) and a select-all flag; `textInputFrame` takes
+  each key pressed this frame, then repeats the last repeatable one while `g_down` holds it (0.42 s, then every
+  0.033 s, at most three a frame). Characters from ViceHook's `keyToText` (GetProcAddress), else `charFor` (more US
+  punctuation now). `kTextMax` is 40 characters, not bytes; the clipboard keeps any printable text (UTF-8). A live text
+  box (`ui::textInputLive`, Search All) types into the page's search field (`Menu::search`, drawn in the breadcrumb bar
+  with a caret) while Up / Down (not Num 8 / 2) and Page Up / Down move the page; it ends with the page. `endTyping`
+  records what's held: every key stays kept from the game (`VH_BLOCK_KEYBOARD`) until those are let go, and the
+  menu's buttons held then (`g_btnSwallow`) don't press or repeat until let go.
+- `ui.cpp`, the typing guard: a forwarder in front of the focused game window's procedure (the Spooner's technique:
+  code in memory of its own, never freed, found again through a window property after a reload, `fn` cleared in
+  DllMain's detach via `ui::shutdownInput`). While typing it keeps WM_KEYDOWN / WM_SYSKEYDOWN (not Alt+F4), the
+  character messages and keyboard WM_INPUT (handed to DefWindowProc, which frees it) from the window's procedure, and
+  afterwards the repeats and releases of those keys only; a release of a key pressed before the typing passes. Flags
+  of keys let go without a release message (focus lost) are cleared from `g_down`.
+- `ui.cpp`: `RowRef` names a row by the link keys from the Main Menu to its page, the page's name and the row's key.
+  Each nav `Frame` keeps its chain (`chainFor`: the page shown, and its link to the new one; a copy of a link goes by its
+  original's). `findRef` follows a chain without running anything (dynamic pages built at most once a frame, never
+  from inside their own rebuild) and says whether the row can be used where it is (no link on the way sets something
+  up); `goToRef` rebuilds the nav from the Main Menu pressing each link, so what they set up runs as it would. A copy
+  of a row (`Item::ref`) on another page works through its own pointers and callbacks; Key Bindings' pick, favoriting
+  and Search All go by the original. `Menu::copies` pages are never searched, favorited or remembered; `Menu::reorder`
+  is Shift+Up / Down.
+- `search.cpp`: the index is a breadth-first walk from the Main Menu through every link, building dynamic pages as
+  opening them does; a dynamic page behind a link that sets something up (a category) isn't opened, its link is
+  indexed. Made when you arrive on Search All if the last one is over 30 s old, never while you stay; typing only
+  scores the index (name, word start, English name, the path, then the description) and builds the rows shown (60 at
+  most, each looked up with `findRef`). `search::addSource` lets a module offer things by name, built by its own row
+  code: vehicles (Search Vehicles' rows), peds (Ped Spawner's search, spawning), weapons (Give Weapon), locations and
+  animations.
+- `favorites.cpp`: `favorite.N=<page>|<row>|<chain known>|<your name>|<name when added>|<link>...` in settings.ini; the
+  marks are a set of page and row names, so drawing them costs a lookup per row shown.
+- `ui::currentPageRef`: the page shown as the link that opens it (its chain without the last key, the parent's name, that
+  key), found by following the links' targets (nothing runs or is built): Shift+= and the title's mark.
+- Simulator: `KEROSENE_SIM_QUICK=1` then `=2` (93 checks: the text boxes, Search All, Favorites, the hotkeys, two
+  sessions); `=3` draws pictures. The NEW tags run checks 0.13.0's tags; the Snow and Reset checks allow for the NEW row
+  at the top of the Main Menu. The Grip and Vehicle Jump runs check their NEW tags only in 0.11.x, the series they
+  belong to (those checks failed since 0.12.0). The whole simulator passes.
+
 ## 0.12.1-alpha (2026-12-14)
 
 **Silent aim, Linux install, the menu in Polish, Body Layers and Explosive Landing.**

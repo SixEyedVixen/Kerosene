@@ -3,8 +3,8 @@ Third-party material in Kerosene
 
 ViceHook (MIT) - https://github.com/0x000NULL/vicehook
   ViceHook.dll and, in the larp zip, bin\xinput1_4.dll (ViceHook's loader for larp) are built from the
-  larp-support branch of https://github.com/ACDevkit/vicehook: ViceHook 0.3.2 plus larp support,
-  SDL 3 pads and console / reload keys you can change (reports 0.3.3), offered upstream as a pull request.
+  larp-support branch of https://github.com/ACDevkit/vicehook: upstream ViceHook 0.10.1 plus its loader
+  for larp, Nerr and VODKA and createTextureFromPixels / setTexturePixels (reports 0.10.1).
   Licence: ViceHook-LICENSE.txt. Its own third-party notes: ViceHook-NOTICE.md.
 
 SDL 3 (zlib) - https://libsdl.org, https://github.com/libsdl-org/SDL
@@ -21,6 +21,17 @@ Wallet method (MIT) - KillianG/gta6-mod-sdk (src/game/wallet.cpp) and letilav0/V
   inventory item through the game's own functions: the item, the buckets and the function addresses for game build
   1.0.2.1, and KillianG's byte checks before any call. Kerosene's code (src/wallet.cpp) is its own.
   https://github.com/KillianG/gta6-mod-sdk  https://github.com/letilav0/VISE
+
+Fix Game Weather (used as research; 0.13.0) - the launch build's stuck weather
+  - lowbit, ps5-gta6-weather (GPL-3.0, https://github.com/lowbit/ps5-gta6-weather): the season left on winter, the
+    script weather locks and holds that never end, and where the PS5 01.002.001 build keeps them.
+  - VI-Patch by ZiZc3, TaPiOn- and idarius: the story conditions that start each season.
+  - sov87 / maxdoorman, larp-weather-fix (GPL-3.0-or-later, https://github.com/sov87/larp-weather-fix): the Xbox
+    1.0.2.1 addresses of the story condition set, the mission and activity flags and the atmosphere presets, the
+    timed-weather patch (mov r8b,1 -> mov r8b,bl in SET_WEATHER_TYPE), and the free-roam timings it is based on.
+  - larp (larpcity 1.3.1's experimental weather fix): the hold check and the season switch it calls.
+  Each address was found again in game_scarlett_master.exe 1.0.2.1 and is checked in the running game before use
+  (research/weather/FIX-NOTES.md). No code of theirs is in Kerosene: src/weatherfix.cpp is its own.
 
 Paying a character (GPL-3.0-or-later, used as research) - worldsmith by worldsmithh and the worldsmith contributors.
   Also research for Criminal Profile: worldsmith's core/src/character.rs names the profile condition 3 Irredeemable
@@ -53,6 +64,27 @@ Vehicle Mods: paint catalog and nitrous (MIT) - letilav0/VISE (docs/re-deep/vehi
   _GET_PURCHASABLE_PAINT_RGB 0xCC9674C536710C5C, _HAS_NITROUS 0xCAC43A3DF62352DD, _SET_NITROUS_LEVEL 0xF8608BD96BB7A1E7
   and _OVERRIDE_NITROUS_CAPACITY 0x20040CD6E8318D64. Kerosene's code (src/vehmods.cpp, src/vehcustom.cpp) is its own.
   https://github.com/letilav0/VISE
+
+Vehicle Pictures: the picture reader (MIT OR Apache-2.0) - bcpack-rs by Ahmet Dedeler
+  src/ttpf.cpp (0.13.0) is a C++ port of bcpack-rs's BCPack BC7 / rANS decoding, Gfx10 mip layout and detiling and
+  BC7 / BC1 block decoding, which Kerosene uses to read the game's own vehicle pictures from its texture store at run
+  time (no picture is included or saved). Its RDS5 / ETPF reading follows the SixNG format notes, its detiling and
+  mip-tail placement paryzius' ttpf-viewer. Used under the MIT licence.
+  https://github.com/Ahmet-Dedeler/bcpack-rs
+
+Vehicle Pictures: rANS model tables and lane decoder (MIT) - Microsoft silicon-rans
+  The model tables and the per-lane decoder in src/ttpf.cpp are those of mdu_minirans.v, via bcpack-rs.
+  MIT License, Copyright (c) Microsoft Corporation; the full notice is in src/ttpf.cpp.
+  https://github.com/microsoft/silicon-rans
+
+MurmurHash3 (public domain) - Austin Appleby: the name hash of the game's texture names (src/ttpf.cpp).
+
+No Spread / No Recoil - Gamen0ut, pull request #242 (Kerosene's own contributor; README, Credits).
+
+Weapon types, checked against (no data included) - DurtyFree/gta-vi-data-dumps (weapons.json, build 1.0.2.1)
+  The 112 weapon types the game's weapon archive holds match that dump's list (research/weapons/CATALOG.md). Nothing
+  from it is part of Kerosene.
+  https://github.com/DurtyFree/gta-vi-data-dumps
 
 Mod Shop part lists (MIT) - menyoo-dx12 v3.1.x (max_out_vehicle_lsc_mods), via fraustiz's issue #128 and Gamen0ut's
   pull request #133

@@ -820,7 +820,8 @@ int buildMenu() {
     weaponsL.push_back("Unarmed");
 
     ui::get(id).rebuild = [presets, weaponsL, health](ui::Menu& m) {
-        m.list("Guard Type", &g_preset, presets, "Who you hire. Mixed outfits where the game has more than one. No police: in this game they turn on you when you're wanted.")
+        m.list("Guard Type", &g_preset, presets, "Which guards you hire. No police: they'd turn on you when you're "
+                                                 "wanted.")
             .list("Weapons", &g_weapon, weaponsL, "The game's weapon loadout each new guard carries.")
             .list("Toughness", &g_health, health, "Health of every guard, applied to the ones you have too.", [] { applyHealth(); })
             .integer("Squad Size", &g_count, 1, kMax, 1, "%d", "How many Spawn Squad hires.")
@@ -828,7 +829,8 @@ int buildMenu() {
                     [] { spawn(g_count); })
             .val([] { return util::fmt("%d / %d", alive(), kMax); })
             .action("Spawn One Bodyguard", "Hire a single guard.", [] { spawn(1); })
-            .action("Recruit Aimed Ped", "Aim at any ped (not police), open the menu and press this (within 20 s): it joins you as a bodyguard.", [] {
+            .action("Recruit Aimed Ped", "Aim at a ped (not police), open the menu and press this within 20 s: they "
+                                         "join you as a bodyguard.", [] {
                 if (int(g_guards.size()) + g_pending >= kMax) return util::notify("You already have %d bodyguards", kMax);
                 const Handle t = wd::recentAimedPed(20.0);
                 if (!ent::isPed(t) || pd::isPlayer(t)) return util::notify("Aim at a ped first, then press this");
@@ -847,7 +849,8 @@ int buildMenu() {
                 util::notify("%s works for you now", g.name.c_str());
             })
             // ---- orders ----
-            .action("Attack Aimed Target", "Aim at a ped, open the menu and press this (within 20 s): every guard goes for it until it's dead.", [] {
+            .action("Attack Aimed Target", "Aim at a ped, open the menu and press this within 20 s: every guard "
+                                           "attacks it until it's dead.", [] {
                 const Handle t = wd::recentAimedPed(20.0);
                 if (!ent::isPed(t) || isGuard(t) || pd::isPlayer(t)) return util::notify("Aim at a ped first, then press this");
                 const double now = util::now();
@@ -896,7 +899,8 @@ int buildMenu() {
                 util::notify(n ? "Bodyguards dismissed" : "You have no bodyguards");
             })
             // ---- behaviour ----
-            .toggle("Defend You", &g_defend, "The whole squad splits up and shoots anyone shooting you or a guard, from beside you. They don't run off.")
+            .toggle("Defend You", &g_defend, "The squad spreads out beside you and shoots anyone shooting at you or "
+                                             "them.")
             .toggle("Back Up Your Shots", &g_assist, "Whoever you shoot at joins that same fight.")
             .toggle("Ride With You", &g_rideAlong, "Get in your vehicle's free seats, and out when you get out.")
             .toggle("Keep Up", &g_keepUp, "A guard left behind after you teleport is put back beside you once the shooting stops.")

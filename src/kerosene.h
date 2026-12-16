@@ -26,12 +26,17 @@
 //   visuals.cpp    Visuals: ESP, waypoint marker, crosshair, radar, info panel (on the engine)
 //   aimassist.cpp  Weapons > Aim Assist: silent aim inside a circle round the crosshair (on the engine; #29)
 //   engine_vicehook.cpp  engine.h on ViceHook; builds/ holds per-build numbers (see ENGINE.md)
+//   favorites.cpp  Favorites: your own rows and pages of the menu (0.13.0; on the menu engine only)
+//   search.cpp     Search All: the whole menu and things by name, as you type (0.13.0; on the menu engine only)
+//   weatherfix.cpp Fix Game Weather: the game's own weather on 1.0.2.1 unstuck (0.13.0)
 //   settings.cpp   Menu settings, diagnostics, about
 //   main.cpp       DllMain, the two script fibers, the frame loop
 #pragma once
 
 #include "core.h"
+#include <cstring>
 #include <set>
+#include <unordered_map>
 #include "natives.h"  // ViceHook SDK: includes main.h, types.h, nativecaller.h
 #include "../include/kerosene_addon.h"
 
@@ -206,6 +211,23 @@ Result credit(const Ped& who, int64_t amount, int64_t* before = nullptr, int64_t
 bool bankCreditSupported(std::string* why = nullptr);
 Result creditBank(int64_t amount, int64_t* before = nullptr, int64_t* after = nullptr);
 Result topUpBank(int64_t target, int64_t* before = nullptr, int64_t* after = nullptr);  // up to target, never down (WouldLower)
+// A batch of items through the game's own transaction builder, the way a shop books a purchase (Wardrobe > Add All to
+// Wardrobe; wallet.cpp addItems). 0 committed, 1 not ready, 2 no transaction, 3 nothing to commit, 4 fault.
+int addItems(const Ped& who, const uint32_t* items, int count, int* kept, int* refused);
+// 0.13.0 (weapon customization): one item into a slot of one owned item, through the same transaction: of the slots the
+// game's own slot search offers for it, the one whose owner is `parent` (a gun's GUID) and, when given, of type `slot`.
+// Each slot offered is logged ("wallet: slot"). 0 committed; 5 no such slot offered (*offered: how many were); the rest
+// as addItems (-3 the simulator, -1 the build check or a fault, -2 no inventory, 1 not ready, 2 no transaction, 3 not
+// committed, 4 a fault inside).
+int addItemTo(const Ped& who, uint32_t item, const uint64_t parent[2], uint32_t slot, int* offered = nullptr);
+// The game's add-item request with the parent and slot named (Maxello1's pull request #122, the Stash Bag example): the
+// engine builds and submits its own transaction, with its own item and destination checks, under the inventory lock.
+// 0 queued; 1 refused; -1 not this build / unavailable; -3 the simulator; 4 a fault inside.
+int addItemAt(const Ped& who, uint32_t item, const uint64_t parent[2], uint32_t slot, int quantity = 1);
+// 0.13.0: the owners the game's slot search offers for `item` in slots of type `slot` (0: any), as the inventory records
+// write their GUIDs, and how many more each takes. How many were written (up to max); -1 not usable here.
+struct SlotOwner { uint64_t guid[2]; uint32_t slot; int64_t fits; };
+int slotOwners(const Ped& who, uint32_t item, uint32_t slot, SlotOwner* out, int max);
 }  // namespace wallet
 // Vehicle mod parts read through the game's own code (vehmods.cpp): research for the lab command `vmod`.
 namespace vmods {
@@ -482,7 +504,15 @@ void rows(ui::Menu& m);           // the Animal Controls rows
 namespace npc       { int buildMenu(); void tick(double now); void drawHud(); void reset(); void select(const Ped& p); Ped selected(); void reloadScenarios(); }  // select / selected: the inspector's ped; reloadScenarios: addons came or went
 // Weather (weather.cpp, 0.9.2): forced now and persistent; Keep also stops the game's weather update.
 namespace weather   { void addItems(int menu); void apply(int i); bool applyName(const std::string& name); void logState(const char* tag); void snowLab(float v); void snowLevelLab(float v); void dumpTypes();
-                      void backToNormal(); void reset(); void tick(double now); }
+                      void backToNormal(); void reset(); void tick(double now);
+                      bool owned();  // 0.13.0: Kerosene's own weather (a pick, Keep or Snow) is in force
+                      void fallenLab(); void fallenSetLab(const std::string& which, const std::string& field, float v);
+                      void groundLab(int g); void shutdown();
+                      void testFallen(void* items); void testSnowImage(void* image); int testGroundState(); float testSnowLevelNow(); }
+// Fix Game Weather (weatherfix.cpp, 0.13.0, EXP): the game's own weather on 1.0.2.1, unstuck (season from the story,
+// weather left behind let go, timed weather ending properly). World > Time & Weather > Fix Game Weather.
+namespace weatherfix { void addItems(int timeMenu); void tick(double now); bool on(); void logState(); void letGoNow(); void shutdown();
+                       void testUseImage(void* base); void holdSeason(int rank); }
 namespace world     { int buildWorld(int timeM); int buildTime(); int buildMission(); void tick(double now); void reset(); void labArea(float r, uint32_t flags); }
 namespace freecam {
 int buildMenu();
@@ -593,6 +623,9 @@ void save();
 void rebindHotkey(ui::Hotkey h);        // press the new key for h (Esc: no key; Backspace cancels), as in Settings > Hotkeys
 std::string hotkeyValue(ui::Hotkey h);  // "End", "F4 (auto) / RB+Left", "- / LB+Down", "-" (none)
 void clearHotkey(ui::Hotkey h);         // its key back to automatic, no pad combo (Right on a hotkey row)
+// 0.13.0: a feature's own hotkey row on its page ("Noclip Hotkey"): Enter picks the key or pad combo, Right clears it,
+// its value the key in effect; the same hotkey as on Settings > Hotkeys.
+void hotkeyRow(ui::Menu& m, ui::Hotkey h, const char* label);
 // A key or pad combo a hotkey has, or ViceHook's reload or console key: who names it. For Key Bindings.
 bool hotkeyUses(int vk, std::string* who);
 bool hotkeyUsesPad(int combo, std::string* who);
@@ -607,6 +640,7 @@ void tick(double now);    // after ui::tick: this frame's keys and pad
 // For the hotkeys and ViceHook's reload key, which can't share a key with a binding.
 bool keyUsed(int vk, int mods, std::string* who);
 bool padUsed(int combo, std::string* who);
+int padCombos(int* out, int max);  // 0.13.0: the bindings' pad combos (for the combo guard, ui.cpp)
 }  // namespace keybinds
 // Remember Options (remember.cpp, 0.11.0, from Gamen0ut's #59): the menu's values kept in settings.ini and restored at the
 // next start. UI fiber.
@@ -653,13 +687,87 @@ void testImpact(int mode);
 int impactMode();  // Impact Effect: 0 off, 1 explosive, 2 incendiary, 3 teleport gun, 4 delete gun, 5 force gun
 std::string giveWithFit(uint32_t weapon, int mode);  // lab wfit: one give with an explicit landing mode (0 keep, 1 swap, 2 store)
 std::string loadoutState();                         // lab loadout: what you carry, by kind and carry class
+std::string catalogLab();                           // lab wcat: every catalog weapon, accepted or not, group, carry class (0.13.0)
+std::string variantLab(uint32_t mod);               // lab wvar MOD: one unique variant, the gun then its part (0.13.0)
 std::string carryState(const std::string& arg);     // lab carry [on|off]
 // Spawn by Hash (0.12.0): any weapon by its hash.
 bool valid(uint32_t weapon);                        // IS_WEAPON_VALID (never Unarmed)
 std::string label(uint32_t weapon);                 // its name, "" when Kerosene's list doesn't have it
 void giveMe(uint32_t weapon);                       // into your hands, as the Weapons page gives (posts the job)
 std::vector<std::pair<uint32_t, std::string>> findWeapons(const std::string& text, size_t most);  // by name: every word
+int variantsMenu();                                 // Give Weapons > Unique Variants (the Item Spawner links to it, 0.13.0)
+int variantsOf(uint32_t gun, int* count);           // one gun's unique variants page, set to that gun (*count: how many)
 }
+// Item Spawner (items.cpp, 0.13.0, issue #17): every item of the kinds a story character keeps, from the game's item
+// catalog, into your inventory; what you have, Missing Only, and the game's collection (EXP).
+namespace items {
+int buildMenu();
+bool known(uint32_t item);                          // in the Item Spawner's list
+std::string label(uint32_t item);                   // its name, "" when the list doesn't have it
+std::string detail(uint32_t item);                  // its category (and card subject or animal)
+void giveMe(uint32_t item);                         // into your inventory, as the Item Spawner gives (posts the job)
+std::vector<std::pair<uint32_t, std::string>> findItems(const std::string& text, size_t most);  // by name: every word
+std::string scanLab();                              // lab items: the collection's answer for every item, your records
+std::string giveLab(uint32_t item, bool mark);      // lab igive HASH [mark]: worker fiber
+extern std::function<bool(uint32_t item, int count, std::string* why)> simGive;  // the simulator's give (no game task there)
+const int& testAmount();                            // the simulator: the Amount row's value
+}
+// A story character's inventory, walked (inventory.cpp, 0.13.0): the weapons page and the Item Spawner.
+namespace inv {
+struct PartRec {
+    alignas(16) uint8_t b[128] = {};
+    uint32_t u32(int o) const { uint32_t v; memcpy(&v, b + o, 4); return v; }
+    uint32_t item() const { return u32(0x10); }
+    uint32_t slot() const { return u32(0x24); }
+    uint32_t kids() const { return std::min<uint32_t>(u32(0x38), 8192); }
+};
+struct Found { uint64_t guid[2] = {}; uint32_t slot = 0, parentItem = 0; bool worn = false; };
+bool recOf(int inv, const uint64_t guid[2], PartRec* r);                 // INVENTORY_GET_INVENTORY_ITEM
+bool childOf(int inv, const uint64_t guid[2], uint32_t i, PartRec* r);   // its i-th child
+bool rootOf(int inv, uint64_t root[2]);                                  // climbed to from the wardrobe (or the wallet)
+bool characterNode(const Ped& p, int inv, uint64_t out[2]);              // the ped you are's own node (Jason, Lucia)
+bool findUnder(int inv, const uint64_t from[2], uint32_t item, Found* out, uint32_t slot = 0, int* count = nullptr);
+bool findMine(const Ped& p, int inv, uint32_t item, Found* out);         // anywhere under your character node
+// How many of each item you have: under your character node, and the inventory's top level (memberships). False: not
+// a story character, or the inventory can't be read. *nodes: records read.
+bool counts(const Ped& p, std::unordered_map<uint32_t, int>* out, int* nodes = nullptr);
+}  // namespace inv
+// Vehicle pictures (vpreview.cpp, 0.13.0): the game's own picture of the selected vehicle, in a card beside the menu.
+namespace vpreview {
+void init();        // registers the card for vehicle rows
+bool* enabled();    // Vehicle Spawner > Vehicle Pictures
+void shutdown();    // DllMain detach: its thread stops (no natives)
+}
+// Weapon customization (weaponmods.cpp, 0.13.0): the parts on a gun Jason or Lucia owns, and parts fitted the game's way.
+namespace wmods {
+struct Part { uint32_t item = 0, slot = 0, owner = 0, rootSlot = 0; bool fitted = false; int depth = 0; uint64_t guid[2] = {}, parent[2] = {}; };
+struct Gun { int inv = -1; uint32_t weapon = 0, slot = 0; uint64_t guid[2] = {}; std::vector<Part> parts; int copies = 0, copy = 0; std::string copyText; };
+bool readGun(const Ped& p, uint32_t weapon, Gun* g, std::string* why = nullptr);  // why: "inventory" / "gun"
+const Part* partIn(const Gun& g, uint32_t slot);                                   // what a slot holds (fitted first)
+const Part* basePart(const Gun& g);                                                // its base part (parts hang under it)
+std::string fit(const Ped& p, uint32_t weapon, uint32_t part, uint32_t slot, std::string* how = nullptr);  // worker fiber
+void redraw(const Ped& p, uint32_t weapon);  // worker fiber: the gun, if in your hands, put away and drawn again (its new parts shown)
+std::string takeOff(const Ped& p, uint32_t weapon, const uint64_t guid[2]);       // worker fiber
+std::string treeLab();
+std::string fitLab(uint32_t part, uint32_t slot);
+int buildMenu();                     // Weapons > Customize Weapons
+void tick(double now);               // No Spread / No Recoil (Gamen0ut's #242)
+void shutdown();                     // DllMain detach: the game's spread and recoil values back (no natives)
+bool* noSpread();
+bool* noRecoil();
+int* tunePct(int which);             // Gunplay: 0 Spread, 1 Bloom, 2 Bloom per Shot, 3 Recovery (percent of the game's)
+void gunplayRows(ui::Menu& m);       // the Gunplay rows (Bullets & Gun Modes and Customize Weapons)
+bool customizable(uint32_t weapon);  // it has parts or finishes in the catalog
+// A weapon's setup 1:1 (0.13.0, Saved Loadouts and Saved Weapons): its base part (the standard one, or a unique variant's)
+// and every part and finish slot of the catalog with what it holds (0: empty).
+struct Kit { uint32_t weapon = 0, base = 0; std::vector<std::pair<uint32_t, uint32_t>> slots; };
+bool readKit(const Ped& p, uint32_t weapon, Kit* out);           // false: not owned / not a story character
+int applyKit(const Ped& p, const Kit& k, int* failed = nullptr);  // worker fiber: slots changed; *failed: not taken
+std::string kitText(const Kit& k);                               // "3 parts, 2 finishes" for a row
+std::string encodeKit(const Kit& k);                             // "WEAPON:BASE:slot=part,..." (hex)
+bool decodeKit(const std::string& s, Kit* out);
+extern std::function<bool(uint32_t part, const uint64_t parent[2], uint32_t slot)> simFit;  // the simulator's transaction
+}  // namespace wmods
 // Weapon carry limits and classes (carry.cpp): the game's 2 long guns / 2 handguns / 1 melee. Raising the limits is lab research only.
 namespace carry {
 constexpr int kMost = 50;  // the game's own ceiling for long guns and handguns
@@ -898,7 +1006,7 @@ std::string status();        // Diagnostics
 // Spawn by Hash (hashspawn.cpp, 0.12.0, Spawner > Spawn by Hash): anything the game has by its hash or name: vehicles,
 // peds (spawn or become), objects, clothing (wear), vehicle parts (fit), weapons (give), vehicle presets (apply).
 namespace hashspawn {
-enum { kAuto = 0, kVehicle, kPed, kObject, kClothing, kPart, kWeapon, kPreset };
+enum { kAuto = 0, kVehicle, kPed, kObject, kClothing, kPart, kWeapon, kPreset, kItem };  // kItem: 0.13.0
 int buildMenu();          // the page (created once; other pages link to it)
 void preset(int kind);    // a link's Type ("Wear by Hash": kClothing)
 // The simulator.
@@ -917,6 +1025,9 @@ bool ped(uint64_t key, Vector3 pos, float heading, Ped* out, std::string* why);
 bool object(uint64_t key, Vector3 pos, Object* out, std::string* why);  // 0.12.0: a prop (Spawn by Hash)
 bool giveItem(const Ped& p, uint32_t item, int count, std::string* why);
 bool giveItemRaw(const Ped& p, uint32_t item, uint64_t c3, uint64_t c4, uint64_t c5, std::string* why);              // waits: worker fiber only
+bool giveItemRawTo(const Ped& p, const uint64_t parent[2], uint32_t item, uint64_t c3, uint64_t c4, uint64_t c5, std::string* why);  // the same, the block's GUID set
+// 0.13.0: `quantity` of an item (mode 1: exactly that many); landing 0 add, 1 swap, 2 store; parent {0,0}: the ped.
+bool giveQuantity(const Ped& p, const uint64_t parent[2], uint32_t item, int quantity, uint64_t landing, std::string* why);
 int slot();
 }
 

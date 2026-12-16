@@ -152,12 +152,12 @@ int buildMenu() {
         })
         .toggle("3D Selection Marker", &g_marker, "Floating marker above the selected ped, with its name and distance.")
         .info("Selected", "The ped your commands go to.", [] { return selName(); })
-        .link("Actions", actionsM, "Freeze, clone, delete or bring the selected ped, go to it or play as it, give it weapons, "
+        .link("Actions", actionsM, "Freeze, clone, delete or bring the selected ped, go to it, play as it, arm it or "
               "change its outfit.")
         .link("Tasks", tasksM, "Make the selected ped flee, attack, put its hands up, cower, wander, or play a scenario.")
         .link("Clothing", wardrobe::pedClothingMenu(),
-              "Put any piece from the wardrobe catalog on the selected ped (tops, pants, shoes, hats, glasses, hair...), take "
-              "pieces off again, or take everything off. Each piece is loaded by the game and goes on where the ped stands.",
+              "Put any wardrobe piece on the selected ped (tops, pants, shoes, hats, hair...), take pieces off, or "
+              "strip everything.",
               [] { if (game::exists(g_sel)) wardrobe::pedClothingFor(g_sel, ""); })
         .exp();
     ui::get(actionsM)
@@ -193,8 +193,8 @@ int buildMenu() {
             game::teleport(game::mover(), game::offset(g_sel, 0.f, -2.0f, 0.f));
         })
         // ---- weapons ----
-        .action("Play As Selected Ped", "Take over the selected ped and play as them (not story characters, a story scene's "
-                "cast, your bodyguards, animals or anyone in a vehicle: Model Changer > Copy Nearest NPC copies them). Model Changer > Restore Original Character brings you back; they stay in the world.", [] {
+        .action("Play As Selected Ped", "Take over the selected ped and play as them (not story characters, guards, "
+                "animals or people in vehicles). Restore Original Character brings you back.", [] {
             if (needSel()) peds::playAs(g_sel);
         })
         .list("Weapon Set", &g_weaponSet, sets, "Which of the game's weapon sets to hand over.")
@@ -251,8 +251,8 @@ int buildMenu() {
             TASK::CLEAR_PED_TASKS(g_sel, FALSE, FALSE);
         }).exp()
         .list("Scenario", &g_scenario, scen,
-              "Scenarios from Kerosene\\scenarios.txt. Their GTA VI names aren't public yet: capture real ones with the "
-              "ViceHook console (trace TASK_START_SCENARIO*) and add them there.")
+              "Scenarios from Kerosene\\scenarios.txt. Their GTA VI names aren't public yet: capture them with the "
+              "ViceHook console and add them there.")
         .action("Play Scenario", "Start the scenario above on the selected ped.", [] {
             if (!needSel()) return;
             if (g_scenarios.empty()) return util::notify("No scenarios in Kerosene\\scenarios.txt yet");
@@ -260,8 +260,8 @@ int buildMenu() {
             TASK::TASK_START_SCENARIO_IN_PLACE_HASH(g_sel, g_scenarios[size_t(g_scenario)].second, 0, TRUE, 0, -1.0f, FALSE);
         }).exp()
         .action("Play Animation",
-                "Not possible yet: GTA VI 1.0.2.1 has no animation task native (no TASK_PLAY_ANIM among the 6,829 known). "
-                "Use the behaviour commands and scenarios above.", {}).na();
+                "Not possible yet: this game build has no native to play an animation. Use the commands and "
+                "scenarios above.", {}).na();
     return id;
 }
 

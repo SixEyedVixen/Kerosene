@@ -297,31 +297,27 @@ int buildWorld(int timeM) {
     ui::get(popM).rememberAs = "world";
     ui::get(clearM)
         .action("Clear Area",
-                "Removes the peds and vehicles around you, also the ones you spawned with Kerosene. Keeps you, your "
-                "bodyguards, anyone riding with you and your current and last vehicle. The notification says how many "
-                "went. New ones keep arriving: set the densities to None to keep it empty.",
+                "Removes nearby peds and vehicles, including ones you spawned. Keeps you, your guards, passengers "
+                "and your vehicles. Set densities to None to keep it empty.",
                 [] { clearNow(); })
         .list("Clear Radius", &g_clearR, names(kClearNames), "How far around you Clear Area and Keep Area Clear reach.")
         .list("Clear What", &g_clearWhat, names(kClearWhatNames),
-              "Everything: peds, vehicles, and (with Experimental Options on) the game's own area clear for fires, "
-              "projectiles and debris. Peds: people only. Vehicles: vehicles and the people in them.")
+              "Everything: peds and vehicles (with Experimental Options, fires and debris too). Peds: people only. "
+              "Vehicles: vehicles and the people in them.")
         .toggle("Keep Area Clear", &g_keepClear,
                 "Clears the area again every 1.5 s while you move (same radius and keeps as Clear Area), silently.")
         .noSave()  // it keeps deleting the people and cars around you: never on by itself at a start (Remember Options)
         .toggle("Spare Story Missions", &g_spareMission,
-                "Leaves a story mission's own characters and vehicles alone, so Clear Area can't break a mission. If "
-                "Clear Area keeps everything, switch this off (and tell us: ViceHook.log has a 'world: clear' line).")
+                "Leaves a story mission's own characters and vehicles alone, so Clear Area can't break the mission.")
         .exp();
     ui::get(popM)
         .list("Traffic Density", &g_traffic, names(kDensityNames),
-              "How many new cars the game creates (moving and parked), held every frame. Cars already there stay: use "
-              "Clear Area. None goes further: no trains or boats, and every second the traffic within 100 m is removed "
-              "(never your cars or anything Kerosene spawned). Above Normal the game may cap it.")
+              "How many new cars the game makes. Cars already there stay (use Clear Area). None also removes traffic "
+              "within 100 m every second, never your own.")
         .exp()
         .list("Pedestrian Density", &g_peds, names(kDensityNames),
-              "How many new people the game creates (walking, ambient and scenario), held every frame. People already "
-              "there stay: use Clear Area. None goes further: every second the people within 100 m are removed (never "
-              "people in cars, your bodyguards, story characters or anyone Kerosene spawned). Above Normal the game may cap it.")
+              "How many new people the game makes. People already there stay (use Clear Area). None also removes "
+              "people within 100 m every second, never your own.")
         .exp()
         .toggle("Peds Flee From You", &g_flee, "Every ambient ped runs from you (held every frame).")
         .exp()
@@ -333,12 +329,12 @@ int buildWorld(int timeM) {
         .link("Time & Weather", timeM, "Slow motion, the time of day, every weather type of the game, rain, wind and snow.")
         .link("Clear Area", clearM, "Remove the peds and vehicles around you, how far and which, or keep the area clear.")
         .toggle("Freeze Traffic & Peds", &g_freeze,
-                "Freezes every ped and vehicle around you (rescanned every second, 80 m). Switching it off unfreezes them all. "
-                "Not your bodyguards or anyone in your vehicle.",
+                "Freezes every ped and vehicle within 80 m (rechecked every second). Off unfreezes them. Never your "
+                "guards or passengers.",
                 [] { if (!g_freeze) unfreezeAll(); })
         .noSave()  // Freeze Traffic and Riot Mode never start by themselves (Remember Options)
         .toggle("Riot Mode", &g_riot,
-                "Arms the peds around you and sets them on each other (not your bodyguards). Off: they calm down (tasks cleared).",
+                "Arms the peds around you and sets them on each other (not your guards). Off: they calm down.",
                 [] { if (!g_riot) stopRiot(); })
         .noSave()
         .toggle("Riot Includes You", &g_riotPlayer, "Rioters may target you too.")
@@ -347,9 +343,8 @@ int buildWorld(int timeM) {
               [] { MISC::SET_GRAVITY_LEVEL(g_gravity); })
         .exp()
         .action("Reveal Map",
-                "Clears the fog from the whole pause map, in a few seconds. Press it twice: this can't be undone. It's saved with "
-                "your game, and the game can only bring the fog back for the entire map at once, places you explored yourself "
-                "included.",
+                "Clears the fog from the whole pause map. Press twice: it's saved with your game and can't be "
+                "undone.",
                 [] { revealMap(); });
     more_chaos::rows(ui::get(id));
     more_world::rows(ui::get(id));
@@ -395,6 +390,7 @@ int buildTime() {
         .noSave();
     more_world::timeRows(ui::get(id));
     weather::addItems(id);
+    weatherfix::addItems(id);  // 0.13.0: the game's own weather, unstuck on 1.0.2.1
     return id;
 }
 
@@ -402,9 +398,8 @@ int buildMission() {
     int id = ui::create("Mission", "mission");
     ui::get(id)
         .action("Force Mission Fail (Wasted)",
-                "GTA VI has no mission-abort native, so this fails the active mission the way the game does: you get "
-                "wasted (God Mode is switched off first) and the game's fail screen offers its retry / skip options. "
-                "Press twice to confirm.",
+                "Fails the active mission the game's way: you get wasted (God Mode turns off first) and get the "
+                "retry / skip screen. Press twice.",
                 [] {
                     double t = util::now();
                     if (t > g_failArmed) {
@@ -418,8 +413,7 @@ int buildMission() {
                     ENTITY::SET_ENTITY_HEALTH(game::me(), 0, Entity{}, FALSE, FALSE);
                 }).exp()
         .action("Abort Mission Directly",
-                "Not possible yet: no mission, checkpoint or script-flow native has been identified in GTA VI 1.0.2.1. "
-                "Force Mission Fail is the working route.", {}).na()
+                "Not possible yet: no native to end a mission has been found. Force Mission Fail works instead.", {}).na()
         .action("Skip to Next Checkpoint", "Not possible yet: no checkpoint native in this build.", {}).na();
     extras::missionRows(ui::get(id));  // Auto-Skip When You Fail
     more_world::missionRows(ui::get(id));  // Skip Cutscenes
@@ -472,6 +466,7 @@ void tick(double now) {
     }
 
     weather::tick(now);
+    weatherfix::tick(now);
 
     // Freeze traffic & peds: once a second, freeze whatever is new around you.
     if (g_freeze && now >= g_nextFreeze) {

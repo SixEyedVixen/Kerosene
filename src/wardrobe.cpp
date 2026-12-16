@@ -2798,7 +2798,8 @@ bool saveOutfit(const Ped& p, int slot, std::string* why) {
     if (std::none_of(o.exact.begin(), o.exact.end(), [](const metaped::Worn& x) { return x.keyAt >= 0; }) && o.look < 0 && o.keys.empty()) o.exact.clear();
     if (o.empty()) {
         if (why) *why = o.kept.empty() ? util::fmt(i18n::tr("%s isn't wearing anything to save").c_str(), pedLabel(p).c_str())
-                                       : util::fmt(i18n::tr("%s's own clothes can't be saved piece by piece: put on the look it wears in Character Looks first, then save").c_str(),
+                                       : util::fmt(i18n::tr("%s's own clothes can't be saved piece by piece: put on "
+                                                            "its look in Character Looks first, then save").c_str(),
                                                    pedLabel(p).c_str());
         return false;
     }
@@ -3033,12 +3034,12 @@ void liveRows(ui::Menu& m) {
     std::string why;
     const bool can = metaped::canWear(&why);
     m.info(g_liveMode == Live::Self ? "Character" : "Ped",
-           g_liveMode == Live::Self ? "The model you control (became in Model Changer). Jason and Lucia use their own wardrobe here."
+           g_liveMode == Live::Self ? "The model you control now. Jason and Lucia use their own wardrobe here."
                                     : "The ped selected in the NPC Inspector (or the one you spawned last with the Ped Spawner).",
            [] { return pedLabel(liveTarget()); });
     if (g_liveMode == Live::Npc)  // from woxa99's pull request #20
-        m.action(i18n::tr("Select Nearest Ped"), i18n::tr("Dress someone else on this page: the person you face within 10 m, else the "
-                 "nearest within 40 m. They become the NPC Inspector's ped too."), [] {
+        m.action(i18n::tr("Select Nearest Ped"), i18n::tr("Dress someone else here: the person you face within 10 m, "
+                 "else the nearest within 40 m. They also become the NPC Inspector's ped."), [] {
             const Ped q = peds::clothingCandidate();
             if (!alive(q)) return util::notify("%s", i18n::tr("Nobody within 40 m").c_str());
             npc::select(q);
@@ -3056,8 +3057,8 @@ void liveRows(ui::Menu& m) {
             if (util::now() - at > 1.0 || q != who) at = util::now(), who = q, n = alive(q) ? piecesOn(q).size() : 0;  // read at most once a second
             return util::fmt("%zu", n);
         });
-    m.action(i18n::tr("Take Off Everything"), i18n::tr("Takes every piece of clothing and every accessory off this ped, underwear included. Hair, face "
-             "and body stay. A model with no body under its clothes only loses its accessories."),
+    m.action(i18n::tr("Take Off Everything"), i18n::tr("Takes off every clothing piece and accessory, underwear "
+             "included. Hair, face and body stay."),
              [] {
                  Ped q;
                  std::string who;
@@ -3065,14 +3066,14 @@ void liveRows(ui::Menu& m) {
                  jobs::post(i18n::tr("Taking clothes off").c_str(), [q, who] { stripPed(q, who); });
              }).exp();
     if (g_liveMode == Live::Self) {
-        m.toggle(i18n::tr("Stay Undressed"), &g_keep, i18n::tr("Keeps you undressed: clothes the game puts back are taken off again within half a "
-                 "second. Switches itself off when you put something on or ask for the clothes back."),
+        m.toggle(i18n::tr("Stay Undressed"), &g_keep, i18n::tr("Keeps you undressed: clothes the game puts back come "
+                 "off again within half a second. Turns off when you put something on."),
                  [] { if (g_keep && game::exists(game::me())) snapshot(game::me()); keepToggled(); }).exp()
             .noSave();  // never undresses anyone by itself at a game start (Remember Options)
     } else if (ok) {
         g_liveKeep = stateOf(p).keep;
-        m.toggle(i18n::tr("Stay Undressed"), &g_liveKeep, i18n::tr("Keeps this ped undressed: clothes the game puts back are taken off again within half a "
-                 "second, while the ped is around. Turning it on also takes everything off now."),
+        m.toggle(i18n::tr("Stay Undressed"), &g_liveKeep, i18n::tr("Keeps this ped undressed while they're around. "
+                 "Turning it on also takes everything off now."),
                  [p] {
                      PedState& s = stateOf(p);
                      s.keep = g_liveKeep;
@@ -3083,8 +3084,8 @@ void liveRows(ui::Menu& m) {
                  }).exp()
             .noSave();  // this ped's own state, not a choice to keep
     }
-    m.action(i18n::tr("Put Clothes Back"), i18n::tr("Back in the clothes this ped wore before Kerosene's first change: what wasn't there comes off, what "
-             "was there goes on again, the game's own pieces included."),
+    m.action(i18n::tr("Put Clothes Back"), i18n::tr("Puts this ped back in the clothes they wore before Kerosene "
+             "changed them."),
              [] {
                  Ped q;
                  std::string who;
@@ -3093,16 +3094,17 @@ void liveRows(ui::Menu& m) {
                  else stateOf(q).keep = g_liveKeep = false;
                  jobs::post(i18n::tr("Putting clothes back").c_str(), [q, who] { restorePed(q, who); });
              });
-    m.link("Character Looks", g_liveLooks, i18n::tr("The looks the game has for this ped's model, each a whole outfit, the ones it never picks at "
-           "random included (cs_mandy's look 1). Select one to put it on."))
+    m.link("Character Looks", g_liveLooks, i18n::tr("The game's looks for this ped's model, each a whole outfit, "
+           "including ones it never picks at random. Select one to put it on."))
         .val([] { const int n = liveLookCount(); return n < 0 ? std::string("-") : util::fmt("%d", n); })
         .exp();
     m.link("Clothing", g_liveClothing, "Every top, jacket, pair of pants, shoes, hat, glasses, jewellery... Select any piece to put it on.");
     m.link("Hair & Body", g_liveBody, "Hairstyles, hair colour, facial hair, makeup, nails, tattoos, piercings, grills. Select any one to put it on.");
-    m.link("Outfits", g_liveOutfits, i18n::tr("Saved outfits of any model, every piece 1:1: wear one, and a ped of another model becomes that model in it. Save what this ped wears in any slot (15, more at the bottom)."));
+    m.link("Outfits", g_liveOutfits, i18n::tr("Saved outfits of any model, every piece exact. Wear one and a ped of "
+                                              "another model becomes that model in it. 15 slots, more at the bottom."));
     if (g_liveMode == Live::Npc) {
-        m.action(i18n::tr("Dress Like Me"), i18n::tr("Puts what you're wearing on this ped. Pieces made for the other body are made for its body; "
-                 "the ones that have no version for it are left out."),
+        m.action(i18n::tr("Dress Like Me"), i18n::tr("Puts what you're wearing on this ped. Pieces with no version "
+                 "for their body are left out."),
                  [] {
                      Ped q;
                      std::string who;
@@ -3112,8 +3114,8 @@ void liveRows(ui::Menu& m) {
                      if (o.empty()) return util::notify(i18n::tr("You aren't wearing anything to copy").c_str());
                      jobs::post((i18n::tr("Dressing") + " " + who).c_str(), [q, who, o] { dressPedIn(q, who, o, i18n::tr("your clothes")); });
                  }).exp();
-        m.action(i18n::tr("Dress Me Like This Ped"), i18n::tr("Puts this ped's clothes on you, when you're a model from Peds (Jason and Lucia dress "
-                 "from their wardrobe)."),
+        m.action(i18n::tr("Dress Me Like This Ped"), i18n::tr("Puts this ped's clothes on you when you're a model "
+                 "from Peds (Jason and Lucia dress from their wardrobe)."),
                  [] {
                      Ped q;
                      std::string who;
@@ -3127,11 +3129,10 @@ void liveRows(ui::Menu& m) {
                      jobs::post((i18n::tr("Dressing") + " " + meName).c_str(), [me, meName, o, what] { dressPedIn(me, meName, o, what); });
                  }).exp();
     }
-    m.toggle("Both Genders", &g_liveAllGenders, "Also list pieces made for the other gender (they may not fit). While it's on, every tagged "
-             "piece says (Men's) or (Women's) after its name.", [] { ui::refresh(); });
-    m.info("Note", i18n::tr("Any piece from the catalog, on any ped: each one is loaded by the game, takes the place of what it covers and goes "
-           "on where the ped stands. A piece made for another body may not show. The game can dress an ambient ped again "
-           "when it reloads it; peds you spawned keep their clothes."),
+    m.toggle("Both Genders", &g_liveAllGenders, "Also list pieces made for the other gender (they may not fit). Each "
+             "tagged piece then shows (Men's) or (Women's).", [] { ui::refresh(); });
+    m.info("Note", i18n::tr("Put any catalog piece on any ped. A piece made for another body may not show. The game "
+           "may redress ambient peds; peds you spawned keep their clothes."),
            [] { return i18n::tr("EXP"); });
 }
 
@@ -3273,9 +3274,8 @@ void buildLiveMenus() {
     };
     ui::get(g_liveClothing).rebuild = [](ui::Menu& m) {
         addLiveCategories(m, 0, liveBody());
-        m.link("Extra Pieces", g_extraMenu, i18n::tr("Pieces the game has outside its clothing catalog: from its kit tables (NPC and shop-display "
-               "hats, glasses, shoes, bags...), its NPC kits (police, SWAT and military gear, uniforms, costumes...) and Jason's and Lucia's "
-               "story outfit sets."),
+        m.link("Extra Pieces", g_extraMenu, i18n::tr("Pieces outside the game's clothing catalog: NPC and "
+               "shop-display items, police, SWAT and military gear, uniforms, costumes, and story outfit pieces."),
                [] { g_extraStory = false; })
             .exp()
             .markNew("0.11.0");
@@ -3287,10 +3287,8 @@ void buildLiveMenus() {
         const bool both = g_extraStory ? g_allGenders : g_liveAllGenders;
         const int key = g_extraStory ? g_storyKey : liveBody().key;
         const ExtraLists& lists = extraLists(g_extraStory, male, both, key);
-        m.info("Note", i18n::tr("Not in the game's clothing catalog, so the game gives them no names: kit pieces are numbered per kind, NPC "
-               "kit pieces named after their model files (\"Tactical Helmet 1 (style 3)\"). Each goes on the live look like an unowned "
-               "catalog piece. They are the game's own NPC and shop-display pieces; some may not fit or show on this body (the "
-               "notification says so)."), [] { return i18n::tr("EXP"); });
+        m.info("Note", i18n::tr("These have no names in the game, so they're numbered or named after their files. "
+               "Some may not fit or show on this body (a notification says so)."), [] { return i18n::tr("EXP"); });
         // The groups across categories first (the catalog's pieces among them stay in their own categories too).
         const std::string items = i18n::tr("%d items. Select one to put it on.");
         for (int t = 0; t < kThemeCount; ++t) {
@@ -3300,9 +3298,8 @@ void buildLiveMenus() {
             m.link(i18n::tr(kThemes[t]), g_extraCat, util::fmt(items.c_str(), cnt), [gv] { g_extraGroup = gv; ui::get(g_extraCat).filter.clear(); })
                 .val([cnt] { return util::fmt("%d", cnt); });
         }
-        m.info("NPC kit pieces", i18n::tr("Every piece the game's ped kits put on NPCs that the catalog doesn't have (police, SWAT and military "
-               "vests, belts, holsters and helmets, uniforms, the animal costumes...) is in the groups above and in its category below. "
-               "A piece made for a big or old body says so and may not fit Jason or Lucia."));
+        m.info("NPC kit pieces", i18n::tr("Every piece the game puts on NPCs that the catalog doesn't have (vests, "
+               "helmets, uniforms, animal costumes...). Pieces made for a big or old body may not fit."));
         for (const auto& [g, rows] : lists.rows) {
             const int gv = g, cnt = int(rows.size());
             const std::string title = g == -3 ? i18n::tr("Phone Cases") : g == -2 ? i18n::tr("Story Outfit Pieces")
@@ -3391,7 +3388,8 @@ void buildLiveMenus() {
             return;
         }
         if (ids.empty()) {
-            m.info("Character Looks", "This model has no looks of its own in the game's outfit data: dress it from Clothing and Hair & Body instead.",
+            m.info("Character Looks", "This model has no looks of its own: dress it from Clothing and Hair & Body "
+                                      "instead.",
                    [] { return std::string("0"); });
             return;
         }
@@ -3406,8 +3404,8 @@ void buildLiveMenus() {
         const uint64_t modelKey = game::modelOf(p);
         for (int i = 0; i < n; ++i) {
             m.action(util::fmt("Look %d", i),
-                     util::fmt("Puts look %d of %s on (outfit:%s#look=%d, id 0x%08X): the whole look, in place of what it wears. Right: "
-                               "star it in Model Changer > Saved Character Looks (or take the star off).", i, pedLabel(p).c_str(),
+                     util::fmt("Puts look %d of %s on (outfit:%s#look=%d, id 0x%08X) in place of what it wears. "
+                               "Right: star it for Saved Character Looks.", i, pedLabel(p).c_str(),
                                model.c_str(), i, ids[size_t(i)]),
                      [i] { liveLook(i); })
                 .right([modelKey, i] { peds::toggleSavedLook(modelKey, i); }, "Star")  // woxa99, pull request #20
@@ -3418,8 +3416,8 @@ void buildLiveMenus() {
                 })
                 .exp();
         }
-        m.info("Note", i18n::tr("The game's own dressing puts the whole look on, where the ped stands. When the game dresses the ped again itself "
-               "(a cutscene, a respawn, a model change) it picks its own look: choose it again. Put Clothes Back undoes it."),
+        m.info("Note", i18n::tr("Puts the whole look on. When the game redresses the ped (a cutscene, a respawn), "
+               "pick it again. Put Clothes Back undoes it."),
                [] { return i18n::tr("EXP"); });
     };
     ui::get(g_liveOutfits).rebuild = [](ui::Menu& m) {
@@ -4061,9 +4059,8 @@ void buildLayersMenu() {
                     ui::refresh();
                 });
             });
-        m.info("Note", i18n::tr("Every layer of the body that isn't clothing: pubic and body hair, brows, lashes, skin details, colouring. Layers "
-               "the game has no name for show their number: try one to see what it is. A layer taken off stays off (the game "
-               "puts it back when it rebuilds the look; Kerosene takes it off again), also after a restart, until you put it back."),
+        m.info("Note", i18n::tr("Body layers that aren't clothing: body hair, brows, lashes, skin details. Unnamed "
+               "ones show a number; try one to see. A removed layer stays off until you put it back."),
                [] { return std::string("EXP"); });
     };
 }
@@ -4178,28 +4175,25 @@ int buildMenu() {
             .noSave();
         m.link("Wearing Now", g_wearingMenu, i18n::tr("Everything the character has on in the wardrobe. Select an item to take it off."))
             .val([] { int n = 0; for (auto& o : g_c.items) n += o.worn && !isBody(o.item); return util::fmt("%d", n); });
-        m.action(i18n::tr("Take Off Everything"), i18n::tr("Takes every piece of clothing and every accessory off "
-                 "the character you control (Jason, Lucia or a model you became), underwear included; hair, face and "
-                 "body stay, and a model with no body under its clothes only loses its accessories. The wardrobe "
-                 "isn't changed: Put Clothes Back, a wardrobe change, a mission or a cutscene dresses them again."), [] { takeAll(); }).exp();
+        m.action(i18n::tr("Take Off Everything"), i18n::tr("Takes every clothing piece and accessory off the "
+                 "character you control, underwear included. The wardrobe isn't changed: Put Clothes Back dresses "
+                 "them again."), [] { takeAll(); }).exp();
         m.toggle(i18n::tr("Stay Undressed"), &g_keep, i18n::tr("Keeps whoever you control undressed: clothes the "
-                 "game puts back (a safe house or other interior, a respawn, some cutscenes) come off again within "
-                 "half a second. Turning it on takes everything off now; it switches itself off when you put "
-                 "something on, ask for the clothes back, or the game keeps fighting it."), [] { keepToggled(); }).exp()
+                 "game puts back come off within half a second. Turns off when you put something on."), [] { keepToggled(); }).exp()
             .noSave();  // never undresses anyone by itself at a game start (Remember Options)
-        m.action(i18n::tr("Put Clothes Back"), i18n::tr("Jason or Lucia: dressed again where they stand, in what their wardrobe says they wear. "
+        m.action(i18n::tr("Put Clothes Back"), i18n::tr("Jason or Lucia: dressed again in what their wardrobe says. "
                  "Another model: pick it again in Model Changer."), [] { putBack(); });
-        m.link("Clothing", clothing, "Every top, jacket, pair of pants, shoes, hat, glasses, jewellery... Select any piece to put it on, owned or not.");
+        m.link("Clothing", clothing, "Every top, jacket, pants, shoes, hat, glasses, jewellery... Select any piece "
+                                     "to put it on, owned or not.");
         m.link("Hair & Body", body, "Hairstyles, hair colour, facial hair, makeup, nails, tattoos, piercings, grills. Select any one to put it on.");
-        m.link("Body Layers", g_layersMenu, "Every layer of the body that isn't clothing (pubic and body hair, brows, lashes, skin details): select one "
-               "to take it off, again to put it back. It stays off until you put it back.")
+        m.link("Body Layers", g_layersMenu, "Body layers that aren't clothing (body hair, brows, lashes, skin "
+               "details): select one to take it off, again to put it back.")
             .exp()
             .markNew("0.12.1");
         // #40: the mission and cutscene outfits the game keeps as looks of Jason's and Lucia's own models (until 0.11.0
         // this page was only reachable as a model from Model Changer, which breaks the story; here it's the real one).
-        m.link("Character Looks", g_liveLooks, i18n::tr("Every look the game has for the character's own model, each a whole outfit, the ones it only "
-               "uses in missions and cutscenes included. Changes the real Jason or Lucia where they stand; Put Clothes Back or any "
-               "wardrobe change dresses them from the wardrobe again. Save Current As keeps the look with the outfit."),
+        m.link("Character Looks", g_liveLooks, i18n::tr("Every look for the character's own model, mission and "
+               "cutscene looks included. Put Clothes Back or any wardrobe change returns to the wardrobe."),
                [] { g_liveMode = Live::Story; })
             .val([] {
                 static double at = 0;
@@ -4209,24 +4203,21 @@ int buildMenu() {
             })
             .exp()
             .markNew("0.11.0");
-        m.link("Body Shape", shape, "Reshape the character you play: fat and muscle per body part, chest, hips, butt, body size, face shape, "
-               "clothes fit and bounce. Jason and Lucia each keep their own.").exp();
+        m.link("Body Shape", shape, "Reshape the character you play: fat and muscle per body part, chest, hips, "
+               "butt, size, face, clothes fit and bounce. Jason and Lucia keep their own.").exp();
         m.link("Outfits", g_outfitsMenu, "Save what you're wearing, change back, or go back to the original outfit.");
         m.action("Restore Story Outfit", "Put back the mission outfit that was on before the first wardrobe change (the prison jumpsuit, for example).",
                  [] { restoreStoryOutfit(); });
-        m.link("Restore Character (Failsafe)", failsafeM, "Jason or Lucia back to their restore point, kept by Kerosene when the session "
-               "started and before your first change: head, body and every piece. Works when they're invisible and nothing else "
-               "restores them.").markNew("0.12.0");
+        m.link("Restore Character (Failsafe)", failsafeM, "Puts Jason or Lucia back to the restore point Kerosene "
+               "saved this session: head, body and every piece. Works even when they're invisible.").markNew("0.12.0");
         m.toggle("Wardrobe Items Only", &g_ownedOnly, "On: list what the character owns. Off: the whole catalog. Selecting a piece adds it if needed, then puts it on or takes it off.",
                  [] {});
-        m.toggle("Both Genders", &g_allGenders, "Also list men's and women's pieces for the other character (they may not fit). While it's on, "
-                 "every tagged piece says (Men's) or (Women's) after its name.", [] { ui::refresh(); });
+        m.toggle("Both Genders", &g_allGenders, "Also list the other gender's pieces (they may not fit). Each tagged "
+                 "piece then shows (Men's) or (Women's).", [] { ui::refresh(); });
         m.info("Items Owned", "Clothing and cosmetic items in the character's wardrobe.",
                [] { return g_cOk ? util::fmt("%zu", g_c.items.size()) : std::string("-"); });
-        m.info("Note", i18n::tr("A piece put on or taken off updates the wardrobe and changes the character where "
-               "they stand, through the game's own dressing: nothing is respawned. A mission outfit that would hide "
-               "the change is dropped (the first is kept for Restore Story Outfit). Take Off Everything leaves the "
-               "wardrobe as it is."),
+        m.info("Note", i18n::tr("Putting a piece on or off updates the wardrobe and changes the character where they "
+               "stand, nothing respawned. A mission outfit hiding the change is dropped."),
                [] { return i18n::tr("EXP"); });
         m.info("Catalog", "Clothing and cosmetics the game sells, with names from its own text tables.",
                [] { return util::fmt("%d items", kItemCount); });
@@ -4235,13 +4226,12 @@ int buildMenu() {
         reload();
         header(m);
         addCategories(m, 0);
-        m.link("Extra Pieces", g_extraMenu, i18n::tr("Pieces the game has outside its clothing catalog: from its kit tables, its NPC kits (police, "
-               "SWAT and military gear, uniforms, costumes...) and Jason's and Lucia's story outfit sets, and the phone cases. They go on "
-               "the live look (phone cases on the phone)."), [] { g_extraStory = true; })
+        m.link("Extra Pieces", g_extraMenu, i18n::tr("Pieces outside the clothing catalog: NPC gear, uniforms, "
+               "costumes, story outfit pieces and phone cases (those go on the phone)."), [] { g_extraStory = true; })
             .exp()
             .markNew("0.12.0");  // 0.12.0: the NPC gear, novelty masks, costumes and the groups are in it
-        m.link("Wear by Hash", hashspawn::buildMenu(), "Any piece by its item hash (0x8AB4E6C3) or name, listed here or not: Spawner > "
-               "Spawn by Hash, on Clothing & Accessory.", [] { hashspawn::preset(hashspawn::kClothing); })
+        m.link("Wear by Hash", hashspawn::buildMenu(), "Any piece by item hash (0x8AB4E6C3) or name: Spawner > Spawn "
+               "by Hash, Clothing & Accessory.", [] { hashspawn::preset(hashspawn::kClothing); })
             .markNew("0.12.0");
     };
     ui::get(body).rebuild = [](ui::Menu& m) { reload(); header(m); addCategories(m, 1); };
@@ -4355,7 +4345,8 @@ int buildMenu() {
                      })
                 .exp();
         }
-        m.link("Save Current As...", g_storySave, i18n::tr("Save what the character is wearing, every piece 1:1 (a look from Wear Their Look too), in one of its outfit slots."));
+        m.link("Save Current As...", g_storySave, i18n::tr("Save what the character wears, every piece exact (a worn "
+                                                           "look too), in one of their outfit slots."));
         m.link("Delete an Outfit...", g_storyDelete, i18n::tr("Empty one of the character's outfit slots."));
         addSlotsRow(m, who);
     };

@@ -320,18 +320,17 @@ int buildMenu() {
     ui::get(id).newIn = "0.12.1";
     ui::get(id)
         .list("Mode", &g_mode, {"Off", "Silent Aim (Bullet)", "Silent Aim (Direct Hit)"},
-              "Your shots go to the person nearest your crosshair inside the circle, wherever the gun points. Bullet: "
-              "your weapon fires a bullet into them. Direct Hit: the damage below is taken from them. Keyboard and mouse "
-              "or a pad.",
+              "Your shots hit the person nearest the crosshair inside the circle. Bullet fires a real bullet at "
+              "them; Direct Hit takes the damage straight off.",
               [] { clearTracking(); })
         .list("Aim Part", &g_part, {"Head", "Chest"}, "Where the shots go. Head shots deal double damage.")
         .list("Target Filter", &g_filter, {"Hostile Only", "Hostile, Police & Gangs", "All Living Peds"},
-              "Who can be locked: people fighting you; also police, SWAT, soldiers, guards, gangs and criminals; or "
-              "anyone. Never you, your bodyguards, anyone in your vehicle or animals.")
+              "Who it can lock on to: people fighting you, also police and gangs, or anyone. Never you, your guards, "
+              "your passengers or animals.")
         .integer("FOV Radius", &g_fov, 3, 35, 1, "%d%%", "The circle around your crosshair, as a share of the screen's height.")
         .integer("Max Distance", &g_maxDist, 20, 300, 10, "%d m", "The farthest a target can be from you.")
         .integer("Damage", &g_damage, 20, 500, 20, "%d",
-                 "Each shot's damage to the chest: the bullet's in Bullet mode, the health taken in Direct Hit mode.")
+                 "Damage per shot: the bullet's damage in Bullet mode, the health taken in Direct Hit mode.")
         .toggle("Line-of-Sight Check", &g_los, "Only people you can see: the three nearest the crosshair are checked for walls.")
         .toggle("Show FOV Circle", &g_showFov, "The circle around your crosshair, while you hold a gun.")
         .toggle("Show Lock Indicator", &g_showLock, "A box on the aim point and a dotted line to it.")

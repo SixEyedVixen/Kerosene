@@ -47,7 +47,7 @@ INSTALL BY HAND (1 minute)
 3. Copy EVERYTHING in this zip's "bin" and "mods" folders into larp's folder, so you end up with:
 
       larp\bin\xinput1_4.dll         the loader: starts ViceHook when larp starts
-      larp\mods\ViceHook.dll         the script hook Kerosene runs on (larp-support build, reports 0.3.3)
+      larp\mods\ViceHook.dll         the script hook Kerosene runs on (ViceHook 0.10.1, larp-support build)
       larp\mods\Kerosene.asi         the menu
       larp\mods\Kerosene\           its data folder (keep the name)
 
@@ -222,6 +222,11 @@ CONTROLS
    Change a value     Left / Right   (also pages through long lists)
    Select             Enter          (controller: A / cross)
    Back               Backspace or -   (controller: B / circle)
+   Search All         /  (on any page; type, Up / Down, Enter uses a result)
+   Favorites          =  on any row adds it (on a page's row, the page); Shift+= adds the page you're
+                      on; Shift+Up / Down moves one on Favorites
+   In a text box      hold Backspace to keep deleting; Left / Right / Home / End move the caret,
+                      Ctrl+Backspace takes a word, Ctrl+A / C / X / V
    Ghost Observer     F1             (Nerr and MiniXS: Home; Vodka: F2)
    Noclip             F11
    First Person       F12            (MiniXS: End)
