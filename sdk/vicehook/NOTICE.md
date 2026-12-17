@@ -27,6 +27,13 @@ GTA VI or other Rockstar Games / Take-Two material or trademarks.
 No code from ScriptHook VI is used. `docs/SPAWNING.md` cites findings from its documentation, marked
 *(SHVI)* there.
 
+## VISE's plugin headers (MIT)
+
+`sdk/compat/vise/vise.h` is VISE's public plugin header, and `sdk/compat/shvi/shvi.h` and `version.h` the header VISE
+wrote for the ScriptHook VI interface, from https://github.com/letilav0/VISE (Copyright (c) 2026 letilav0, MIT:
+`sdk/compat/vise/LICENSE`, `sdk/compat/shvi/LICENSE`). ViceHook's hosts for those plugins (`src/visehost.cpp`,
+`src/shvihost.cpp`) are built from them.
+
 ## MinHook (BSD 2-Clause)
 
 ViceHook links [MinHook](https://github.com/TsudaKageyu/minhook) v1.3.3 by Tsuda Kageyu, fetched at
@@ -151,3 +158,90 @@ ViceHook contains no game code, data or assets. It needs your own dump of the ga
 VIctory to run it. GTA VI is a trademark of
 Take-Two Interactive. This project is not affiliated with Rockstar Games, Take-Two, the VIctory
 authors, or the authors of Script Hook V.
+
+## vicerpf (MIT)
+
+The release zip's `vicerpf\` folder holds vicerpf.exe from the [vicerpf 0.4.0
+release](https://github.com/0x000NULL/vicerpf/releases/tag/v0.4.0) and vicerpf_mods.dll from the [vicerpf-modloader
+0.1.0 release](https://github.com/0x000NULL/vicerpf-modloader/releases/tag/v0.1.0), both by Ethan Aldrich under the
+MIT licence, unchanged and checked against their SHA-256 when the release is built. vicerpf's own `LICENSE` and
+`THIRD_PARTY_NOTICES.md` are beside it in that folder.
+
+## In-game picture reader
+
+`src/ttpf.cpp` and `src/ttpf.h` come from [Kerosene](https://github.com/ACDevkit/Kerosene/tree/v0.13.0-alpha/src).
+The native preview mappings use Kerosene's vehicle picture research and the game catalog.
+The reader includes a port of [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs) by Ahmet Dedeler
+(used under MIT), rANS tables from Microsoft's silicon-rans and Austin Appleby's public-domain MurmurHash3.
+
+```
+MIT License
+
+Copyright (c) 2026 ACDevkit and the Kerosene contributors (https://github.com/ACDevkit/Kerosene, https://kerosene.gg)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+```
+MIT License
+
+Copyright (c) 2026 Ahmet Dedeler
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+```
+MIT License
+
+  Copyright (c) Microsoft Corporation.
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE
+```

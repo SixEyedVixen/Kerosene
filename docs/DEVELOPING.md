@@ -138,6 +138,12 @@ first), and PowerShell is called with `-NoProfile -NonInteractive -Command` only
   and `release.bat` then refuses it). ViceHook's `src/version.h`, `src/version.rc` and `loader/xinput1_4.rc` do the same
   for `ViceHook.dll` and the loader: bump ViceHook's version in its `src/version.h` for every build you hand out.
   A DLL that names nobody is one of the things antivirus engines count against it. Keep the strings plain ASCII.
+  Explorer's Properties > Details shows version info only for extensions it has a property handler for (`.dll`,
+  `.exe`...), never for `.asi`, so a `Kerosene.asi` that has it still shows a bare Details tab. To see it, rename a
+  copy to `.dll`, or run `(Get-Item Kerosene.asi).VersionInfo | Format-List` in PowerShell. `release.bat` checks it
+  the second way (0.13.1: the description, publisher, copyright and file name too, not only the product and version).
+  To have Explorer show it for `.asi` on your own PC, double-click `tools/show_asi_version_info.reg` (admin; it points
+  `.asi` at Windows' own version reader, as Microsoft documents for other extensions). It's never shipped or run by the installer.
 - Building on Linux (0.12.1, from saucecode's #118): `make` builds the same `Kerosene.asi` build.bat does, into
   `build-linux/` (never `build/`, which holds build.bat's output, ViceHook.dll and the loader for release.bat), with
   clang-cl, lld-link and llvm-rc (LLVM 17 or newer: `apt install clang lld llvm`) and Microsoft's C++ runtime and

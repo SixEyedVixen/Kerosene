@@ -21,9 +21,10 @@ This page has three parts: [using addons](#using-addons) (installing one, switch
 1. Copy the addon's `.asi` file into your **mods folder**, next to `Kerosene.asi` and `ViceHook.dll`:
    - VIctory, foxhound and Ocean Drive: `%LOCALAPPDATA%\victory\mods`
    - darner: `%LOCALAPPDATA%\darner\mods`
-   - larp (CNF), GIMZZY's build and larp-amd: the `mods` folder in larp's own folder
+   - larp (CNF), GIMZZY's build, larp-amd and larp-more-better: the `mods` folder in larp's own folder
    - Nerr: `Nerr-Windows-x64\runtime\mods` (not Nerr's `runtime\mods\Menyoo` folder)
-   - Vodka: the `mods` folder beside `vodka.exe`
+   - Vodka and vodka-rdna: the `mods` folder beside `vodka.exe`
+   - SHADDER: `engine\mods` in SHADDER's folder (beside its `worldsmith.dll`)
    - MiniXS: `%LOCALAPPDATA%\larp\mods`
 2. Start the game, or press **Insert** in game (ViceHook's reload key, unless you moved it in Kerosene's Settings > Hotkeys >
    Reload Plugins): ViceHook reloads every plugin, the new one included. (ViceHook only

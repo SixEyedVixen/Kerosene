@@ -1105,7 +1105,7 @@ int buildMenu() {
             if (w.hash == h) { giveRow(m, w); return true; }
         return false;
     });
-    favorites::addKind("weapon_variant", "Unique Variants", "Your favorite unique variants (EXP): Enter gives the weapon and fits its part.",
+    favorites::addKind("weapon_variant", "Unique Variants", "Your favorite unique variants: Enter gives the weapon and fits its part.",
                        [](ui::Menu& m, const std::string& id) {
         validate();
         const uint32_t h = uint32_t(strtoul(id.c_str(), nullptr, 16));
@@ -1171,7 +1171,6 @@ int buildMenu() {
                "Every one-of-a-kind weapon by the gun it's built on: shop exclusives (The Silver 1922...), story "
                "signatures and named ones (Raul's 1922...). Gives the gun, then fits its part.")
             .val([] { return util::fmt("%zu", g_variants.size()); })
-            .exp()
             .markNew("0.13.0");
         m.link("By Manufacturer", g_makerMenu, "Every gun by the company that makes it, with its unique variants.")
             .markNew("0.13.0");
@@ -1264,7 +1263,7 @@ int buildMenu() {
             WEAPON::SET_PED_INFINITE_AMMO_CLIP(game::me(), FALSE);
             ::ammo::removeAll();
         })
-        .exp();
+        ;
     more_tpweap::ammoRows(ui::get(ammo));
 
     ui::get(gun)

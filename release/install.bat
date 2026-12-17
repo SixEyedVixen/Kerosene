@@ -35,9 +35,14 @@ rem  Options (double-clicking needs none; any of them skips that first question)
 rem    install.bat victory, darner or both     which emulator (foxhound and Ocean Drive use VIctory's folder)
 rem    install.bat "D:\Games\larp"              which larp folder (larp zip)
 rem    install.bat "D:\Games\Nerr-Windows-x64"  Nerr's folder works too: Kerosene goes into its runtime folder
-rem    install.bat "D:\Games\vodka"             Vodka's folder works too (the one with vodka.exe; larp zip)
+rem    install.bat "D:\Games\vodka"             Vodka's folder works too (the one with vodka.exe; larp zip),
+rem                                             and vodka-rdna's (the same layout)
 rem    install.bat "D:\src\bandaid"             bandaid (a larp fork built from source): its folder, or
 rem                                             target\release with bandaid.exe (larp zip)
+rem    install.bat "D:\SHADDER-v10.0"          SHADDER (a larp fork): its folder, with Shadder.exe (larp zip).
+rem    install.bat "D:\larp-more-better"       larp-more-better: its folder (bin\larp.exe, larp-launcher.exe; larp zip).
+rem                                             Kerosene goes in its mods folder, which it loads itself: no loader
+rem                                             Kerosene goes in engine\mods, which SHADDER loads itself: no loader
 rem    install.bat minixs                       MiniXS (a fork of larp): %LOCALAPPDATA%\larp\mods (either zip)
 rem    install.bat "C:\Games\GTA6"              VIctory / darner zip: the folder you start the game from (with
 rem                                             darner.exe, victory.exe, foxhound.exe or OceanDrive.exe), darner's
@@ -196,7 +201,8 @@ goto vd_go
 :vd_none
 echo  Couldn't find VIctory's or darner's folder in "%LOCALAPPDATA%" yet (an emulator makes it the
 echo  first time it runs).
-echo  Playing under larp (CNF), GIMZZY's larp build, larp-amd, Nerr, Vodka or bandaid? Download the larp zip instead.
+echo  Playing under larp (CNF), GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, vodka-rdna, bandaid or SHADDER?
+echo  Download the larp zip instead.
 echo  Playing under MiniXS? Run:  install.bat minixs
 if defined YES set "RC=1" & goto end
 echo    [1] make VIctory's mods folder now (VIctory, foxhound, Ocean Drive)
@@ -268,7 +274,7 @@ rem  bin\xinput1_4.dll goes beside vodka.exe, mods\ next to it (:install_vodka)
 rem  LARP is the folder found, whichever of these it is; :kind says which.
 rem =================================================================================================
 :larp
-if not defined SAID_FOR echo  This zip is for larp (CNF), GIMZZY's larp build, larp-amd, Nerr, Vodka, MiniXS and bandaid.
+if not defined SAID_FOR echo  This zip is for larp (CNF), GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid and SHADDER.
 if not defined SAID_FOR echo.
 if "%MODE%"=="paste" goto larp_ask
 if defined WANT goto larp_given
@@ -277,7 +283,9 @@ call :is_larp "%%SRC%%" && goto larp_here
 call :is_larp "%%SRC%%\.." && goto larp_here
 call :is_vodka "%%SRC%%" && goto larp_here_vodka
 call :is_vodka "%%SRC%%\.." && goto larp_here_vodka
-echo  Looking for larp, Nerr, Vodka, MiniXS and bandaid...
+call :is_shadder "%%SRC%%" && goto larp_here_shadder
+call :is_shadder "%%SRC%%\.." && goto larp_here_shadder
+echo  Looking for larp, larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid and SHADDER...
 call :minixs_found
 call :larp_running
 call :vodka_running
@@ -295,8 +303,9 @@ call :file_dir WANT
 call :is_larp "%%WANT%%" && goto larp_go
 call :is_vodka "%%WANT%%" && goto larp_given_vodka
 call :is_bandaid "%%WANT%%" && goto larp_given_bandaid
-echo  "%WANT%" isn't larp's, Vodka's or bandaid's folder: there's no bin\larp.exe (runtime\bin\larp.exe
-echo  for Nerr), vodka.exe or target\release\bandaid.exe in it. For MiniXS, run:  install.bat minixs
+call :is_shadder "%%WANT%%" && goto larp_given_shadder
+echo  "%WANT%" isn't larp's, Vodka's, bandaid's or SHADDER's folder: there's no bin\larp.exe (runtime\bin\larp.exe
+echo  for Nerr), vodka.exe, target\release\bandaid.exe or Shadder.exe in it. For MiniXS, run:  install.bat minixs
 set "RC=1"
 goto end
 :larp_given_vodka
@@ -305,9 +314,15 @@ goto larp_go
 :larp_given_bandaid
 set "LARP=%BANDAID%"
 goto larp_go
+:larp_given_shadder
+set "LARP=%SHADDER%"
+goto larp_go
 
 :larp_here_vodka
 set "LARP=%VODKA%"
+goto larp_here
+:larp_here_shadder
+set "LARP=%SHADDER%"
 :larp_here
 call :kind "%%LARP%%"
 echo  This zip was extracted into %KIND%'s folder:
@@ -327,7 +342,7 @@ if errorlevel 2 goto larp_ask
 goto larp_go
 
 :larp_none
-echo  Couldn't find larp's, Nerr's, Vodka's, MiniXS's or bandaid's folder by itself.
+echo  Couldn't find larp's, Nerr's, Vodka's, MiniXS's, bandaid's or SHADDER's folder by itself.
 if defined YES set "RC=1" & goto end
 echo  Easiest: open your emulator's launcher or start the game, then run install.bat again and press 1
 echo  (a running emulator is found by itself). Or show it where your game is:
@@ -370,15 +385,17 @@ goto end
 :larp_ask
 echo.
 echo  Drag the file you start the game with onto this window, then press Enter: its launcher
-echo  (vodka-launcher.exe, larp-launcher.exe, Nerr Launcher.exe), larp.exe or vodka.exe, or
+echo  (vodka-launcher.exe, larp-launcher.exe, Nerr Launcher.exe, Shadder.exe), larp.exe or vodka.exe, or
 echo  series-x.cmd / play.cmd. Or paste the folder it is in:
 echo.
-echo    larp, GIMZZY's build, larp-amd   the folder with a "bin" folder and series-x.cmd
+echo    larp, GIMZZY's build, larp-amd,  the folder with a "bin" folder and series-x.cmd
+echo    larp-more-better                 (larp-launcher.exe in larp-more-better)
 echo                                     (play.cmd in GIMZZY's build)
 echo    Nerr                             the Nerr-Windows-x64 folder (with Nerr Launcher.exe)
 echo    Vodka                            the folder with vodka.exe and vodka-launcher.exe
 echo    MiniXS                           the folder with MiniXS.exe, or just type: minixs
 echo    bandaid                          its folder (the one with series-x.cmd and target)
+echo    SHADDER                          the folder with Shadder.exe (and its engine folder)
 echo.
 echo  How: open the folder in File Explorer, click the address bar at the top (it shows the folder's
 echo  path), press Ctrl+C, then click in this window, press Ctrl+V (or right-click) and press Enter.
@@ -397,6 +414,7 @@ call :file_dir P
 call :is_larp "%%P%%" && goto larp_go
 call :is_vodka "%%P%%" && goto larp_given_vodka
 call :is_bandaid "%%P%%" && goto larp_given_bandaid
+call :is_shadder "%%P%%" && goto larp_given_shadder
 rem A darner or VIctory folder: the other zip.
 set "OTHERZIP="
 if exist "%P%\darner*.exe" set "OTHERZIP=1"
@@ -404,8 +422,8 @@ for %%X in (victory foxhound oceandrive) do if exist "%P%\%%X*.exe" set "OTHERZI
 if defined OTHERZIP echo  That's darner's, VIctory's, foxhound's or Ocean Drive's folder. Those need the other download,
 if defined OTHERZIP echo  Kerosene-%VER%-victory-darner.zip: extract it and run its install.bat.
 if defined OTHERZIP set "RC=1" & goto end
-echo  There's no bin\larp.exe (runtime\bin\larp.exe for Nerr), vodka.exe, MiniXS.exe or
-echo  target\release\bandaid.exe in "%P%".
+echo  There's no bin\larp.exe (runtime\bin\larp.exe for Nerr), vodka.exe, MiniXS.exe,
+echo  target\release\bandaid.exe or Shadder.exe in "%P%".
 echo  Paste the folder you start the game from.
 echo.
 goto larp_ask
@@ -498,6 +516,7 @@ if %I% GTR %NC% goto list_print
 call set "P=%%CAND%I%%%"
 call :kind "%%P%%"
 if "%KIND%"=="MiniXS" call :list_add MiniXS any minixs "%%P%%" & goto list_cands
+if "%KIND%"=="SHADDER" call :list_add SHADDER larp "%%P%%" "%%P%%\engine\mods" & goto list_cands
 call :list_add "%%KIND%%" larp "%%P%%" "%%P%%\mods"
 goto list_cands
 
@@ -515,6 +534,7 @@ set "WP="
 for %%I in ("%W%") do if /i "%%~nxI"=="mods" set "WP=%%~dpI"
 if defined WP set "WP=%WP:~0,-1%"
 if defined WP call :which_layer "%%WP%%" && goto list_print
+if defined WP call :is_shadder "%%WP%%\.." && call :which_shadder && goto list_print
 call :which_layer "%%W%%" && goto list_print
 set "DO_V="
 set "DO_D="
@@ -532,17 +552,22 @@ set "KS_WL=%~1"
 call :is_larp "%%KS_WL%%" && goto which_larp
 call :is_vodka "%%KS_WL%%" && goto which_vodka
 call :is_bandaid "%%KS_WL%%" && goto which_bandaid
+call :is_shadder "%%KS_WL%%" && goto which_shadder
 exit /b 1
 :which_larp
 call :kind "%%LARP%%"
 call :list_add "%%KIND%%" larp "%%LARP%%" "%%LARP%%\mods"
 exit /b 0
 :which_vodka
-call :list_add Vodka larp "%%VODKA%%" "%%VODKA%%\mods"
+call :kind "%%VODKA%%"
+call :list_add "%%KIND%%" larp "%%VODKA%%" "%%VODKA%%\mods"
 exit /b 0
 :which_bandaid
 call :kind "%%BANDAID%%"
 call :list_add "%%KIND%%" larp "%%BANDAID%%" "%%BANDAID%%\mods"
+exit /b 0
+:which_shadder
+call :list_add SHADDER larp "%%SHADDER%%" "%%SHADDER%%\engine\mods"
 exit /b 0
 
 :list_add
@@ -725,7 +750,7 @@ exit /b 0
 rem ---- Double-clicked: how to install. MODE: auto ([1] find it), paste ([2] paste the folder) or quit --------
 :start_menu
 set "ZIPFOR=VIctory, foxhound, Ocean Drive and darner"
-if exist "%SRC%\bin\xinput1_4.dll" set "ZIPFOR=larp (CNF), GIMZZY's larp build, larp-amd, Nerr, Vodka, MiniXS and bandaid"
+if exist "%SRC%\bin\xinput1_4.dll" set "ZIPFOR=larp (CNF), GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid and SHADDER"
 set "SAID_FOR=1"
 echo  This zip is for %ZIPFOR%.
 echo  Close the game first. Nothing is changed until you say yes.
@@ -960,7 +985,10 @@ set "R=%~f1"
 if "%R:~-1%"=="\" set "R=%R:~0,-1%"
 set "LD=%R%\xinput1_4.dll"
 set "LD_SAME="
-set "REC=Vodka|larp|%R%"
+call :kind "%%R%%"
+set "VNAME=Vodka"
+if "%KIND%"=="vodka-rdna" set "VNAME=vodka-rdna"
+set "REC=%VNAME%|larp|%R%"
 call :wait_closed vodka.exe
 if "%RC%"=="1" exit /b 1
 rem Vodka releases before the rename ran as larp.exe (beside vodka-launcher.exe).
@@ -982,7 +1010,7 @@ if defined YES goto iv_mods
 choice /c YN /n /m "    Replace it? (Y/N) "
 if errorlevel 2 goto iv_skipped
 :iv_mods
-call :install_mods "%%R%%\mods" "Vodka" "%%R%%" ""
+call :install_mods "%%R%%\mods" "%%VNAME%%" "%%R%%" ""
 if "%RC%"=="1" exit /b 1
 if defined LD_SAME goto iv_loader_ok
 call :save_file "%%LD%%" "%%SRC%%\bin\xinput1_4.dll"
@@ -990,7 +1018,7 @@ if "%RC%"=="1" exit /b 1
 copy /y "%SRC%\bin\xinput1_4.dll" "%LD%" >nul 2>&1 || goto im_copy_failed
 :iv_loader_ok
 fc /b "%SRC%\bin\xinput1_4.dll" "%LD%" >nul 2>&1 || goto im_copy_failed
-echo    Installed: xinput1_4.dll beside vodka.exe (the zip's bin\xinput1_4.dll: Vodka has no bin folder,
+echo    Installed: xinput1_4.dll beside vodka.exe (the zip's bin\xinput1_4.dll: %VNAME% has no bin folder,
 echo    it loads the copy beside vodka.exe).
 call :sdl3_into "%%R%%" ""
 if /i "%SRC%"=="%R%" echo    You extracted the zip into Vodka's folder: the bin folder it made there isn't used.
@@ -1003,9 +1031,11 @@ rem would start instead of this one.
 for %%I in ("%R%\..") do set "UP=%%~fI"
 if "%UP:~-1%"=="\" set "UP=%UP:~0,-1%"
 if /i not "%UP%"=="%R%" if exist "%UP%\mods\ViceHook.dll" call :vodka_up_warning
-echo    In game, open the menu with F4 (Vodka keeps F5 to F10 for its own keys).
+echo    In game, open the menu with F4 (%VNAME% keeps F5 to F10 for its own keys).
 if not exist "%LOCALAPPDATA%\Kerosene\" mkdir "%LOCALAPPDATA%\Kerosene" 2>nul
-> "%LOCALAPPDATA%\Kerosene\installer-vodka-folder.txt" echo "%R%"
+set "VMEMO=installer-vodka-folder.txt"
+if "%VNAME%"=="vodka-rdna" set "VMEMO=installer-vodka-rdna-folder.txt"
+> "%LOCALAPPDATA%\Kerosene\%VMEMO%" echo "%R%"
 exit /b 0
 
 :vodka_up_warning
@@ -1117,9 +1147,12 @@ rem ---- Install into one folder :is_larp or :is_vodka found -------------------
 set "KS_AY=%~1"
 call :kind "%%KS_AY%%"
 if "%KIND%"=="Vodka" goto install_any_vodka
+if "%KIND%"=="vodka-rdna" goto install_any_vodka
 if "%KIND%"=="MiniXS" goto install_any_minixs
 if "%KIND%"=="bandaid" goto install_any_bandaid
 if "%KIND%"=="larp (built from source)" goto install_any_bandaid
+if "%KIND%"=="SHADDER" goto install_any_shadder
+if "%KIND%"=="larp-more-better" goto install_any_lmb
 call :install_larp "%%KS_AY%%"
 exit /b
 :install_any_minixs
@@ -1131,17 +1164,105 @@ exit /b
 :install_any_bandaid
 call :install_bandaid "%%KS_AY%%"
 exit /b
+:install_any_shadder
+call :install_shadder "%%KS_AY%%"
+exit /b
+:install_any_lmb
+call :install_lmb "%%KS_AY%%"
+exit /b
 
 rem ---- Which one is folder %1 (as :is_larp, :is_vodka, :is_bandaid and :minixs_found set it)? Sets KIND: larp,
-rem      Nerr, Vodka, bandaid, larp (built from source) or MiniXS (MiniXS's entry in the list is its mods folder, %LOCALAPPDATA%\larp\mods). ----
+rem      larp-more-better, Nerr, Vodka, bandaid, larp (built from source), SHADDER or MiniXS (MiniXS's entry in the list is its mods folder, %LOCALAPPDATA%\larp\mods). ----
 :kind
 set "KIND=larp"
 if /i "%~f1"=="%LOCALAPPDATA%\larp\mods" set "KIND=MiniXS" & exit /b 0
-if exist "%~1\vodka.exe" set "KIND=Vodka" & exit /b 0
+if exist "%~1\vodka.exe" goto kind_vodka
+if exist "%~1\engine\shadder*-engine.exe" set "KIND=SHADDER" & exit /b 0
+if exist "%~1\bin\larp*.exe" findstr /b /l /c:"larp-more-better" "%~1\BUILD.txt" >nul 2>&1 && goto kind_lmb
+if exist "%~1\bin\larp*.exe" findstr /b /l /c:"# larp-more-better" "%~1\README.md" >nul 2>&1 && goto kind_lmb
 if exist "%~1\bandaid*.exe" set "KIND=bandaid" & exit /b 0
 if exist "%~1\larp*.exe" if exist "%~1\..\..\.larp-root" set "KIND=larp (built from source)" & exit /b 0
 if exist "%~1\larp.exe" if exist "%~1\vodka-launcher.exe" set "KIND=Vodka" & exit /b 0
 for %%I in ("%~1\..") do if exist "%%~fI\Nerr Launcher.exe" set "KIND=Nerr"
+exit /b 0
+rem vodka.exe: Vodka, or vodka-rdna (VGLALALA's AMD fork of Vodka: the same vodka.exe and vodka-launcher.exe, the same keys;
+rem its README starts "# vodka-rdna")
+:kind_lmb
+set "KIND=larp-more-better"
+exit /b 0
+:kind_vodka
+set "KIND=Vodka"
+findstr /b /l /c:"# vodka-rdna" "%~1\README.md" >nul 2>&1 && set "KIND=vodka-rdna"
+exit /b 0
+
+rem ---- larp-more-better ---------------------------------------------------------------------------
+rem larp-more-better (git.gtahub.st/larp-more-better) is larp's layout (bin\larp.exe, bin\larp-znver5.exe on Zen 5,
+rem larp-launcher.exe, series-x.cmd), with a plugin loader of its own: its larp.exe loads the .dll and .asi plugins in
+rem mods\ (or bin\mods\) and, when it finds ViceHook's loader in bin, skips it and starts mods\ViceHook.dll itself. So
+rem Kerosene goes in mods\ with no loader, and a loader an earlier larp-style install put in bin goes to Kerosene-backup.
+rem Its keys are larp's (F5-F10) and Ctrl+F12: Kerosene's menu is F4, First Person End. Read in v0.6.3, 2026-12-17.
+:install_lmb
+if "%~1"=="" set "RC=1" & exit /b 1
+set "R=%~f1"
+if "%R:~-1%"=="\" set "R=%R:~0,-1%"
+set "REC=larp-more-better|larp|%R%"
+call :wait_closed larp.exe larp-znver5.exe
+if "%RC%"=="1" exit /b 1
+call :in_use "%%R%%\bin\xinput1_4.dll" && goto im_in_use
+set "LMB_LD="
+if exist "%R%\bin\xinput1_4.dll" fc /b "%SRC%\bin\xinput1_4.dll" "%R%\bin\xinput1_4.dll" >nul 2>&1 && set "LMB_LD=1"
+if exist "%R%\bin\xinput1_4.dll" if exist "%R%\mods\ViceHookLoader.log" set "LMB_LD=1"
+call :install_mods "%%R%%\mods" "larp-more-better" "%%R%%" "F4 (larp-more-better keeps F5 to F10 and Ctrl+F12 for its own keys)"
+if "%RC%"=="1" exit /b 1
+if defined LMB_LD call :to_backup "%%R%%\bin\xinput1_4.dll" "the larp loader in bin (larp-more-better loads mods\ itself)"
+if "%RC%"=="1" exit /b 1
+> "%LOCALAPPDATA%\Kerosene\installer-larp-folder.txt" echo "%R%"
+exit /b 0
+
+rem ---- SHADDER --------------------------------------------------------------------------------------
+rem SHADDER (shadder6/SHADDER) is a fork of larp: Shadder.exe (its launcher) beside engine\shadder-v10-engine.exe (the
+rem engine, larp's own apps\larp). Its engine loads every .dll in engine\mods itself (larp's mods loader: worldsmith.dll
+rem ships there, switched on) and leaves .asi files to ViceHook, so Kerosene goes in engine\mods with no loader. Its keys
+rem are Vodka's (F5-F10, [ and ]) and F11: Kerosene's menu is F4 under it. Read in SHADDER v10.0, 2026-12-17.
+:install_shadder
+if "%~1"=="" set "RC=1" & exit /b 1
+set "R=%~f1"
+if "%R:~-1%"=="\" set "R=%R:~0,-1%"
+set "REC=SHADDER|larp|%R%"
+set "SE="
+for %%E in ("%R%\engine\shadder*-engine.exe") do set "SE=%%~nxE"
+call :wait_closed Shadder.exe %SE%
+if "%RC%"=="1" exit /b 1
+call :install_mods "%%R%%\engine\mods" "SHADDER" "%%R%%" "F4 (SHADDER keeps F5 to F11, [ and ] for its own keys)"
+if "%RC%"=="1" exit /b 1
+rem A loader beside the engine (the larp zip's bin\xinput1_4.dll copied there) would start ViceHook a second time.
+if exist "%R%\engine\xinput1_4.dll" fc /b "%SRC%\bin\xinput1_4.dll" "%R%\engine\xinput1_4.dll" >nul 2>&1 && call :to_backup "%%R%%\engine\xinput1_4.dll" "the larp loader beside SHADDER's engine (SHADDER loads engine\mods itself)"
+if exist "%R%\engine\mods\worldsmith.dll" echo    Note: SHADDER's built-in trainer (worldsmith) also opens on RB + d-pad left. Switch it off in
+if exist "%R%\engine\mods\worldsmith.dll" echo    SHADDER's Launcher ^> Mods ^> Trainer Mod Menu, or give Kerosene another combo in Settings ^> Hotkeys.
+> "%LOCALAPPDATA%\Kerosene\installer-larp-folder.txt" echo "%R%"
+exit /b 0
+
+rem ---- Is %1 SHADDER? Its folder (Shadder.exe and engine\), Shadder.exe, its engine folder or engine .exe, or
+rem      engine\mods. Sets SHADDER to the folder with Shadder.exe. ------------------------------------------------------
+:is_shadder
+if "%~1"=="" exit /b 1
+set "SP=%~f1"
+if "%SP:~-1%"=="\" set "SP=%SP:~0,-1%"
+if not exist "%SP%\" for %%I in ("%SP%") do set "SP=%%~dpI."
+for %%I in ("%SP%") do set "SP=%%~fI"
+if "%SP:~-1%"=="\" set "SP=%SP:~0,-1%"
+if exist "%SP%\engine\shadder*-engine.exe" goto is_shadder_yes
+for %%I in ("%SP%\..") do set "SP=%%~fI"
+if "%SP:~-1%"=="\" set "SP=%SP:~0,-1%"
+if exist "%SP%\engine\shadder*-engine.exe" goto is_shadder_yes
+for %%I in ("%SP%\..") do set "SP=%%~fI"
+if "%SP:~-1%"=="\" set "SP=%SP:~0,-1%"
+if not exist "%SP%\engine\shadder*-engine.exe" exit /b 1
+:is_shadder_yes
+set "SHADDER=%SP%"
+exit /b 0
+:add_shadder
+call :add_cand "%%SHADDER%%"
 exit /b 0
 
 rem ---- MiniXS ---------------------------------------------------------------------------------------
@@ -1207,7 +1328,7 @@ exit /b 0
 rem ---- The folder Vodka's launcher plays from (launcher-config.json: paths.larpExe) ------------------
 :vodka_launcher_config
 if defined KEROSENE_LARP_SEARCH exit /b 0
-for /f "delims=" %%P in ('powershell -NoProfile -NonInteractive -Command "foreach ($f in @((Join-Path $env:APPDATA 'app.skuza.vodka\launcher-config.json'), 'F:\UserData\larp-launcher\launcher-config.json')) { if (Test-Path -LiteralPath $f) { try { (Get-Content -Raw -LiteralPath $f | ConvertFrom-Json).paths.larpExe } catch {} } }" 2^>nul') do set "KS_EXE=%%P" & call :vodka_from_exe "%%KS_EXE%%"
+for /f "delims=" %%P in ('powershell -NoProfile -NonInteractive -Command "foreach ($f in @((Join-Path $env:APPDATA 'app.skuza.vodka\launcher-config.json'), (Join-Path $env:APPDATA 'app.vglalala.vodka-rdna\launcher-config.json'), 'F:\UserData\larp-launcher\launcher-config.json')) { if (Test-Path -LiteralPath $f) { try { (Get-Content -Raw -LiteralPath $f | ConvertFrom-Json).paths.larpExe } catch {} } }" 2^>nul') do set "KS_EXE=%%P" & call :vodka_from_exe "%%KS_EXE%%"
 exit /b 0
 :vodka_from_exe
 if "%~1"=="" exit /b 0
@@ -1223,7 +1344,11 @@ exit /b 0
 
 rem ---- The Vodka folder used last time --------------------------------------------------------------
 :vodka_remembered
-set "MEMO=%LOCALAPPDATA%\Kerosene\installer-vodka-folder.txt"
+call :vodka_remembered_in "%%LOCALAPPDATA%%\Kerosene\installer-vodka-folder.txt"
+call :vodka_remembered_in "%%LOCALAPPDATA%%\Kerosene\installer-vodka-rdna-folder.txt"
+exit /b 0
+:vodka_remembered_in
+set "MEMO=%~1"
 if not exist "%MEMO%" exit /b 0
 set "M="
 set /p M=<"%MEMO%"
@@ -1276,12 +1401,13 @@ rem ---- larp, a larp launcher (larp-dilih's larp-launcher.exe) or Nerr's launch
 rem      folder. ---------------------------------------------------------------------------------------------------
 :larp_running
 if defined KEROSENE_LARP_SEARCH exit /b 0
-for /f "delims=" %%P in ('powershell -NoProfile -NonInteractive -Command "(Get-Process -Name 'larp*','bandaid*','Nerr*' -ErrorAction SilentlyContinue).Path" 2^>nul') do set "KS_EXE=%%P" & call :larp_running_one "%%KS_EXE%%"
+for /f "delims=" %%P in ('powershell -NoProfile -NonInteractive -Command "(Get-Process -Name 'larp*','bandaid*','Nerr*','Shadder*' -ErrorAction SilentlyContinue).Path" 2^>nul') do set "KS_EXE=%%P" & call :larp_running_one "%%KS_EXE%%"
 exit /b 0
 :larp_running_one
 set "KS_DIR=%~dp1."
 set "KS_X=%~1"
 call :is_larp "%%KS_DIR%%" && call :add_larp && exit /b 0
+call :is_shadder "%%KS_X%%" && call :add_shadder && exit /b 0
 call :is_bandaid "%%KS_X%%" && call :add_bandaid
 exit /b 0
 
@@ -1295,10 +1421,11 @@ if not defined M exit /b 0
 set "M=%M:"=%"
 if not defined M exit /b 0
 call :is_larp "%%M%%" && call :add_larp && exit /b 0
+call :is_shadder "%%M%%" && call :add_shadder && exit /b 0
 call :is_bandaid "%%M%%" && call :add_bandaid
 exit /b 0
 
-rem ---- Look for bin\larp.exe, Nerr's runtime\bin\larp.exe, Vodka's vodka.exe and bandaid's target\release\bandaid.exe: Desktop, Downloads, Documents, Games, your user folder, and the top
+rem ---- Look for bin\larp.exe, Nerr's runtime\bin\larp.exe, Vodka's vodka.exe, bandaid's target\release\bandaid.exe and SHADDER's engine: Desktop, Downloads, Documents, Games, your user folder, and the top
 rem      three folder levels of every fixed drive (not Windows, Program Files, ProgramData or Users). ----
 :larp_scan
 if defined KEROSENE_LARP_SEARCH goto larp_scan_custom
@@ -1321,6 +1448,7 @@ if exist "%~1\.larp-root" if exist "%~1\target\release\larp*.exe" call :add_cand
 if exist "%~1\bandaid*.exe" call :add_cand "%%KS_S%%"
 if exist "%~1\runtime\bin\larp*.exe" call :add_cand "%%KS_S%%\runtime"
 call :is_vodka "%%KS_S%%" && call :add_vodka
+if exist "%~1\engine\shadder*-engine.exe" call :add_cand "%%KS_S%%"
 if "%~2"=="0" exit /b 0
 set /a SD=%~2-1
 for /d %%S in ("%~1\*") do set "KS_SD=%%~fS" & call :scan_dir "%%KS_SD%%" %SD%

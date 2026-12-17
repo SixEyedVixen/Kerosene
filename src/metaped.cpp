@@ -388,6 +388,50 @@ int guardedDress(uint64_t ped, const uint32_t* refs, uint32_t count, int* step) 
         return -1;
     }
 }
+// 0.13.1: the look the ped wears now, built again as a whole (rebuild). The game hides the parts of the body that clothes
+// cover when it builds a look, not when one piece is added to it or taken off; so after a change to a look the body was
+// built for the old clothes. The steps are the game's own mirror (pull request #159, checked in game: the outfit it copies
+// is the whole look the ped wears, another character's pieces included) and the game's outfit-collection steps
+// a collection from _REQUEST_OUTFIT_COLLECTION, the ped copied
+// into it (0x01905CE10F8F2159, everything it wears), tied to the ped and built by the same routines as `dress`; the game's
+// own completion puts it on the ped and frees the collection. 1 started, 0 the game said no (step), -1 a fault.
+int guardedRebuild(uint64_t ped, const Ped* pedRef, int* step) {
+    __try {
+        *step = 0;
+        const uint64_t pool = *reinterpret_cast<const uint64_t*>(g_base + kPedPoolRva);
+        if (!pool) return 0;
+        const uint64_t base = *reinterpret_cast<const uint64_t*>(pool);
+        const uint32_t size = *reinterpret_cast<const uint32_t*>(pool + 8);
+        const uint64_t flags = *reinterpret_cast<const uint64_t*>(pool + 0x28);
+        if (!base || !size || !flags || ped < base) return 0;
+        const uint32_t idx = uint32_t((ped - base) / size) & 0x1FFFF;
+        const uint32_t handle = (*reinterpret_cast<const uint32_t*>(flags + uint64_t(idx) * 4) & 0xFFFE0000u) | idx;
+        *step = 1;  // a collection
+        const uint32_t inv = uint32_t(vh::invoke<int>(0xF3C87E2F9F2FF6B1ull));
+        if ((inv & 0xFFFF) == 0xFFFF || !inv) return 0;
+        *step = 2;  // the ped copied into it
+        if (!vh::invoke<BOOL>(0x01905CE10F8F2159ull, *pedRef, int(inv))) {
+            vh::invoke<void>(0x8D7FC24751107432ull, int(inv));
+            return 0;
+        }
+        *step = 3;  // tied to the ped
+        if (!reinterpret_cast<AttachFn>(g_base + kAttachRva)(ped, inv)) {
+            vh::invoke<void>(0x8D7FC24751107432ull, int(inv));
+            return 0;
+        }
+        *step = 4;  // built, then put on by the game's own completion
+        BuiltCtx built{handle, inv, 0, {0, 0}, {0u, 0u}};
+        const uint32_t failedCtx = inv;
+        const Delegate onBuilt{&built, g_base + kBuiltRva, g_base + kCopy20Rva, g_base + kNopRva};
+        const Delegate onFailed{&failedCtx, g_base + kFailedRva, g_base + kCopy4Rva, g_base + kNopRva};
+        if (!reinterpret_cast<BuildFn>(g_base + kBuildRva)(inv, 1, &onBuilt, &onFailed)) return 0;
+        *step = 5;
+        return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_faulted = true;
+        return -1;
+    }
+}
 bool guardedRemove(uint64_t ped, const Slice* s) {
     __try {
         reinterpret_cast<RemoveFn>(g_base + kRemoveRva)(ped, s, nullptr, kFlags);
@@ -646,6 +690,28 @@ bool dress(const Ped& p, const std::vector<uint32_t>& items, std::string* why) {
     return true;
 }
 
+// 0.13.1: p's look built again as a whole from what it wears now (see guardedRebuild); asynchronous.
+bool rebuild(const Ped& p, std::string* why) {
+    if (!canDress(why)) return false;
+    uint64_t ped = 0, meta = 0;
+    if (!objects(p, &ped, &meta, why)) return false;
+    int step = 0;
+    const int r = guardedRebuild(ped, &p, &step);
+    static const char* const kStep[] = {"no ped slot", "no collection", "the game wouldn't copy the ped", "the collection wasn't tied to the ped",
+                                        "the game didn't start the build", "started"};
+    if (r < 0) {
+        if (why) *why = std::string("the game's rebuild faulted at ") + kStep[step] + " (switched off for this session)";
+        util::log("metaped: rebuild faulted at step %d; switched off", step);
+        return false;
+    }
+    if (r == 0) {
+        if (why) *why = kStep[step];
+        util::log("metaped: rebuild: %s", kStep[step]);
+        return false;
+    }
+    return true;
+}
+
 bool look(const Ped& p, std::vector<Component>* out, std::string* why) {
     out->clear();
     uint64_t ped = 0, meta = 0;
@@ -796,6 +862,14 @@ bool canDress(std::string* why) { return supported(why); }
 bool dress(const Ped&, const std::vector<uint32_t>& items, std::string* why) {
     if (!supported(why)) return false;
     if (simDress) simDress(items);
+    return true;
+}
+int simRebuilds = 0;
+std::function<bool(const Ped&)> simRebuild;  // what the game's rebuild does in the simulator (a test can refuse or change the look)
+bool rebuild(const Ped& p, std::string* why) {
+    if (!supported(why)) return false;
+    ++simRebuilds;
+    if (simRebuild && !simRebuild(p)) { if (why) *why = "the game didn't start the build"; return false; }
     return true;
 }
 // A ped other than the one simLook stands for (a hidden ped Kerosene makes to read a look): its look, when a test gives one.

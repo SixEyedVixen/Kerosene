@@ -31,6 +31,32 @@
 //  * the check itself (health) is also what the way back asks before it keeps a look as "clean" (wearlook.cpp), what
 //    Original Outfit asks before it's remembered (wardrobe.cpp), and Restore Original Character runs the repair when a
 //    lead with no look to take off has no head or body (peds.cpp).
+//
+// 0.13.1: a lead without a head or body is put right by Kerosene itself, and the save can't break them again.
+// The reports (0.12.1 and 0.13.0): Lucia invisible after a restart once she put a mask on, wearing a character's look;
+// "the game doesn't recognize your last restore point": a broken look at every start; and Lucia faceless again at the
+// next start after a Restore. ViceHook-2.log shows the last one: "Lucia's look has no head and no body" at the session's
+// start, found and said, and nothing done until Restore was pressed. Why it happens, from Kerosene's notes, the
+// Protagonist Swap Mod's (alpha 2.2, wears.rs: "the game then put the save's outfit together half a second later from a
+// look not loaded yet: ... no body") and ViceMenu's (docs/research/player-model.md, "Saves while changed"):
+//   - the game holds an outfit for Jason and Lucia (_GET_PERSCHAR_OUTFIT; it composes one for a character's look worn
+//     on them: 51181400 in game, 2026-12-11) and keeps their outfits (the mirror's, #159), and a save stores them;
+//   - after a load it dresses them from those, before another character's files are in: no head, no body;
+//   - every later rebuild (a mask, the wardrobe, a safe house) dresses them from the same broken outfit again;
+//   - a save made as a model has no lead in it at all (ViceMenu's tests), and nothing held Kerosene's saves.
+// So, three parts:
+//  * Repair Automatically (on by default; the page's switch): the lead you play is read every 2 s (the cheap component
+//    list; every piece only when it changed). Without a head or body for 8 s in free roam, settled, in their own body,
+//    not in a fade, a switch or a mission, they're restored from their restore point here, with no button (at most twice
+//    in 10 minutes per lead, then said once). A look of Wear Their Look saved on for either lead goes back on after it.
+//  * after any restore (yours or this one) the look they're in is written as the outfits the game holds for them
+//    (wardrobe::keepInSave, the mirror's own natives, #159): the next save holds the whole look, not the broken one.
+//  * the game's saves wait while the lead you play isn't themselves (ViceHook's holdGameSaves, as ViceMenu does for
+//    its Change model since 0.9.1): as a model or an NPC you took over (until you're back), and without a head or body
+//    (until the repair). With a look of Wear Their Look on, a waiting save goes ahead at once with the outfits the game
+//    made for the look taken out of what it holds, put back once it's written: the save loads them as themselves, and
+//    the look goes back on after the load. The pause menu's own save isn't held (ViceHook can't): a save made there is
+//    put right by the repair at the next start.
 #include "kerosene.h"
 
 #include <algorithm>
@@ -66,16 +92,57 @@ double g_next = 0, g_since = 0;
 Ped g_lastMe;
 bool g_restoring = false;
 
+// 0.13.1: Repair Automatically (see the file's notes)
+constexpr double kAutoEvery = 2.0;      // seconds between looks at the lead you play
+constexpr double kAutoAfter = 8.0;      // without a head or body this long: repaired (Wear Their Look puts its look back in 1 to 4 s)
+constexpr double kAutoWindow = 600.0;   // at most kAutoMost repairs per lead in this long
+constexpr int kAutoMost = 2;
+#if defined(_WIN32)
+bool g_auto = true;
+#else
+bool g_auto = false;  // the simulator: on where a test asks (testAuto), so the other runs' made-up looks are left alone
+#endif
+double g_autoNext = 0, g_autoPedSince = 0;
+Ped g_autoPed;
+std::vector<metaped::Component> g_autoLook;  // the lead's look when last read whole or broken (nothing read while it's the same)
+double g_uncheckedSince = 0;                 // since when the lead hasn't been read (a new ped, a job of Kerosene's); -1 read
+constexpr double kUncheckedHold = 20.0;      // the saves wait at most this long for that read
+double g_brokenSince[2] = {-1, -1};          // since when the lead has had no head or body (-1: whole)
+std::string g_brokenWhat[2];
+int g_autoDone[2] = {0, 0};
+double g_autoWin[2] = {-1e9, -1e9};
+bool g_autoSaid[2] = {false, false};
+// 0.13.1: the game's saves wait while the lead you play isn't themselves (see the file's notes)
+constexpr DWORD kHoldMs = 1500;            // renewed every frame while needed: it lapses by itself
+using HoldFn = uint32_t (*)(DWORD);
+using RunningFn = int (*)();
+HoldFn g_holdFn = nullptr;
+RunningFn g_runningFn = nullptr;
+double g_saveLookAt = -1e9;
+// 0.13.1: Hold Saves While a Model (the page's switch, on by default): off, the game saves while you're a model or an NPC
+// too (a save made then loads you in it; Repair Automatically still puts a broken lead right after the load).
+bool g_holdModel = true;
+bool g_saveNoApiSaid = false, g_cantHold = false, g_holding = false, g_saidWait = false;
+bool g_holdSaid = false;  // the hold was logged (a short one while the lead is checked after a change isn't, unless a save waits)
+int g_saveStep = 0;                          // 1: a save let go with the held outfits taken out: waiting for it to be written
+uint32_t g_heldWas[2] = {0, 0};
+double g_saveLetGoAt = 0, g_waitSince = -1;
+enum : int { kNoReason, kLookOn, kBroken, kModel, kUnchecked };
+
 const char* whoName(int w) { return w == 1 ? "Jason" : "Lucia"; }
 std::wstring path() { return util::dataDir() + L"restore_point.ini"; }
 
 bool isHead(uint32_t c) { return c == 0x378AD10Cu || c == 0xC43CD230u || c == 0x61326BC9u; }  // heads (alt, proxy)
-struct Health { bool read = false, head = false; int layers = 0, parts = 0; };
+// MetaPed "costume": the animal suits, the onesie, coveralls and unitards. One covers the body (the game may take the
+// body layers under it away), never the head: the animal suits leave the lead's head on and put a mask over it.
+constexpr uint32_t kCostume = 0x596DBAB8u;
+struct Health { bool read = false, head = false, suit = false; int layers = 0, parts = 0; };
 Health measure(const std::vector<metaped::Worn>& v) {
     Health h;
     h.read = !v.empty();
     for (const metaped::Worn& x : v) {
         if (isHead(x.cat)) h.head = true;
+        else if (x.cat == kCostume) h.suit = true;        // 0.13.1: a body in a suit is a body (never "repaired" out of it)
         else if (metaped::buildPart(x.cat)) ++h.layers;   // basetops / basebottoms, bodyuppers / bodylowers, fullbody
         else if (metaped::bodyPart(x.cat)) ++h.parts;     // eyes, teeth, brows, lashes, nails, skin tone...
     }
@@ -86,7 +153,7 @@ const Snap* reference(int w) { return !g_latest[w].empty() ? &g_latest[w] : !g_g
 // basetops / basebottoms), as many of the other body parts as the lead's restore point has (half at least), or 4 with
 // no point yet. strict false (the checks other code asks): with no point to compare with, only the head counts.
 bool bodyOk(const Health& h, int w, bool strict) {
-    if (h.layers > 0) return true;
+    if (h.layers > 0 || h.suit) return true;  // a suit isn't counted as a layer: a point taken in one doesn't ask for it
     if (const Snap* ref = reference(w)) {
         const Health r = measure(ref->pieces);
         return r.layers == 0 && h.parts * 2 >= r.parts;
@@ -181,6 +248,8 @@ std::string text() {
         const bool same = !g_golden[w].empty() && g_golden[w].sig == g_latest[w].sig && g_golden[w].at == g_latest[w].at;
         out += k + "_golden=" + (same ? std::string("@latest") : encode(g_golden[w])) + "\n";
     }
+    out += std::string("repair_auto=") + (g_auto ? "1" : "0") + "\n";  // 0.13.1: Repair Automatically
+    out += std::string("hold_saves_model=") + (g_holdModel ? "1" : "0") + "\n";  // 0.13.1: Hold Saves While a Model
     return out;
 }
 void write() {
@@ -216,6 +285,8 @@ void load() {
         g_golden[w] = gv == "@latest" ? g_latest[w] : decode(gv);
         seed(w);
     }
+    if (!ini.get("repair_auto").empty()) g_auto = ini.geti("repair_auto", 1) != 0;
+    if (!ini.get("hold_saves_model").empty()) g_holdModel = ini.geti("hold_saves_model", 1) != 0;
     g_written = text();
     if (!util::fileExists(path())) g_written.clear();  // written with the first point
 }
@@ -347,7 +418,7 @@ const Snap* pick(int w, bool golden) {
     return !a.empty() ? &a : !b.empty() ? &b : nullptr;
 }
 // Worker fiber: lead w back to their restore point (see the file's notes). quiet: no "already" notices (Restore Both).
-bool restoreHere(int w, bool golden) {
+bool restoreHere(int w, bool golden, bool automatic = false) {
     load();
     struct Busy { bool was = g_restoring; Busy() { g_restoring = true; } ~Busy() { g_restoring = was; } } busy;  // no capture meanwhile
     const Snap* sp = pick(w, golden);
@@ -397,6 +468,22 @@ bool restoreHere(int w, bool golden) {
     readRaw(me, &raw);
     if (ok) wearlook::adopt(w, keepable(raw));
     util::log("failsafe: %s restored: %s; %zu piece%s differ from the point", whoName(w), missingText(h, w, false).c_str(), left.size(), left.size() == 1 ? "" : "s");
+    // 0.13.1: the whole look written as the outfits the game holds for them, so the next save holds it (#159's natives)
+    bool kept = false;
+    if (ok) {
+        std::string keptWhy;
+        kept = wardrobe::keepInSave(me, w ? kJason : kLucia, &keptWhy);
+        if (!kept) util::log("failsafe: %s's look not written as their held outfits: %s", whoName(w), keptWhy.c_str());
+    }
+    if (ok && automatic) {
+        if (s.empty())
+            util::notify(i18n::tr("%s had no head or body (a save made in another look): Kerosene put their own back.%s").c_str(), i18n::tr(whoName(w)).c_str(),
+                         (" " + i18n::tr(kept ? "Your next save keeps it." : "Save the game so it stays.")).c_str());
+        else
+            util::notify(i18n::tr("%s had no head or body (a save made in another look): Kerosene put them back as at %s.%s").c_str(), i18n::tr(whoName(w)).c_str(),
+                         dateOf(s).c_str(), (" " + i18n::tr(kept ? "Your next save keeps it." : "Save the game so it stays.")).c_str());
+        return true;
+    }
     if (!ok) {
         util::notify(i18n::tr("Restore Character: %s still has %s. The save's record of them is damaged: load an earlier save (ViceHook.log, \"failsafe\")").c_str(),
                      i18n::tr(whoName(w)).c_str(), i18n::tr(missingText(h, w, false)).c_str());
@@ -436,6 +523,180 @@ std::string nowText() {
     if (!h.read) return last = util::fmt("%s: -", i18n::tr(whoName(w)).c_str());
     return last = util::fmt("%s: %s", i18n::tr(whoName(w)).c_str(), i18n::tr(missingText(h, w, false)).c_str());
 }
+
+// ---- 0.13.1: Repair Automatically ------------------------------------------------------------------------------
+// UI fiber, every frame: the lead you play read every kAutoEvery (the component list; every piece only when it changed);
+// without a head or body for kAutoAfter, the repair runs here (see the file's notes). The finding counts whether the
+// switch is on or off: the saves wait for a broken lead either way.
+void autoTick(double now) {
+    if (now < g_autoNext) return;
+    g_autoNext = now + kAutoEvery;
+    const Ped me = game::me();
+    if (me != g_autoPed) {  // a load, a switch, a rebuild: a new ped, and a moment for the game to dress them
+        g_autoPed = me;
+        g_autoPedSince = now;
+        g_autoLook.clear();
+        g_uncheckedSince = now;
+        g_brokenSince[0] = g_brokenSince[1] = -1;
+    }
+    const int w = game::lead();
+    if (w < 0) { g_uncheckedSince = -1; return; }
+    if (g_restoring || jobs::busy()) {  // Kerosene is dressing them: read once more when it's done
+        if (!g_autoLook.empty()) g_uncheckedSince = now;
+        g_autoLook.clear();
+        return;
+    }
+    if (now - g_autoPedSince < kAfterControl) return;  // too soon
+    if (!game::exists(me) || ENTITY::IS_ENTITY_DEAD(me) || CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() ||
+        game::transformed() || game::restorable()) {
+        g_brokenSince[w] = -1;
+        return;
+    }
+    std::vector<metaped::Component> look;
+    if (!metaped::look(me, &look, nullptr)) return;
+    if (g_autoLook.empty() || metaped::differs(g_autoLook, look)) {
+        Health h;
+        healthNow(me, w, &h);
+        if (!h.read) return;
+        g_autoLook = look;
+        g_uncheckedSince = -1;
+        if (whole(h, w)) {
+            if (g_brokenSince[w] >= 0) util::log("failsafe: %s is whole again", whoName(w));
+            g_brokenSince[w] = -1;
+            return;
+        }
+        if (g_brokenSince[w] < 0) {
+            g_brokenSince[w] = now;
+            g_brokenWhat[w] = missingText(h, w, false);
+            util::log("failsafe: %s has %s%s", whoName(w), g_brokenWhat[w].c_str(),
+                      g_auto ? util::fmt(": repaired in %.0f s unless it comes back", kAutoAfter).c_str() : " (Repair Automatically is off)");
+        }
+    }
+    if (g_brokenSince[w] < 0 || !g_auto || now - g_brokenSince[w] < kAutoAfter) return;
+    if (weatherfix::missionNow() == 1) return;  // a mission's or activity's outfit isn't ours to undo: in free roam
+    if (now - g_autoWin[w] > kAutoWindow) g_autoWin[w] = now, g_autoDone[w] = 0;
+    if (g_autoDone[w] >= kAutoMost) {
+        if (!g_autoSaid[w]) {
+            g_autoSaid[w] = true;
+            util::log("failsafe: %s lost their head or body again after %d repairs in %.0f minutes: not repaired again for now", whoName(w), kAutoMost,
+                      kAutoWindow / 60.0);
+            util::notify(i18n::tr("%s keeps losing their head or body: Kerosene stopped repairing them for now. Player > Model Changer > Restore Character (ViceHook.log, \"failsafe\")").c_str(),
+                         i18n::tr(whoName(w)).c_str());
+        }
+        return;
+    }
+    ++g_autoDone[w];
+    const int looks = wearlook::onMask();
+    util::log("failsafe: %s has had %s for %.0f s: repairing them now (Repair Automatically)%s", whoName(w), g_brokenWhat[w].c_str(), now - g_brokenSince[w],
+              looks ? ", the look of Wear Their Look back on after" : "");
+    g_brokenSince[w] = -1;
+    g_autoLook.clear();
+    post("Repairing your character", [w, looks] {
+        restoreHere(w, false, true);
+        if (looks) wearlook::resume(looks);
+    });
+}
+
+// ---- 0.13.1: the game's saves wait while the lead you play isn't themselves ------------------------------------
+bool saveApi(double now) {
+    if (g_holdFn) return true;
+    if (now - g_saveLookAt < 5.0) return false;
+    g_saveLookAt = now;
+    HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
+    if (!vh) return false;
+    g_holdFn = reinterpret_cast<HoldFn>(reinterpret_cast<void*>(GetProcAddress(vh, "holdGameSaves")));
+    g_runningFn = reinterpret_cast<RunningFn>(reinterpret_cast<void*>(GetProcAddress(vh, "autosaveRunning")));
+    if (!g_holdFn && !g_saveNoApiSaid) {
+        g_saveNoApiSaid = true;
+        util::log("failsafe: this ViceHook can't hold the game's saves (0.9.1 and newer can): saves aren't held");
+    }
+    return g_holdFn != nullptr;
+}
+int saveReason() {
+    if (game::transformed()) return g_holdModel ? kModel : kNoReason;  // a model: the lead's look isn't what's saved
+    const int w = game::lead();
+    if (g_restoring || (w >= 0 && g_brokenSince[w] >= 0)) return kBroken;  // and while a restore runs: never a save of half a repair
+    // Not read since a new ped or a job of Kerosene's (a look changed): a save waits for that read (bounded: a look
+    // Kerosene can't read never keeps the saves waiting)
+    if (w >= 0 && g_uncheckedSince >= 0 && util::now() - g_uncheckedSince < kUncheckedHold) return kUnchecked;
+    if (wearlook::onMask()) return kLookOn;
+    return kNoReason;
+}
+const char* reasonText(int r) {
+    return r == kModel ? "you're not Jason or Lucia" : r == kBroken ? "the lead you play has no head or body"
+         : r == kUnchecked ? "the lead you play is checked after a change" : "a look of Wear Their Look is on";
+}
+void saveGuardTick(double now) {
+    if (g_cantHold) return;
+    if (g_saveStep == 1) {  // a save let go with the held outfits taken out: once it's written, they go back
+        const int running = g_runningFn ? g_runningFn() : -1;
+        if ((now - g_saveLetGoAt < 3.0 || running == 1) && now - g_saveLetGoAt < 20.0) return;
+        for (int i = 0; i < 2; ++i) {
+            if (!g_heldWas[i]) continue;
+            const uint32_t ch = i ? kJason : kLucia;
+            const bool back = wardrobe::heldOutfitOf(ch) == 0;  // the game didn't hold another one meanwhile
+            if (back) wardrobe::setHeldOutfitOf(ch, g_heldWas[i]);
+            util::log("failsafe: the save is written: %s's held outfit %08X %s", whoName(i), g_heldWas[i], back ? "back" : "left (the game holds another one now)");
+            g_heldWas[i] = 0;
+        }
+        g_saveStep = 0;
+        return;
+    }
+    const int why = saveReason();
+    if (why == kNoReason) {
+        if (g_holding) {
+            g_holdFn(0);
+            if (g_holdSaid || g_waitSince >= 0) util::log("failsafe: the game's saves go ahead again%s", g_waitSince >= 0 ? " (the waiting one now)" : "");
+        }
+        g_holding = g_saidWait = g_holdSaid = false;
+        g_waitSince = -1;
+        return;
+    }
+    if (!saveApi(now)) return;
+    const uint32_t waiting = g_holdFn(kHoldMs);
+    if (waiting == 0xFFFFFFFFu) {
+        g_cantHold = true;
+        g_holding = false;
+        util::log("failsafe: ViceHook couldn't hook the game's saves: they aren't held");
+        return;
+    }
+    if (!g_holdSaid && why != kUnchecked) {
+        g_holdSaid = true;
+        util::log("failsafe: the game's saves wait while %s", reasonText(why));
+    }
+    g_holding = true;
+    if (!waiting) { g_waitSince = -1; return; }
+    if (g_waitSince < 0) {
+        g_waitSince = now;
+        util::log("failsafe: a save of the game's waits (%s, 0x%X)", reasonText(why), waiting);
+    }
+    if (why == kLookOn && !jobs::busy() && !g_restoring && weatherfix::missionNow() != 1) {
+        // The look stays on you; the outfits the game made for it come out of what the save holds while it's written.
+        for (int i = 0; i < 2; ++i) {
+            if (!(wearlook::onMask() & (1 << i))) continue;
+            const uint32_t ch = i ? kJason : kLucia;
+            const uint32_t held = wardrobe::heldOutfitOf(ch);
+            if (!held) continue;
+            g_heldWas[i] = held;
+            wardrobe::setHeldOutfitOf(ch, 0);
+            util::log("failsafe: %s's held outfit %08X (made for their look) out of the save while it's written", whoName(i), held);
+        }
+        g_holdFn(0);
+        g_holding = g_holdSaid = false;
+        g_saveStep = 1;
+        g_saveLetGoAt = now;
+        g_waitSince = -1;
+        util::log("failsafe: the save goes ahead, with Jason and Lucia as themselves in it");
+        return;
+    }
+    if (!g_saidWait && now - g_waitSince > 60.0) {
+        g_saidWait = true;
+        util::notify("%s", i18n::tr(why == kModel ? "The game's autosave waits until you're Jason or Lucia again (a save made as someone else loads "
+                                                    "wrong). To save anyway: Restore Character (Failsafe) > Hold Saves While a Model"
+                                                  : "The game's autosave waits until your character has a head and body again (Model Changer > Restore Character)")
+                               .c_str());
+    }
+}
 }  // namespace
 
 // ---- the public side -------------------------------------------------------------------------------------------
@@ -453,6 +714,9 @@ bool broken() {
 }
 
 void tick(double now) {
+    load();
+    autoTick(now);       // 0.13.1: Repair Automatically
+    saveGuardTick(now);  // 0.13.1: the game's saves wait while the lead you play isn't themselves
     if ((g_taken[0] || g_changed[0]) && (g_taken[1] || g_changed[1])) return;  // both kept: nothing more this session
     if (now < g_next) return;
     load();
@@ -495,9 +759,14 @@ void beforeChange(const char* what) {
     keep(w, s, false);
 }
 
+bool* repairAuto() { load(); return &g_auto; }
+bool savesHeld() { return g_holding || g_saveStep == 1; }
+void testHoldModel(bool on) { load(); g_holdModel = on; }
+void testAuto(bool on) { load(); g_auto = on; g_autoNext = 0; g_autoDone[0] = g_autoDone[1] = 0; g_autoSaid[0] = g_autoSaid[1] = false; }
+
 void repair(int w, const Ped& p) {
     load();
-    repairBody(w, p, pick(w, false));
+    if (repairBody(w, p, pick(w, false))) wardrobe::keepInSave(p, w == 1 ? kJason : kLucia);  // 0.13.1: and so in the next save
 }
 
 bool restoreNow(int w, bool golden) {
@@ -577,8 +846,19 @@ int buildMenu() {
         m.action("Save Current As Restore Point", "Keep what your character wears now as their restore point. Only a "
                  "whole look (head and body) can be kept.",
                  [] { saveCurrent(); });
+        m.toggle("Repair Automatically", &g_auto, "When the character you play has no head or no body for a few seconds "
+                 "(a save made in another look), Kerosene restores them by itself, and your look from Wear Their Look goes "
+                 "back on. On by default.",
+                 [] { write(); })
+            .markNew("0.13.1");
+        m.toggle("Hold Saves While a Model", &g_holdModel, "The game's autosaves wait while you're a model, an animal or an "
+                 "NPC, and go through once you're Jason or Lucia again: a save made as someone else loads you in it. Off: "
+                 "the game saves as usual (Repair Automatically still puts a broken character right after a load). On by default.",
+                 [] { write(); })
+            .markNew("0.13.1");
         m.info("Good to Know", "Kerosene saves a restore point for Jason and Lucia on its own, before your first "
-               "change each session. After a restore, save the game so it sticks.", [] { return std::string(); });
+               "change each session. A restored look is kept for your next save, and the game's autosave waits while "
+               "you're not Jason or Lucia (Hold Saves While a Model).", [] { return std::string(); });
     };
     return id;
 }
@@ -589,7 +869,22 @@ void testReset() {
         g_taken[w] = g_changed[w] = g_saidBad[w] = false;
         g_badTries[w] = 0;
         g_lastSig[w] = 0;
+        g_brokenSince[w] = -1;
+        g_autoDone[w] = 0;
+        g_autoSaid[w] = false;
+        g_autoWin[w] = -1e9;
+        g_heldWas[w] = 0;
     }
+    g_autoNext = g_autoPedSince = 0;
+    g_autoPed = Ped{};
+    g_autoLook.clear();
+    g_uncheckedSince = 0;
+    g_holdFn = nullptr;
+    g_runningFn = nullptr;
+    g_saveLookAt = -1e9;
+    g_cantHold = g_holding = g_saidWait = g_holdSaid = false;
+    g_saveStep = 0;
+    g_waitSince = -1;
     g_loaded = false;
     g_written.clear();
     g_next = g_since = 0;

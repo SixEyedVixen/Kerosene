@@ -1,10 +1,11 @@
 ; ViceHook exports, from sdk/inc/main.h of the ViceHook Kerosene ships (ACDevkit/vicehook, branch larp-support:
-; upstream 0x000NULL/vicehook 0.10.1 plus the loader and createTextureFromPixels / setTexturePixels), for building
-; Kerosene without a ViceHook build of your own. build.bat (lib.exe) and the Makefile (llvm-lib) turn this into ViceHook.lib.
+; upstream 0x000NULL/vicehook 0.13.0 plus createTextureFromPixels / setTexturePixels), for building Kerosene
+; without a ViceHook build of your own. build.bat (lib.exe) and the Makefile (llvm-lib) turn this into ViceHook.lib.
 LIBRARY ViceHook.dll
 EXPORTS
     scriptRegister
     scriptUnregister
+    scriptRegisterAdditionalThread
     scriptWait
     nativeInit
     nativePush64
@@ -16,6 +17,8 @@ EXPORTS
     blockGameKey
     keyToText
     getPadState
+    getPadKind
+    getMouseState
     drawRect
     drawText
     getTextWidth
@@ -24,6 +27,14 @@ EXPORTS
     createTextureFromPixels
     setTexturePixels
     showNotification
+    drawTextFont
+    drawPoly
+    drawLine
+    beginMask
+    endMask
+    drawImageAdd
+    preloadTextures
+    releaseTexture
     spawnObject
     spawnVehicle
     spawnPed
@@ -41,6 +52,19 @@ EXPORTS
     getFlowState
     setFlowRunning
     getFlowActiveNodes
+    eventSubscribe
+    eventUnsubscribe
+    eventEmit
+    menuPageAdd
+    menuItemAdd
+    menuItemSet
+    menuPageOpen
+    menuRegistryVersion
+    menuPageList
+    menuPageInfo
+    menuItemInfo
+    menuItemUse
+    menuTakeOpen
     holdGameSaves
     dropHeldSaves
     autosaveRunning
@@ -51,9 +75,16 @@ EXPORTS
     getGameVersion
     getGameBuildName
     gameStoryKnown
+    getHookFeature
     getHookVersion
     logLine
     getGameBase
+    memRead
+    memWrite
+    hookInstall
+    hookRemove
+    patternFind
+    getGameImage
     getNativeCount
     getLayerName
     getLogPath
@@ -61,6 +92,7 @@ EXPORTS
     pluginsReload
     unloadHandlerRegister
     getPluginCount
+    getPluginTime
     getPluginInfo
     getHookBuild
     getHookKey
@@ -68,3 +100,9 @@ EXPORTS
     requestPluginReload
     setPerfLog
     gameInView
+    rpfModInstall
+    rpfModUninstall
+    rpfModList
+    rpfModJobState
+    rpfModJobOutput
+    rpfModInfo

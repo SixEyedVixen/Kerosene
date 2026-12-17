@@ -435,7 +435,7 @@ void spawnObject(uint64_t key, const std::string& label) {
         if (game::groundZ(pos, &z) && std::fabs(z - pos.z) < 6.f) pos.z = z;
         Object o;
         bool ok = game::createObject(key, pos, &o);
-        if (!ok) {
+        if (!ok && !vspawn::lastTimedOut()) {  // 0.13.1: never again while the game is still making the first
             util::log("spawn by hash: object 0x%016llX: first attempt failed, retrying once", (unsigned long long)key);
             WAIT(250);
             ok = game::createObject(key, pos, &o);

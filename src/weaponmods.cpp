@@ -1062,7 +1062,7 @@ void buildGun(ui::Menu& m) {
                          .val([finishSlots] { return util::fmt("%d", finishSlots); });
     int variants = 0;
     const int vp = weapons::variantsOf(g_weapon, &variants);
-    if (variants) m.link("Unique Variants", vp, "This weapon's named variants (EXP): each replaces its base part.")
+    if (variants) m.link("Unique Variants", vp, "This weapon's named variants: each replaces its base part.")
                       .val([variants] { return util::fmt("%d", variants); });
     if (const int builds = buildCount(g_weapon))
         m.link("Game Builds", g_buildsMenu, "The game's own setups for this weapon, as gangs, cops and others carry "

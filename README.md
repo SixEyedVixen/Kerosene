@@ -1,4 +1,4 @@
-# Kerosene v0.13.0-alpha
+# Kerosene v0.13.1-alpha
 
 <p align="center">
   <img src="https://github.com/user-attachments/assets/eb4a60bf-39e7-4843-a749-6da4acd803c0" alt="Kerosene.gg" width="55%">
@@ -12,20 +12,51 @@
   <a href="https://www.youtube.com/watch?v=_8GTZNQ_laI"><b>▶ Watch the Kerosene 0.9.0 showcase</b></a>
 </p>
 
-A story-mode menu for **GTA VI** (Xbox Series build **1.0.2.1**) running under **VIctory**, **foxhound**, **darner**,
-**larp** (CNF, and its forks: GIMZZY's build, larp-amd, Nerr, MiniXS, LarpCity, bandaid), **Ocean Drive** or **Vodka**,
-built on the **ViceHook** SDK. Offline only.
+<p align="center">A free, open-source story-mode menu for <b>GTA VI</b>, built on the <b>ViceHook</b> SDK.</p>
 
-**[Download the latest release](https://kerosene.gg/download/)** · [kerosene.gg](https://kerosene.gg) · **Source:** [GitHub](https://github.com/ACDevkit/Kerosene) (mirror: [git.kerosene.gg/ACDevKit/Kerosene](https://git.kerosene.gg/ACDevKit/Kerosene))
+<p align="center">
+  <b><a href="https://kerosene.gg/download/">Download the latest release</a></b> · <a href="https://kerosene.gg">kerosene.gg</a> · <b>Source:</b> <a href="https://github.com/ACDevkit/Kerosene">GitHub</a> (mirror: <a href="https://git.kerosene.gg/ACDevKit/Kerosene">git.kerosene.gg/ACDevKit/Kerosene</a>)
+</p>
 
-**Community:** [Discord](https://discord.gg/sDN7XhsYy7) · [Fluxer](https://fluxer.gg/FzUNNmdM) · [YouTube](https://www.youtube.com/@GetKerosene) · [X](https://x.com/KEROSENEGG)
+<p align="center">
+  <b>Community:</b> <a href="https://discord.gg/sDN7XhsYy7">Discord</a> · <a href="https://fluxer.gg/FzUNNmdM">Fluxer</a> · <a href="https://www.youtube.com/@GetKerosene">YouTube</a> · <a href="https://x.com/KEROSENEGG">X</a>
+</p>
 
+Which download: Kerosene runs on GTA VI 1.0.2.1, the Xbox Series build. Find your emulator below.
 | Your build | You download |
 |---|---|
 | **VIctory**, **foxhound**, **Ocean Drive**, **darner** | [`Kerosene-<version>-victory-darner.zip`](https://kerosene.gg/download/victory-darner) |
-| **larp** (CNF) and its forks: GIMZZY's build, **larp-amd**, **Nerr**, **MiniXS**, LarpCity, **bandaid**; also **Vodka** | `Kerosene-<version>-larp.zip` from [kerosene.gg/download](https://kerosene.gg/download/) |
+| **larp** (CNF) and its forks: GIMZZY's build, **larp-amd**, **larp-more-better**, **Nerr**, **MiniXS**, LarpCity, **bandaid**; also **Vodka**, **vodka-rdna** and **SHADDER** | `Kerosene-<version>-larp.zip` from [kerosene.gg/download](https://kerosene.gg/download/) |
 
 Not sure? Download either one and run `install.bat`: it finds your game and tells you if it's the wrong zip.
+
+## New in 0.13.1
+
+- **Jason and Lucia stay themselves:** no more faceless or invisible leads after a restart. A broken load repairs
+  itself (**Repair Automatically**), Restore Original Character brings back every piece, and autosaves wait while
+  you're a model (**Hold Saves While a Model**, can be switched off).
+- **Wear Their Look holds and can be changed:** Lucia keeps the look's face and body, also when you switch looks.
+  Change a look in the Wardrobe, with the weapon wheel or in the game's wardrobe, clothes included, and it's kept
+  (#219, #238).
+- **Wear Their Clothes:** NPC Inspector > Clothing puts a ped's outfit on you, with no model change.
+- **Wearing Now** lists everything you have on and updates by itself.
+- **Become Jason or Lucia is the real character swap** (#177, #187), and Swap Character works from a model.
+- **Spawning works everywhere in the story:** vehicles, animals and model changes no longer fail in some chapters
+  (Settings > Advanced > Diagnostics > Spawning).
+- **Controllers and keyboards:** RB and d-pad Left work in the pause menu, map and photo mode again (#258), two-button
+  actions aren't held back (#251), and a key stuck in Windows no longer runs the menu (#260, #252).
+- **Fix Game Weather no longer lags** (#255).
+- **Take Off Everything stays off**, and **Vehicle Pictures** need no game folder.
+- **No stray spawns:** a slow spawn no longer leaves extra animals or people appearing later.
+- **Search All** no longer lands on About, which now lists only what powers Kerosene.
+- **Notifications in the menu's look:** they wrap instead of running off the screen, and warnings and errors are
+  off by default (Settings > Appearance > Warning & Error Notifications).
+- **Out of EXP:** Take Off Everything, Character Looks, Body Layers, Extra Pieces, NPC clothing, Remove All Ammo,
+  Unique Variants, Explosive Landing and more, all checked in game.
+- **Confirmed support for vodka-rdna, larp-more-better and SHADDER** (they most likely worked already; now it's
+  confirmed): the installer and updater find each by name, the menu is on F4, and Kerosene keeps off their own keys.
+  vodka-rdna is the AMD fork of Vodka; larp-more-better and SHADDER load Kerosene from their own `mods` folder, no
+  loader needed (under larp-more-better First Person is End).
 
 ## New in 0.13.0
 
@@ -53,7 +84,7 @@ Every change, with credits, is in the [changelog](CHANGELOG.md).
 
 1. Download the zip for your build (the table at the top) from [kerosene.gg/download](https://kerosene.gg/download/).
 2. Extract it and double-click **`install.bat`**: **[1]** finds your game, or **[2]** drag in your emulator's .exe
-   (`victory.exe`, `darner.exe`, `larp.exe`, `vodka.exe`... not a launcher). It backs up what it replaces and needs no
+   (`victory.exe`, `darner.exe`, `larp.exe`, `vodka.exe`, `Shadder.exe`...). It backs up what it replaces and needs no
    admin rights.
 3. Start the game and press the menu key:
 
@@ -61,7 +92,7 @@ Every change, with credits, is in the [changelog](CHANGELOG.md).
 |---|---|
 | VIctory, foxhound, Ocean Drive | **F7** |
 | darner | **F6** |
-| larp, GIMZZY's build, larp-amd, LarpCity, MiniXS, bandaid, Vodka | **F4** |
+| larp, GIMZZY's build, larp-amd, larp-more-better, LarpCity, MiniXS, bandaid, Vodka, vodka-rdna, SHADDER | **F4** |
 | Nerr | **F5** |
 | Any, on a pad | **RB + d-pad left** (R1 + left) |
 
@@ -82,7 +113,7 @@ folder.
   Look, Play as / Copy Nearest NPC, Saved NPCs, Saved Character Looks, Restore Character (Failsafe)
 - **Wardrobe:** the game's whole 6,311-piece catalog for Jason, Lucia and any ped, plus 10,001 NPC pieces (police,
   SWAT and military gear, novelty masks, animal costumes), outfits 1:1 that keep everything worn, Character Looks, Take
-  Off Everything, Body Layers (EXP), Body Shape (EXP)
+  Off Everything, Body Layers, Body Shape (EXP)
 - **Weapons:** every weapon in the game (130, from its own item catalog, by category or maker, with the 130 unique variants), Customize Weapons (every part, finish, color and camo, with stats, setups and the game's own builds), Saved Weapons (200, 1:1), No Spread and No Recoil with spread and bloom sliders, infinite ammo, Remove All Ammo, Aim Assist (silent aim), explosive / incendiary rounds, one-hit kills, Loadouts (200 saved, 1:1)
 - **Vehicles:** all 327 models by their real names with each one's own picture from the game, every version and preset (police, taxi, lifeguard, special kits),
   a Mod Shop with every slot and part, Wheels & Tires, Saved Vehicles (1:1, up to 200), Brake Power, repair and
@@ -117,7 +148,7 @@ Experimental Options locks them); **N/A** = no native for it in 1.0.2.1 yet (the
 
 English, 简体中文, Français, Deutsch, Polski, Español (Latinoamérica), Português (Brasil), Русский and Türkçe:
 **Settings > Language**, then reload the plugins. Clothing, vehicle, weapon and item names are the game's own in each
-language; anything not translated yet (0.13.0's new rows, for now) shows in English. To translate:
+language; anything not translated yet (0.13.0's and 0.13.1's new rows, for now) shows in English. To translate:
 [docs/TRANSLATING.md](docs/TRANSLATING.md).
 
 ## Controls

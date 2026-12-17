@@ -76,8 +76,41 @@ bool animalModel(uint64_t key) {
 // Model Changer's choice (0.11.0, wearlook.cpp): Wear Their Look (Jason or Lucia in this character's look, still
 // themselves to the game) or Become Them (control moves into a ped of the model). Wear falls back to Become, and says
 // so, for a model that has no look to wear (animals, some street models).
+// 0.13.1 (#177 by Rypie109, #187 by HACKDATESECK): becoming Jason or Lucia is the character swap, whatever the Mode. As
+// Lucia, "Become Jason" made a copy of Jason's model that the game, the story and the menu still took for Lucia (Restore
+// could only bring Lucia back), and Wear Their Look put Jason's look on Lucia; a change after that (Lucia to Mandy, #187)
+// started from that copy. Now: from a model or an NPC back to your story character, a look of the other lead taken off,
+// then the swap, where you stand. Worker fiber.
+void becomeLead(int want) {
+    const char* to = want ? "Jason" : "Lucia";
+    const bool model = game::transformed();
+    if (!model && game::lead() == want) {
+        if (wearlook::active() && game::leadOfModel(wearlook::model()) >= 0) {  // an earlier Become left the other lead's look on
+            std::string who;
+            wearlook::takeOff(&who);
+            return util::notify(i18n::tr("You're %s, as yourself again").c_str(), i18n::tr(to).c_str());
+        }
+        return util::notify(i18n::tr("You're already %s").c_str(), i18n::tr(to).c_str());
+    }
+    if (!model && wearlook::active() && game::leadOfModel(wearlook::model()) >= 0) {
+        // the lead you are wears the other lead's look (Wear Their Look on "Become Jason" before 0.13.1): off before the swap
+        std::string who;
+        if (wearlook::takeOff(&who) < 0) util::log("become %s: the other lead's look didn't come off yet; swapping anyway", to);
+    }
+    std::string why;
+    const int r = player::swapTo(want, &why);
+    util::log("become %s: %s%s", to, r > 0 ? "swapped" : r == 0 ? "already" : "couldn't: ", r < 0 ? why.c_str() : "");
+    player::swapNotify(want, r, why);
+    ui::refresh();
+}
 void becomeModel(uint64_t key, const std::string& label, int look) {
     if (!game::modelIsPed(key)) return util::notify("%s is not a ped model in this game build", label.c_str());
+    // 0.13.1 (#177): a lead's own body is that lead: the swap, then their look if one was picked (Character Looks)
+    if (const int asLead = game::leadOfModel(key); asLead >= 0 && (game::transformed() || game::lead() != asLead)) {
+        becomeLead(asLead);
+        if (look > 0 && !game::transformed() && game::lead() == asLead) becomeModel(key, label, look);
+        return;
+    }
     if (*wearlook::mode() == 0 && !animalModel(key)) {
         std::string why;
         const int r = wearlook::start(key, look, &why);
@@ -275,13 +308,20 @@ void spawnBeside(uint64_t key, const std::string& label, std::function<void(cons
         Ped old = g_last;
         Ped p;
         bool ok = game::createPed(key, pos, heading, &p);
-        if (!ok) {
+        const bool busy = !ok && vspawn::lastTimedOut();  // 0.13.1: the game is still making it: never a second one
+        if (!ok && !busy) {
             util::log("ped spawn \"%s\": first attempt failed, retrying once", label.c_str());
             WAIT(250);
             game::loadModel(key, 2000);
             ok = game::createPed(key, pos, heading, &p);
         }
         game::releaseModel(key);
+        if (busy) {
+            pruneSpawned();
+            return util::notify(i18n::tr("The game hasn't made %s yet and it won't be added later: it may have no room for "
+                                         "more people (%zu spawned: Ped Spawner > Delete All Spawned).").c_str(),
+                                label.c_str(), g_spawned.size());
+        }
         if (!ok || !game::exists(p)) return util::notify("Couldn't spawn %s (ViceHook.log)", label.c_str());
         ENTITY::SET_ENTITY_AS_MISSION_ENTITY(p, TRUE, TRUE);
         ENTITY::SET_ENTITY_HEADING(p, heading);
@@ -474,8 +514,7 @@ void buildSavedLooks() {
             const std::string name = models::prettyName(nameOf(l.model));
             m.link(util::fmt("%s, Look %d", name.c_str(), l.index), g_lookPage,
                    "Select: spawn it, become it or take the star off. Right: spawn it now.", [l] { g_lookOpen = l; })
-                .right([l] { spawnInLook(l); }, "Spawn")
-                .exp();
+                .right([l] { spawnInLook(l); }, "Spawn");
         }
         m.info("Saved", "Starred looks are kept between game sessions (Kerosene\\saved_character_looks.ini).",
                [] { return util::fmt("%zu / %d", g_savedLooks.size(), kMaxSavedLooks); });
@@ -488,11 +527,11 @@ void buildSavedLooks() {
         }
         const std::string name = models::prettyName(nameOf(l.model));
         m.info("Look", "The model and its look.", [name, l] { return util::fmt("%s, Look %d", name.c_str(), l.index); });
-        m.action("Spawn in This Look", "Spawn this model 3 m in front of you, in this look.", [l] { spawnInLook(l); }).exp();
+        m.action("Spawn in This Look", "Spawn this model 3 m in front of you, in this look.", [l] { spawnInLook(l); });
         m.action("Become This Look", "Wear Their Look: you stay Jason or Lucia in this look. Become Them: you become "
                  "this model (Restore Original Character brings you back).", [l, name] {
             jobs::post(util::fmt("Changing model to %s", name.c_str()).c_str(), [l, name] { becomeModel(l.model, name, l.index); });
-        }).exp();
+        });
         m.action("Remove Star", "Take this look out of Saved Character Looks.", [l] {
             toggleSavedLook(l.model, l.index);
             ui::pop();
@@ -671,8 +710,7 @@ int buildMenu() {
         m.action("Revert to Yourself", "Back to Jason's or Lucia's own look, exactly as before, with nothing of the "
                  "other look left on.", [] { wearlook::revert(); });
         m.info("Good to Know", "Jason and Lucia each keep their own look, even after loading a save. Revert before "
-               "using the Wardrobe. Child or very large looks can still look off.",
-               [] { return i18n::tr("EXP"); });
+               "using the Wardrobe. Child or very large looks can still look off.");
     };
     // Favorites (0.13.0): = on a ped or animal anywhere (Ped Spawner, Model Changer, Search All) puts it on Favorites >
     // Peds: Enter spawns it beside you, Right becomes it (or wears its look, as Model Changer is set).
@@ -762,7 +800,6 @@ int buildMenu() {
         .link("Saved Character Looks", g_savedLooksMenu, util::fmt("Looks you starred in Character Looks: spawn that "
               "model in that look, or become it. Up to %d, kept between sessions.", kMaxSavedLooks))
         .val([] { readSavedLooks(); return util::fmt("%zu", g_savedLooks.size()); })
-        .exp()
         // Issue #41: what a model can't do, and the two ways back that don't need the menu; 0.11.0: fighting as them.
         .link("While You're a Model", limits, "What works while you play another ped, and how to get back: Phone "
               "Guard, your character's fighting style, a Restore key.")
@@ -844,7 +881,6 @@ int buildMenu() {
                   "Dress the ped you spawned last: any piece from the catalog, take things off, or put their clothes "
                   "back.",
                   [] { pruneSpawned(); if (game::exists(g_last)) { npc::select(g_last); wardrobe::pedClothingFor(g_last, ""); } })
-            .exp()
             .action("Delete Last Spawned", "Remove the last ped this spawner made.", [] {
                 pruneSpawned();
                 if (!game::exists(g_last)) return util::notify("Nothing to delete");
@@ -955,6 +991,15 @@ int buildMenu() {
                   util::notify("%s is here", nm.c_str());
               });
           }).exp();
+        const bool isLead = c.hash == 0x072B3FF4u || c.hash == 0xD058819Fu;
+        if (isLead) {  // 0.13.1 (#177): the character swap, whatever the Mode
+            const int want = c.hash == 0x072B3FF4u ? 1 : 0;
+            ch.action(util::fmt("Become %s", nm.c_str()), util::fmt(i18n::tr("Play as %s: the character swap, where you stand "
+                      "(from a model or an NPC, back to your story character first). A save keeps whoever you play.").c_str(), nm.c_str()), [want, nm] {
+                  jobs::post(util::fmt("Becoming %s", nm.c_str()).c_str(), [want] { becomeLead(want); });
+              });
+            continue;
+        }
         ch.action(util::fmt("Become %s", nm.c_str()), "Use this character as Model Changer is set: wear their look "
                   "as Jason or Lucia, or become their model.", [cc, nm] {
               jobs::post(util::fmt("Becoming %s", nm.c_str()).c_str(), [cc, nm] {

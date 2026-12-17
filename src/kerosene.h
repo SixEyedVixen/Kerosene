@@ -91,6 +91,7 @@ bool playingAsNpc();                          // you're playing as such an NPC (
 const char* npcSwitchBlocked();               // why you can't switch into an NPC now; nullptr when you can
 int lead();                                   // 1 you're Jason, 0 Lucia, -1 neither (a model, an NPC)
 bool switchLead(bool toJason, std::string* why = nullptr);  // the character swap: control into the other lead (worker fiber)
+int leadOfModel(uint64_t key);                // 1 Jason's own body, 0 Lucia's, -1 neither (0.13.1, #177: "Become Jason" is a swap)
 // The lead Kerosene swapped you away from by itself (0.12.0): Match Body puts a woman's look on Lucia and a man's on Jason,
 // so wearing one can swap you, and a save made then loads you as the other lead. Kept in state.ini across game runs, and
 // dropped as soon as you're that lead again by any way (the story's own switch, a swap, a reloaded save).
@@ -181,6 +182,10 @@ bool walletRecord(uint64_t guid[2], uint32_t* qty);  // story wallet (read only)
 int buildMenu(int wardrobeM, int modelChangerM, int animsM);  // the Player page; the other three are built first and linked from it
 void tick(double now);
 void reset();
+// 0.13.1 (#177): into lead `want` (1 Jason, 0 Lucia) for real: from a model or an NPC back to your story character first,
+// then the character swap. Worker fiber. 1 swapped (or brought back into them), 0 you're them already, -1 couldn't (why).
+int swapTo(int want, std::string* why = nullptr);
+void swapNotify(int want, int result, const std::string& why);  // what that swap says: done, already, or why not
 }  // namespace player
 // Story-mode cash through the game's own inventory code (wallet.cpp). Build 1.0.2.1 only: every call is
 // signature-checked and guarded, and a fault switches it off for the session.
@@ -487,7 +492,17 @@ void testReset();
 // The restore failsafe's side (failsafe.cpp, 0.12.0).
 int lookLeft(const Ped& p);                           // 1: a look (or a piece of the last one) is on p, 0 none, -1 not Jason or Lucia
 void standDown();                                     // both leads' looks off and the guard's pause and counts cleared (a restore runs)
+int onMask();                                         // 0.13.1: the leads with a look saved on: bit 0 Lucia, bit 1 Jason
+void resume(int mask);                                // 0.13.1: those looks on again after a repair (the watcher puts them back)
 void adopt(int w, const std::vector<metaped::Worn>& pieces);  // lead w (1 Jason, 0 Lucia) is this now: their clean state (_before, _self)
+// 0.13.1: the Wardrobe changes a look (worker fiber): kept with it and put back on whenever it goes on again.
+void pieceOn(const Ped& p, const metaped::Worn& piece);       // a piece put on p over their look (item: the one picked; key: as it went on)
+void pieceOff(const Ped& p, uint32_t item);                   // a piece taken off p (one put on over the look, or the look's own)
+bool customized();                                            // the lead you are wears a look you changed
+bool lookOn(const Ped& p);                                    // lead p wears a look (0.13.1)
+bool bake(const Ped& p);                    // worker fiber: a change to the look's clothes was made: the look built again as a whole (false: it didn't hold, the look is back as it was)
+bool applying();                                              // the look is being put on now
+void resetLook();                                             // your changes dropped, the look on again as the game makes it (a job)
 }  // namespace wearlook
 // Playing as an animal (animals.cpp, 0.10.0): attack, jump, call and bird flight for an animal you became (Model Changer or the Ped Spawner).
 namespace animals {
@@ -512,7 +527,8 @@ namespace weather   { void addItems(int menu); void apply(int i); bool applyName
 // Fix Game Weather (weatherfix.cpp, 0.13.0, EXP): the game's own weather on 1.0.2.1, unstuck (season from the story,
 // weather left behind let go, timed weather ending properly). World > Time & Weather > Fix Game Weather.
 namespace weatherfix { void addItems(int timeMenu); void tick(double now); bool on(); void logState(); void letGoNow(); void shutdown();
-                       void testUseImage(void* base); void holdSeason(int rank); }
+                       void testUseImage(void* base); void holdSeason(int rank);
+                       int missionNow(); }  // 0.13.1: 1 a mission or activity runs, 0 none, -1 can't tell (not 1.0.2.1)
 namespace world     { int buildWorld(int timeM); int buildTime(); int buildMission(); void tick(double now); void reset(); void labArea(float r, uint32_t flags); }
 namespace freecam {
 int buildMenu();
@@ -790,6 +806,12 @@ bool dressFromWardrobe(bool keepStory = true);
 std::vector<uint32_t> wornItems(bool* ok = nullptr);  // what the wardrobe of the lead you are says they wear (items); *ok: it could be read
 uint32_t heldOutfit();              // the outfit the game holds for the lead you are now (0 none)
 void clearHeldOutfit();             // the outfit the game holds for the lead you are cleared (kept for Restore Story Outfit)
+// 0.13.1: what p shows now kept as the outfits the game holds for story character `character` (Jason 0x072B3FF4, Lucia
+// 0xD058819F), which it dresses them from after a load (#159's Keep In Save). Worker fiber; false: not kept (said in why).
+bool keepInSave(const Ped& p, uint32_t character, std::string* why = nullptr);
+int dressOverLook(const Ped& p, const std::vector<metaped::Worn>& add, const std::vector<uint32_t>& off);  // worker: 0.13.1, changes to a look on again
+uint32_t heldOutfitOf(uint32_t character);                   // _GET_PERSCHAR_OUTFIT: the outfit the game holds for them (0 none)
+void setHeldOutfitOf(uint32_t character, uint32_t outfit);   // _SET_PERSCHAR_OUTFIT
 void stayUndressedOff(const char* why);  // Stay Undressed off (Restore dresses them as they were)
 void recordHeld(bool on);           // off while a look comes off: the outfit the game holds then isn't kept as a story outfit
 bool load(const Ped& p, Contents* out, std::string* why, int who = -1); // what a story character owns and wears (who: 1 Jason, 0 Lucia)
@@ -814,6 +836,7 @@ void pedClothingFor(const Ped& p, const std::string& who);  // who: shown name (
 void testPedWear(const Ped& p, uint32_t id);
 void testPedTakeOff(const Ped& p, uint32_t id);
 void testPedStrip(const Ped& p);
+void testWearTheirs(const Ped& p);
 void testPedRestore(const Ped& p);
 void testPedKeep(const Ped& p, bool on);
 bool testPedSaveOutfit(const Ped& p, int slot);
@@ -870,6 +893,8 @@ int clothing(const std::vector<uint32_t>& categories);  // clothing and accessor
 bool canDress(std::string* why = nullptr);
 // The game dresses p in these items, in place, as one look (none: in its own record of its look); asynchronous.
 bool dress(const Ped& p, const std::vector<uint32_t>& items, std::string* why = nullptr);
+// 0.13.1: the look p wears now built again as a whole, so the game hides the body under the clothes it wears now; asynchronous.
+bool rebuild(const Ped& p, std::string* why = nullptr);
 bool remove(const Ped& p, const std::vector<uint32_t>& categories, std::string* why = nullptr);
 StripResult plan(const std::vector<uint32_t>& categories, bool bodyKnown = false);  // what would come off (requested, base, leftOn): no game calls
 StripResult strip(const Ped& p, bool bodyKnown = false);              // worker fiber (waits ~4 s): every clothing category off, then checked
@@ -922,6 +947,10 @@ void restore(int w, bool golden);         // posts the restore (one at a time)
 void restoreBoth();
 bool havePoint(int w);                    // a restore point is kept for lead w (1 Jason, 0 Lucia)
 int restoreBothNow(bool golden);          // worker: both leads back (golden: their first good points first), ending on the one you play (or Match Body swapped you from); how many
+bool* repairAuto();                       // 0.13.1: Repair Automatically (a lead found without a head or body is restored, no button)
+bool savesHeld();                         // 0.13.1: the game's saves wait now (a lead isn't themselves)
+void testAuto(bool on);                   // the simulator: Repair Automatically on or off for a test
+void testHoldModel(bool on);              // the simulator: Hold Saves While a Model on or off (0.13.1)
 void saveCurrent();                       // Save Current As Restore Point
 int buildMenu();                          // the page (made once; Model Changer and the Wardrobe link to it)
 void testReset();                         // the simulator: a new session
@@ -1029,6 +1058,12 @@ bool giveItemRawTo(const Ped& p, const uint64_t parent[2], uint32_t item, uint64
 // 0.13.0: `quantity` of an item (mode 1: exactly that many); landing 0 add, 1 swap, 2 store; parent {0,0}: the ped.
 bool giveQuantity(const Ped& p, const uint64_t parent[2], uint32_t item, int quantity, uint64_t landing, std::string* why);
 int slot();
+std::string status();  // Diagnostics (0.13.1): vehicles yes / lent / NO, peds ..., objects ...
+// 0.13.1: the last vehicle / ped / object create was given up on while the game still had it (it may land later:
+// don't ask again), how many such are waiting, and the per-frame watch that removes what they make when they land.
+bool lastTimedOut();
+size_t pendingLate();
+void tickLate(double now);
 }
 
 // More options (0.11.0 fork): features from worldsmith, GotTwoApples, VImenu, palmline and menyoo-dx12, re-implemented.

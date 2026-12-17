@@ -58,6 +58,7 @@ namespace util {
 std::string fmt(const char* f, ...);
 void notify(const char* f, ...);  // corner notification (skipped in clean recording mode) + one log line
 void toast(const char* f, ...);   // corner notification only: for when the same event already has its own log line
+bool isWarning(const char* english);  // 0.13.1: a warning or error notice, by its English wording (Couldn't, can't, ...)
 void log(const char* f, ...);     // ViceHook.log, prefixed "[Kerosene]"
 std::string upper(std::string s);
 std::string lower(std::string s);
@@ -137,8 +138,12 @@ void keepCameraPad(bool rightStick);
 bool cameraPadKept();   // keepCameraPad reaches the game's pad reading (its stub is in): else the game still turns its camera
 // 0.13.0, the pad combo guard (ui.cpp, every frame): the game's pad reading leaves out `hide` (XInput bits) until the
 // next call, and gets `pass` for passMs from now (a button that turned out not to be a combo, handed on). False where
-// the GameInput filter isn't in (then the game reads the buttons as before).
+// the GameInput filter isn't in (then the game reads the buttons as before). 0.13.1 (#258): it lapses by itself 250 ms
+// after the last call, so the game's pause menu (which stops Kerosene's frames) gets every button.
 bool guardPad(uint32_t hide, uint32_t pass, uint32_t passMs);
+// 0.13.1 (#258): the buttons the layer hands the game right now, before Kerosene's filter (XInput bits): a pad's, and
+// the stand-in pad larp and its forks build from the keyboard. False: the layer has no pad reading to ask.
+bool layerButtons(uint32_t* xinput);
 // Kerosene's one way to keep input from the game, every frame it's needed (it lapses 0.4 s after the last): ViceHook's
 // blockGameInput flags (VH_BLOCK_KEYBOARD every key, VH_BLOCK_PAD_NAV the pad's d-pad, A and B) plus kBlockMenuKeys:
 // only the keys the open menu uses (arrows, numpad 0 2 4 5 6 8, Enter, Backspace, -, / and =, the menu key), so WASD still walks
@@ -288,6 +293,7 @@ struct Menu {
     const std::string* search = nullptr;
     std::function<bool(int from, int to)> reorder;
     bool copies = false;
+    bool noSearch = false;  // 0.13.1: Search All doesn't index this page's rows (About: credits and versions, not options)
 
     Menu& action(std::string label, std::string desc, std::function<void()> fn);
     Menu& toggle(std::string label, bool* v, std::string desc, std::function<void()> onChange = {});
@@ -404,6 +410,12 @@ struct PanelLook {
 };
 const PanelLook& panelLook();
 float textWidth(const std::string& s, float size);                 // as wide as the overlay's font draws it
+// 0.13.1: Kerosene's own notifications, drawn in the menu's look (util::notify / util::toast hand them here): wrapped to
+// fit, a few at a time, longer ones shown longer. warn: a warning or error, shown only with Settings > Appearance >
+// Warning & Error Notifications on.
+void notice(const std::string& text, bool warn);
+std::vector<std::string> testToasts();  // the simulator: the notifications that would be on screen now
+void testWarnings(bool on);             // the simulator: Warning & Error Notifications on or off (and none on screen)
 std::string fitText(const std::string& s, float maxW, float size);  // cut with "..." to fit
 void panelHGrad(float x, float y, float w, float h, uint32_t l, uint32_t r);
 void panelVGrad(float x, float y, float w, float h, uint32_t top, uint32_t bot);
@@ -417,6 +429,7 @@ struct Settings {
     bool experimental = true;   // allow features built on unverified natives
     bool cleanMode = false;     // clean recording: hide all Kerosene drawing and notifications
     bool showHints = true;      // footer key hints
+    bool warnings = false;      // 0.13.1: warning and error notifications on screen (off: in ViceHook.log only)
     bool pictures = true;       // picture previews beside the menu (0.13.0: the vehicles' own pictures)
     bool pricedown = true;      // page titles in Pricedown (Kerosene\pricedown letter images)
     std::string language = "en-US";  // locale file selected for the next plugin reload
@@ -462,11 +475,11 @@ bool vhKeysChangeable();                    // this ViceHook.dll can change them
 bool vhSetKey(int which, int vk);           // false: this ViceHook can't, or refused it
 bool vhReload();                            // ViceHook reloads every plugin after this frame (Kerosene too); false: can't
 bool vhReloadable();                        // this ViceHook.dll can reload plugins on request (Reset Kerosene)
-enum class Layer : uint8_t { Victory, Darner, Larp, Vodka };
+enum class Layer : uint8_t { Victory, Darner, Larp, Vodka, Shadder };  // Shadder: 0.13.1
 Layer layer();                              // the layer the game runs in, by its program's name
 bool underDarner();                         // the game runs in darner (not VIctory)
 bool underMiniXS();                         // the game runs in MiniXS (layer() is Larp then)
-const char* layerName();                    // "VIctory", "darner", "larp (CNF)", "MiniXS (larp)", "Vodka"
+const char* layerName();                    // "VIctory", "darner", "larp (CNF)", "MiniXS (larp)", "Vodka", "SHADDER (larp)"
 // The next key pressed goes to `done` (0: Esc, cancelled), not to the menu. Runs on the UI fiber. Two pad buttons held
 // together go to it too, as kPadCaptured | their bits (B alone, pressed and let go, cancels).
 void captureKey(std::function<void(int)> done);

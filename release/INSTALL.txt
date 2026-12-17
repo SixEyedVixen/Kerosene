@@ -4,8 +4,9 @@ KEROSENE {VERSION}  -  install guide
 A story-mode mod menu for GTA VI (Xbox Series 1.0.2.1), for VIctory, foxhound, darner and Ocean Drive.
 Offline only. It never touches online play.
 
-Playing under larp (CNF), GIMZZY's larp build, larp-amd, Nerr or Vodka? Download Kerosene-{VERSION}-larp.zip instead: it is
-laid out for larp and has its own install guide (with Nerr and Vodka sections).
+Playing under larp (CNF), GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid or
+SHADDER? Download Kerosene-{VERSION}-larp.zip instead: it is laid out for larp and has its own install guide (with a
+section for each).
 Playing under MiniXS (a fork of larp)? This zip works: run  install.bat minixs  (it installs into
 %LOCALAPPDATA%\larp\mods), or copy the "mods" folder's contents there by hand. In game the menu is on F4 (F5 is MiniXS's own force on-foot).
 On Linux (Wine, Proton, Steam Deck)? This zip is for you too: run  bash install.sh  (see LINUX below).

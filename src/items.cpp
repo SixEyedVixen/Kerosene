@@ -381,7 +381,7 @@ void buildMain(ui::Menu& m) {
         if (expCat(c)) m.exp();
     }
     m.link("Unique Weapon Variants", weapons::variantsMenu(), "The 130 one-of-a-kind weapons: shop exclusives, story "
-           "signatures and ones named for who carries them.").exp();
+           "signatures and ones named for who carries them.");
     m.action("Register What I Have", "Marks everything you carry that the collection hasn't counted yet as found. "
              "Gives and unlocks nothing.", [] {
         refreshHave(true);

@@ -15,6 +15,7 @@
 #include <atomic>
 #include <cctype>
 #include <cstring>
+#include <cwchar>
 #include <initializer_list>
 #include <iterator>
 #include <sstream>
@@ -23,6 +24,7 @@
 #include <fstream>
 #include <map>
 #include <unordered_set>
+#include <mutex>
 
 namespace ui {
 
@@ -794,6 +796,52 @@ bool g_btnSwallow[B_COUNT];  // held when a text box closed: no press or repeat 
 constexpr double kRepeatDelay = 0.32, kRepeatRate = 0.075, kRepeatFast = 0.030, kFastAfter = 1.2;
 
 bool isPadKey(int vk) { return vk >= VK_GAMEPAD_A && vk <= VK_GAMEPAD_RIGHT_THUMBSTICK_LEFT; }
+
+// 0.13.1 (#252, #260): a key that Windows reads as held when nobody holds it doesn't run the menu away. Windows can
+// lose a key's release (Shift with a numpad key and NumLock on, #260; numpad 6 on rxsvid's PC, #252), and then it reads
+// that key as held, for every program, until it's pressed and let go again: the menu moved or switched a row every
+// frame, by itself. Two rules, for the keys the menu moves with:
+//   - a key already held when the menu opens isn't the menu's until it's let go (a menu opened with a key stuck down
+//     works as usual: #252);
+//   - a key that has repeated for kRepeatMost isn't the menu's until it's let go either, and the same goes for a text
+//     box's repeat (#260). Nobody holds a menu key that long on purpose: the long lists have page steps and Search.
+// A keyboard key that's still read as held a few seconds on is named in a notification, once: pressing it and letting
+// go frees it.
+constexpr double kRepeatMost = 8.0, kStaleSay = 3.0;
+bool g_keyStale[256];      // read as held, but not the menu's until it's let go
+double g_staleAt[256];     // since when
+bool g_staleSaid[256];     // named in a notification (once a session per key)
+bool g_menuWasOpen = false;
+void markStale(int vk, double now, bool sayNow) {
+    if (vk <= 0 || vk >= 256 || g_keyStale[vk]) return;
+    g_keyStale[vk] = true;
+    g_staleAt[vk] = sayNow ? now - kStaleSay : now;
+}
+// The menu keys held when it opens, the pad's too (the Left of RB + Left): not the menu's until they're let go.
+const int kMenuNavKeys[] = {VK_UP,      VK_NUMPAD8, VK_DOWN,    VK_NUMPAD2, VK_LEFT,    VK_NUMPAD4, VK_RIGHT,
+                            VK_NUMPAD6, VK_RETURN,  VK_NUMPAD5, VK_BACK,    VK_NUMPAD0, VK_OEM_MINUS,
+                            VK_GAMEPAD_DPAD_UP, VK_GAMEPAD_DPAD_DOWN, VK_GAMEPAD_DPAD_LEFT, VK_GAMEPAD_DPAD_RIGHT,
+                            VK_GAMEPAD_A, VK_GAMEPAD_B};
+// The keyboard keys of each menu button (B_UP to B_BACK), for the repeat limit.
+const int kBtnKeys[][3] = {{VK_UP, VK_NUMPAD8, 0}, {VK_DOWN, VK_NUMPAD2, 0}, {VK_LEFT, VK_NUMPAD4, 0},
+                           {VK_RIGHT, VK_NUMPAD6, 0}, {VK_RETURN, VK_NUMPAD5, 0}, {VK_BACK, VK_NUMPAD0, VK_OEM_MINUS}};
+static_assert(std::size(kBtnKeys) == B_TOGGLE, "one row of keys per menu button up to B_TOGGLE");
+// A key's name as printed on it, for the notification (the hotkeys' names leave out the menu's own keys). Not
+// translated: it's what the key says.
+std::string stuckKeyName(int vk) {
+    switch (vk) {
+    case VK_UP: return "Up";
+    case VK_DOWN: return "Down";
+    case VK_LEFT: return "Left";
+    case VK_RIGHT: return "Right";
+    case VK_RETURN: return "Enter";
+    case VK_BACK: return "Backspace";
+    case VK_OEM_MINUS: return "-";
+    default: break;
+    }
+    if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) return "Num " + std::to_string(vk - VK_NUMPAD0);
+    return util::fmt("0x%02X", vk);  // a text box's repeat: Kerosene's hotkey names come first (below)
+}
 }  // namespace
 
 // ---- hotkeys ----------------------------------------------------------------------------------
@@ -845,11 +893,22 @@ const int kAutoNerr[] = {VK_F5, VK_F8, VK_HOME, VK_F11, VK_F12, 0, 0, 0, 0, 0, V
 // F10 (its menu), F3 (its performance panel), F5 (force on-foot), F6 (mouse capture), F7 (first person), F8 (vehicle
 // camera auto-center) and F12 (screenshots); F9 it leaves to PresentMon.
 const int kAutoMiniXS[] = {VK_F4, VK_F2, VK_HOME, VK_F11, VK_END, 0, 0, 0, 0, 0, VK_F9, 0, 0, 0, VK_OEM_PLUS};
+// larp-more-better (git.gtahub.st/larp-more-better, 0.13.1): larp's bin\larp.exe (and bin\larp-znver5.exe) with larp's
+// keys (F5 force on-foot, F7 first person, F8 vehicle camera auto-center, F9 its performance HUD, F10 its settings
+// panel) plus Shift+F9, Shift+F10 and Ctrl+F12 (a bug bundle). Read in v0.6.3's larp.exe and README, 2026-12-17.
+// larp's keys but First Person on End, so Ctrl+F12 never toggles it (and hotkeyPressed ignores Ctrl+F12 there).
+const int kAutoLmb[] = {VK_F4, VK_F3, VK_F1, VK_F11, VK_END, 0, 0, 0, 0, 0, VK_HOME, 0, 0, 0, VK_OEM_PLUS};
 // Vodka (skuza's fork of larp) uses F5 (force on-foot), F6 (cursor lock), F7 (first person), F8 (vehicle camera
 // auto-center), F9 (performance HUD) and F10 (settings menu), plus [ and ] for aim sensitivity and Alt+Enter. Read in
 // Vodka's source, 2026-12-09 (crates/larp-hle/src/modules/gameinput.rs, gameinput/mnk.rs, settings/menu.rs).
 // Its default bindings.ini has no F1-F4, F11 or F12.
 const int kAutoVodka[] = {VK_F4, VK_F3, VK_F2, VK_F11, VK_F12, 0, 0, 0, 0, 0, VK_F1, 0, 0, 0, VK_OEM_PLUS};
+// SHADDER (shadder6/SHADDER, 0.13.1): a fork of larp (its engine, engine\shadder-v10-engine.exe, is larp's apps\larp with
+// larp's mods.rs, LARP_* switches and Vodka's live hotkeys). Read in v10.0's engine and HOW-TO-PLAY.txt, 2026-12-17:
+// F5 on-foot mode, F6 cursor lock, F7 first person, F8 vehicle camera auto-center, F9 performance HUD, F10 its settings
+// menu, F11 borderless full screen, [ and ] aim sensitivity. Vodka's keys but F11, so Noclip goes to Home. worldsmith,
+// which SHADDER ships switched on in engine\mods, has F5, F6 and F8 (none of these).
+const int kAutoShadder[] = {VK_F4, VK_F3, VK_F2, VK_HOME, VK_F12, 0, 0, 0, 0, 0, VK_F1, 0, 0, 0, VK_OEM_PLUS};
 // Teleport to Waypoint, Undo Last Teleport, Auto Drive (0.11.0, akarakalp's #92 and #94), Vehicle Jump (0.11.0,
 // Gamen0ut's #72: its F3 under larp is larp's clean recording key now, and larp has no F key left) and Restore Original
 // Character (0.11.0, issue #41) have no automatic key (0 above) on any layer (Spooner Mode, 0.12.0, Kyuhl's #106, has one:
@@ -859,7 +918,8 @@ const int kAutoVodka[] = {VK_F4, VK_F3, VK_F2, VK_F11, VK_F12, 0, 0, 0, 0, 0, VK
 static_assert(std::size(kHotkeyLabels) == size_t(Hotkey::Count) && std::size(kHotkeyIni) == size_t(Hotkey::Count) &&
                   std::size(kAutoVictory) == size_t(Hotkey::Count) && std::size(kAutoDarner) == size_t(Hotkey::Count) &&
                   std::size(kAutoLarp) == size_t(Hotkey::Count) && std::size(kAutoNerr) == size_t(Hotkey::Count) &&
-                  std::size(kAutoMiniXS) == size_t(Hotkey::Count) && std::size(kAutoVodka) == size_t(Hotkey::Count),
+                  std::size(kAutoMiniXS) == size_t(Hotkey::Count) && std::size(kAutoVodka) == size_t(Hotkey::Count) &&
+                  std::size(kAutoShadder) == size_t(Hotkey::Count) && std::size(kAutoLmb) == size_t(Hotkey::Count),
               "every hotkey table has one entry per ui::Hotkey");
 static_assert(size_t(Hotkey::Count) <= sizeof(Settings::keys) / sizeof(int), "Settings::keys holds every hotkey");
 // Where an automatic hotkey goes when its key is taken (by a key you picked for another hotkey): the first free one.
@@ -924,6 +984,27 @@ static bool underNerr() {
     }();
     return detected;
 }
+// larp-more-better (0.13.1): larp*.exe in bin, with BUILD.txt ("larp-more-better v0.6.3 for Windows x64") or README.md
+// ("# larp-more-better") one folder up.
+static bool underLarpMoreBetter() {
+    static const bool detected = [] {
+        std::wstring folder, name;
+        programPath(folder, name);
+        if (folder.empty() || _wcsnicmp(name.c_str(), L"larp", 4) != 0) return false;
+        for (const wchar_t* file : {L"..\\BUILD.txt", L"..\\README.md"}) {
+            char head[24] = {};
+            FILE* f = _wfopen((folder + file).c_str(), L"rb");
+            if (!f) continue;
+            const size_t n = fread(head, 1, sizeof head - 1, f);
+            fclose(f);
+            const char* h = head;
+            if (n >= 2 && h[0] == '#' && h[1] == ' ') h += 2;
+            if (strncmp(h, "larp-more-better", 16) == 0) return true;
+        }
+        return false;
+    }();
+    return detected;
+}
 // The layer, by the name of the program the game runs in: vodka*.exe (Vodka), darner*.exe, larp*.exe (listed as
 // CNF), minixs*.exe (MiniXS) and bandaid*.exe (bandaid; both forks of larp: larp's keys), else VIctory. Vodka is a fork of larp, and its releases
 // before the rename shipped the runtime as larp.exe: a larp*.exe with vodka-launcher.exe beside it is Vodka (it has
@@ -935,6 +1016,7 @@ Layer layer() {
         if (nameBuf.empty()) return Layer::Victory;
         const wchar_t* name = nameBuf.c_str();
         if (_wcsnicmp(name, L"vodka", 5) == 0) return Layer::Vodka;
+        if (_wcsnicmp(name, L"shadder", 7) == 0) return Layer::Shadder;  // shadder-v10-engine.exe (0.13.1)
         if (_wcsnicmp(name, L"darner", 6) == 0) return Layer::Darner;
         if (_wcsnicmp(name, L"minixs", 6) == 0) return Layer::Larp;
         if (_wcsnicmp(name, L"bandaid", 7) == 0) return Layer::Larp;
@@ -947,11 +1029,29 @@ Layer layer() {
     return detected;
 }
 bool underDarner() { return layer() == Layer::Darner; }
+// 0.13.1: vodka-rdna (VGLALALA's AMD fork of Vodka): the same vodka.exe, vodka-launcher.exe and keys, so it's Vodka
+// to everything here but its name, which its README beside vodka.exe gives ("# vodka-rdna").
+static bool underVodkaRdna() {
+    static const bool detected = [] {
+        if (layer() != Layer::Vodka) return false;
+        std::wstring folder, name;
+        programPath(folder, name);
+        char head[16] = {};
+        FILE* f = _wfopen((folder + L"README.md").c_str(), L"rb");
+        if (!f) return false;
+        const size_t n = fread(head, 1, sizeof head - 1, f);
+        fclose(f);
+        return n >= 12 && strncmp(head, "# vodka-rdna", 12) == 0;
+    }();
+    return detected;
+}
 const char* layerName() {
     switch (layer()) {
         case Layer::Darner: return "darner";
-        case Layer::Larp: return underMiniXS() ? "MiniXS (larp)" : underBandaid() ? "bandaid (larp)" : underNerr() ? "Nerr (larp)" : "larp (CNF)";
-        case Layer::Vodka: return "Vodka";
+        case Layer::Larp: return underMiniXS() ? "MiniXS (larp)" : underBandaid() ? "bandaid (larp)" : underNerr() ? "Nerr (larp)"
+                               : underLarpMoreBetter() ? "larp-more-better (larp)" : "larp (CNF)";
+        case Layer::Vodka: return underVodkaRdna() ? "vodka-rdna (Vodka)" : "Vodka";
+        case Layer::Shadder: return "SHADDER (larp)";
         default: return "VIctory";
     }
 }
@@ -979,6 +1079,15 @@ bool reservedKey(int vk, std::string* who) {
     }
     if (layer() == Layer::Vodka && (vk == VK_OEM_4 || vk == VK_OEM_6)) {  // 0.11.0: [ and ] can be hotkeys, not under Vodka
         if (who) *who = "Vodka's aim sensitivity";
+        return true;
+    }
+    if (layer() == Layer::Shadder && ((vk >= VK_F5 && vk <= VK_F11) || vk == VK_OEM_4 || vk == VK_OEM_6)) {  // 0.13.1
+        static const char* const actions[] = {
+            "SHADDER's on-foot mode", "SHADDER's cursor lock", "SHADDER's first-person view",
+            "SHADDER's vehicle camera auto-center", "SHADDER's performance HUD", "SHADDER's settings menu",
+            "SHADDER's borderless full screen",
+        };
+        if (who) *who = vk >= VK_F5 && vk <= VK_F11 ? actions[vk - VK_F5] : "SHADDER's aim sensitivity";
         return true;
     }
     if (underDarner() && (vk == VK_F1 || vk == VK_F2 || vk == VK_F3 || vk == VK_F7 || vk == VK_F8)) {
@@ -1069,8 +1178,9 @@ static bool pickedKey(int vk) { return vk && !keyName(vk).empty() && !reservedKe
 int autoHotkey(Hotkey h) {
     switch (layer()) {
         case Layer::Darner: return kAutoDarner[int(h)];
-        case Layer::Larp: return (underMiniXS() ? kAutoMiniXS : underNerr() ? kAutoNerr : kAutoLarp)[int(h)];
+        case Layer::Larp: return (underMiniXS() ? kAutoMiniXS : underNerr() ? kAutoNerr : underLarpMoreBetter() ? kAutoLmb : kAutoLarp)[int(h)];
         case Layer::Vodka: return kAutoVodka[int(h)];
+        case Layer::Shadder: return kAutoShadder[int(h)];
         default: return kAutoVictory[int(h)];
     }
 }
@@ -1227,7 +1337,10 @@ bool padComboPressed(int combo) { return !textInputActive() && !g_capturing && c
 // B) waits until the menu is closed, so it never moves the menu as well.
 bool hotkeyPressed(Hotkey h) {
     if (textInputActive() || g_capturing) return false;
-    if (h != Hotkey::ReloadPlugins && keyPressed(hotkey(h))) return true;  // ViceHook runs its own reload key
+    if (h != Hotkey::ReloadPlugins && keyPressed(hotkey(h))) {  // ViceHook runs its own reload key
+        // larp-more-better's Ctrl+F12 (its bug bundle) is its own, not an F12 for a hotkey (0.13.1)
+        if (!(hotkey(h) == VK_F12 && (keyMods(VK_F12) & kModCtrl) && underLarpMoreBetter())) return true;
+    }
     const int c = padCombo(h);
     if (!c || (isOpen() && (c & kPadNav))) return false;
     return comboPressed(c);
@@ -1263,6 +1376,7 @@ void onKeyboard(DWORD key, WORD, BYTE, BOOL, BOOL alt, BOOL wasDown, BOOL isUp) 
         return;
     }
     g_down[key] = !isUp;
+    if (isUp) g_keyStale[key] = false;  // let go: the menu's again
     if (!isUp) {
         if (isPadKey(int(key))) {
             const DWORD t = GetTickCount();
@@ -1376,11 +1490,56 @@ static WORD padBits(const util::Pad& pad, bool any) {
 //   - it's let go first (a tap): handed on to the game as a tap of the same length (60 ms at least), just later.
 // So a combo is two buttons pressed together, and the buttons on their own still do in the game what they did, up to
 // the window late. With the window at 0, or where the game's pad reading has no filter, nothing is kept (as before).
+// 0.13.1 (#258, and DeceasedBrainAPP on Discord): 0.13.0 kept the buttons from the game with no end, so once the game's
+// pause menu, map, settings or photo mode stopped Kerosene's frames, they stayed kept: RB and d-pad Left (B with
+// LB + B) did nothing there, and neither did the keys the layer turns into them. The game's filter now lets go by
+// itself 250 ms after Kerosene's last frame (pads::guardPad). And a guarded button the layer hands the game that
+// Kerosene's own pad reading doesn't have (larp's stand-in pad from the keyboard, or a pad Kerosene can't read) is
+// handed on as soon as it's clearly not the pad's (layerOnly below): only a pad Kerosene reads makes a combo.
 namespace {
 enum : uint8_t { kGIdle, kGPending, kGPassed, kGChord };
 struct GuardBit { uint8_t state = kGIdle; double since = 0, replayUntil = 0; };
 GuardBit g_guard[16];
 bool g_guardOn = false;
+// 0.13.1: a guarded button the layer has and Kerosene's pad doesn't. It counts only from a press that starts that way
+// (Kerosene's pad hasn't had the button for kLayerQuiet), and stops counting the moment Kerosene's pad has it (the
+// layer saw that pad first): after kLayerFrames frames and kLayerSecs it's handed on while held; let go sooner, it's
+// handed on as a tap, as a pad's tap is.
+struct LayerBit { int frames = 0; double since = 0, padAt = -1e9, replayUntil = 0; bool passed = false; };
+LayerBit g_layerOnly[16];
+WORD g_layerPrev = 0;
+constexpr int kLayerFrames = 3;
+constexpr double kLayerSecs = 0.05, kLayerQuiet = 0.1;
+void layerOnly(WORD all, WORD down, double now) {
+    uint32_t got = 0;
+    const bool have = pads::layerButtons(&got);
+    const WORD layer = have ? WORD(got) : 0, rose = WORD(layer & ~g_layerPrev);
+    g_layerPrev = layer;
+    for (int x = 0; x < 16; ++x) {
+        const WORD bit = WORD(1u << x);
+        LayerBit& lb = g_layerOnly[x];
+        if (!(all & bit) || !have) { lb = LayerBit{}; continue; }
+        if (down & bit) {  // Kerosene's pad has it: the guard's own (and a press the layer saw first isn't the keyboard's)
+            lb.padAt = now, lb.frames = 0, lb.passed = false;
+            continue;
+        }
+        if (!(layer & bit)) {
+            if (lb.frames && !lb.passed) lb.replayUntil = now + std::max(now - lb.since, 0.06);  // a tap
+            lb.frames = 0, lb.passed = false;
+            continue;
+        }
+        if (!lb.frames) {
+            if (!(rose & bit) || now - lb.padAt < kLayerQuiet) continue;  // held over from the pad (a combo let go)
+            lb.since = now;
+        }
+        ++lb.frames;
+        if (lb.frames >= kLayerFrames && now - lb.since >= kLayerSecs) lb.passed = true;
+    }
+}
+void layerOnlyReset() {
+    for (LayerBit& lb : g_layerOnly) lb = LayerBit{};
+    g_layerPrev = 0;
+}
 void padGuard(bool reading, double now) {
     g_comboFresh = 0;
     const double win = settings.padWindow / 1000.0;
@@ -1429,16 +1588,34 @@ void padGuard(bool reading, double now) {
             gb.state = kGPassed;
         }
     }
-    if (win <= 0 || !reading) {  // no guard: the game reads the buttons as it always did
+    // 0.13.1 (#251): a button waiting to see if it's a combo, and another button pressed with it that makes no combo
+    // with it (LB + RB, L3 + R3, a trigger): that's the game's own two-button press, so the game gets it now, not up
+    // to the window late or after the other button (Focus wouldn't start).
+    if (const WORD freshAny = WORD(fresh & ~g_padSwallow)) {
+        for (int x = 0; x < 16; ++x) {
+            GuardBit& gb = g_guard[x];
+            if (gb.state != kGPending) continue;
+            const WORD bit = WORD(1u << x);
+            WORD partners = 0;
+            for (int i = 0; i < n; ++i)
+                if (combos[i] & bit) partners |= WORD(combos[i] & ~bit);
+            if (freshAny & WORD(~(bit | partners))) gb.state = kGPassed;
+        }
+    }
+    if (win <= 0 || !reading || !all) {  // no guard: the game reads the buttons as it always did
         if (g_guardOn) pads::guardPad(0, 0, 0), g_guardOn = false;
+        layerOnlyReset();
         return;
     }
+    layerOnly(all, down, now);
     WORD pass = 0;
     double passFor = 0;
     for (int x = 0; x < 16; ++x) {
         const GuardBit& gb = g_guard[x];
-        if (gb.state == kGPassed) pass |= WORD(1u << x), passFor = std::max(passFor, 0.15);
+        const LayerBit& lb = g_layerOnly[x];
+        if (gb.state == kGPassed || lb.passed) pass |= WORD(1u << x), passFor = std::max(passFor, 0.15);
         else if (gb.replayUntil > now) pass |= WORD(1u << x), passFor = std::max(passFor, gb.replayUntil - now);
+        else if (lb.replayUntil > now) pass |= WORD(1u << x), passFor = std::max(passFor, lb.replayUntil - now);
     }
     if (isOpen()) pass &= WORD(~kPadNav);  // the open menu's own buttons stay the menu's
     const WORD hide = WORD(all & ~(kPadLT | kPadRT));  // the triggers are analog to the game: never kept
@@ -1543,18 +1720,36 @@ static void updateInput(double now) {
         g_pressedNow[k] = g_presses[k] > 0;
         g_presses[k] = 0;
     }
+    // 0.13.1 (#252, #260): stuck keys (above).
+    const bool openNow = isOpen();
+    if (openNow && !g_menuWasOpen)
+        for (int vk : kMenuNavKeys)
+            if (g_down[vk] && !g_pressedNow[vk]) markStale(vk, now, false);
+    g_menuWasOpen = openNow;
+    for (int k = 0; k < 256; ++k) {
+        if (!g_keyStale[k]) continue;
+        if (!g_down[k]) { g_keyStale[k] = false; continue; }
+        if (!isPadKey(k) && !g_staleSaid[k] && now - g_staleAt[k] >= kStaleSay) {
+            g_staleSaid[k] = true;
+            std::string name = keyName(k);
+            if (name.empty()) name = stuckKeyName(k);
+            util::notify(i18n::tr("%s reads as held, so the menu leaves it alone. If you aren't pressing it, Windows "
+                                  "missed its release: press %s and let go once.").c_str(), name.c_str(), name.c_str());
+        }
+    }
+    auto live = [](int vk) { return !g_keyStale[vk]; };
     // The menu's pad combo (RB + d-pad left until you pick another): while its other button is held, a menu button in
     // it is the combo, not a step (RB + Left closes the menu without moving a value first).
     const int menuPad = padCombo(Hotkey::Menu);
     const WORD livePad = WORD(g_padNow & ~g_padSwallow);
     auto navPad = [&](int vk, WORD bit) -> std::pair<bool, bool> {
         if ((menuPad & bit) && (livePad & (menuPad & ~bit))) return {false, false};
-        return {g_down[vk], g_pressedNow[vk]};
+        return {g_down[vk] && live(vk), g_pressedNow[vk] && live(vk)};
     };
     auto raw = [&](int b) -> std::pair<bool, bool> {  // {held, pressed this frame}
         auto any = [&](std::initializer_list<int> vks, int padVk, WORD padBit) {
             bool h = false, p = false;
-            for (int vk : vks) { h = h || g_down[vk]; p = p || g_pressedNow[vk]; }
+            for (int vk : vks) { h = h || (g_down[vk] && live(vk)); p = p || (g_pressedNow[vk] && live(vk)); }
             const auto pd = navPad(padVk, padBit);
             return std::make_pair(h || pd.first, p || pd.second);
         };
@@ -1591,8 +1786,17 @@ static void updateInput(double now) {
             s.nextAt = now + kRepeatDelay;
             s.fired = true;
         } else if (held && s.down && now >= s.nextAt) {
-            s.nextAt = now + ((now - s.downAt) > kFastAfter ? kRepeatFast : kRepeatRate);
-            s.fired = true;  // one step per frame at most: holding never skips a row
+            bool stuck = false;  // 0.13.1: repeating for kRepeatMost: its keyboard keys aren't the menu's till let go
+            if (b < B_TOGGLE && now - s.downAt > kRepeatMost)
+                for (int vk : kBtnKeys[b])
+                    if (vk && g_down[vk] && live(vk)) markStale(vk, now, true), stuck = true;
+            if (stuck) {
+                held = raw(b).first;  // a pad button held as well still counts
+                s.downAt = s.nextAt = now + kRepeatDelay;
+            } else {
+                s.nextAt = now + ((now - s.downAt) > kFastAfter ? kRepeatFast : kRepeatRate);
+                s.fired = true;  // one step per frame at most: holding never skips a row
+            }
         }
         s.down = held;
     }
@@ -1625,6 +1829,7 @@ struct TextEntry {
     std::function<void()> onEnter, onEnd;              // live
     int repVk = 0;               // the key that repeats while held (the last one pressed), 0 none
     double repNext = 0;
+    double repSince = 0;         // 0.13.1: when it was pressed (a repeat stops after kRepeatMost: a stuck key, #260)
 } g_text;
 // Keys held when a text box closed: kept from the game (and the key messages from the game window) until let go, so the
 // Enter or Esc that closed it, or a held Backspace, doesn't reach it (Esc is the game's pause menu).
@@ -1869,12 +2074,16 @@ void textInputFrame(double now) {
         if (repeatable(vk, ctrl)) {
             g_text.repVk = vk;
             g_text.repNext = now + kRepeatDelayText;
+            g_text.repSince = now;
         }
     }
     // The held key repeats (one that was let go stops; a press of it this frame has just been handled).
     const int rv = g_text.repVk;
     if (end == KeyResult::None && rv) {
-        if (!g_down[rv] || !repeatable(rv, ctrl)) {
+        if (!g_down[rv] || !repeatable(rv, ctrl) || g_keyStale[rv]) {
+            g_text.repVk = 0;
+        } else if (now - g_text.repSince > kRepeatMost) {
+            markStale(rv, now, true);  // 0.13.1: no key is held to type for this long (#260)
             g_text.repVk = 0;
         } else if (!g_pressedNow[rv]) {
             if (g_text.repNext < now - 0.25) g_text.repNext = now;  // a long frame: no burst
@@ -2078,16 +2287,44 @@ void shutdownInput() { guardShutdown(); }
 // ---------------------------------------------------------------------------------------------
 namespace {
 float g_winW = 1920.f, g_winH = 1080.f, g_alpha = 1.f;
+float g_menuBottom = 0.f;  // where the open menu ends on screen (0.13.1: notifications keep clear of it)
 
-void updateWindowMetrics() {
-    HWND fg = GetForegroundWindow();
+// The size ViceHook draws at (0.13.1): its overlay paints over the game's own window, the largest visible window of
+// the process that isn't a console or the overlay (ViceHook's findGameWindow). Before, this read whichever window of
+// the game was in front, so with ViceHook's console or a dialog in front the menu's pixel snapping was off and its
+// colour bands showed seams (the banner looked striped and see-through until the game was in front again).
+HWND gameWindow() {
+    static HWND s_game = nullptr;
+    static int s_check = 0;
+    if (s_game && IsWindow(s_game) && IsWindowVisible(s_game) && ++s_check < 20) return s_game;  // re-found every 10 s
+    s_check = 0;
+    struct Best { HWND hwnd; long area; } best{nullptr, 0};
+    EnumWindows([](HWND h, LPARAM lp) -> BOOL {
+        DWORD pid = 0;
+        GetWindowThreadProcessId(h, &pid);
+        if (pid != GetCurrentProcessId() || !IsWindowVisible(h)) return TRUE;
+        wchar_t cls[64] = {};
+        GetClassNameW(h, cls, 64);
+        if (wcscmp(cls, L"ConsoleWindowClass") == 0 || wcscmp(cls, L"ViceHookOverlay") == 0) return TRUE;
+        RECT r{};
+        GetClientRect(h, &r);
+        const long area = long(r.right - r.left) * long(r.bottom - r.top);
+        Best* b = reinterpret_cast<Best*>(lp);
+        if (area > b->area) *b = {h, area};
+        return TRUE;
+    }, reinterpret_cast<LPARAM>(&best));
+    if (best.hwnd) return s_game = best.hwnd;
+    HWND fg = GetForegroundWindow();  // none found (never seen): the game's window in front, as before
     DWORD pid = 0;
     if (fg) GetWindowThreadProcessId(fg, &pid);
-    if (!fg || pid != GetCurrentProcessId()) return;
+    return s_game = (fg && pid == GetCurrentProcessId()) ? fg : nullptr;
+}
+void updateWindowMetrics() {
+    HWND game = gameWindow();
     RECT rc;
-    if (GetClientRect(fg, &rc)) {
+    if (game && GetClientRect(game, &rc)) {
         float w = float(rc.right - rc.left), h = float(rc.bottom - rc.top);
-        if (w > 64.f && h > 64.f) { g_winW = w; g_winH = h; }
+        if (w > 64.f && h > 64.f) { g_winW = w; g_winH = h; }  // a minimized window (0 x 0) keeps the last size
     }
 }
 uint32_t Faded(uint32_t c) {
@@ -2151,17 +2388,24 @@ int gradSteps(uint32_t a, uint32_t b, int px, int cap) {
 void vgrad(float x, float y, float w, float h, uint32_t top, uint32_t bot) {
     int p0 = int(std::round(y * g_winH)), p1 = int(std::round((y + h) * g_winH));
     int rows = std::max(1, p1 - p0), steps = gradSteps(top, bot, rows, 32);
+    const bool solid = (Faded(top) & 0xFFu) == 0xFFu && (Faded(bot) & 0xFFu) == 0xFFu;
     for (int i = 0; i < steps; ++i) {
         int a = p0 + rows * i / steps, b = p0 + rows * (i + 1) / steps;
-        rect(x, a / g_winH, w, (b - a) / g_winH, LerpColor(top, bot, (i + 0.5f) / steps));
+        // Each band but the last reaches one pixel into the next when both are opaque: their shared edge then never
+        // shows the game through it (Direct2D smooths an edge that isn't on a whole pixel, as when the window's
+        // size changed a moment ago or a scaler draws the game bigger).
+        const int over = (i + 1 < steps && solid) ? 1 : 0;
+        rect(x, a / g_winH, w, (b - a + over) / g_winH, LerpColor(top, bot, (i + 0.5f) / steps));
     }
 }
 void hgrad(float x, float y, float w, float h, uint32_t l, uint32_t r) {
     int p0 = int(std::round(x * g_winW)), p1 = int(std::round((x + w) * g_winW));
     int cols = std::max(1, p1 - p0), steps = gradSteps(l, r, cols, 40);
+    const bool solid = (Faded(l) & 0xFFu) == 0xFFu && (Faded(r) & 0xFFu) == 0xFFu;
     for (int i = 0; i < steps; ++i) {
         int a = p0 + cols * i / steps, b = p0 + cols * (i + 1) / steps;
-        rect(a / g_winW, y, (b - a) / g_winW, h, LerpColor(l, r, (i + 0.5f) / steps));
+        const int over = (i + 1 < steps && solid) ? 1 : 0;  // as vgrad: no seam between bands
+        rect(a / g_winW, y, (b - a + over) / g_winW, h, LerpColor(l, r, (i + 0.5f) / steps));
     }
 }
 // Text widths (0.11.0): each character's own advance in the overlay's font, Segoe UI Semibold, in em. ASCII from
@@ -2395,6 +2639,103 @@ void draw(const std::string& s, float x, float cy, float capH, Set set, float op
 // 0.12.0: the same, for panels outside the menu.
 float textWidth(const std::string& s, float size) { return estW(s, size); }
 std::string fitText(const std::string& s, float maxW, float size) { return fit(s, maxW, size); }
+
+// ---- 0.13.1: notifications in the menu's look ------------------------------------------------------------------
+// ViceHook's own notification is a fixed box a third of the screen wide with the text on one line, so a long notice ran
+// out of its box and off the screen. Kerosene's are wrapped to fit (up to four lines, then "..."), drawn like the menu's
+// description panel with the theme's accent (amber for a warning), stacked bottom-left in the menu's column (beside an
+// open menu that reaches down to them), the newest at the bottom. A notice shows for 4.5 s plus a little per letter (at
+// most 10 s), counted only while the game can be seen, and fades. The same notice again while it's shown is counted
+// ("x2") instead of stacked. Warnings and errors (util::isWarning) show only with Settings > Appearance > Warning &
+// Error Notifications on; ViceHook.log has every one either way.
+namespace {
+struct Toast { std::string text; bool warn = false; int count = 1; double born = 0, shown = 0, life = 0; };
+std::mutex g_toastLock;
+std::vector<Toast> g_toastList;  // oldest first
+constexpr size_t kToastsKept = 12, kToastsShown = 4;
+constexpr double kToastFade = 0.35;
+double toastLife(const std::string& t) { return std::min(10.0, 4.5 + 0.035 * double(t.size())); }
+}  // namespace
+void notice(const std::string& text, bool warn) {
+#ifndef _WIN32
+    showNotification(text.c_str());  // the simulator's record of every notice (its tests read them, shown or not)
+#endif
+    if (text.empty() || (warn && !settings.warnings)) return;
+    std::lock_guard<std::mutex> lock(g_toastLock);
+    for (Toast& t : g_toastList)
+        if (t.text == text) {  // the same notice again: counted, and shown afresh
+            ++t.count;
+            t.shown = 0;
+            t.life = toastLife(text);
+            return;
+        }
+    Toast t;
+    t.text = text;
+    t.warn = warn;
+    t.life = toastLife(text);
+    g_toastList.push_back(std::move(t));
+    if (g_toastList.size() > kToastsKept) g_toastList.erase(g_toastList.begin());
+}
+void testWarnings(bool on) { settings.warnings = on; std::lock_guard<std::mutex> lock(g_toastLock); g_toastList.clear(); }
+std::vector<std::string> testToasts() {
+    std::lock_guard<std::mutex> lock(g_toastLock);
+    std::vector<std::string> out;
+    for (const Toast& t : g_toastList) out.push_back(t.text);
+    return out;
+}
+namespace {
+void drawToasts(double dt) {
+    std::lock_guard<std::mutex> lock(g_toastLock);
+    if (g_toastList.empty()) return;
+    const bool seen = padReachesMenu();  // the game in front, or in plain view behind another program
+    // Only the newest few are shown; their time runs while the game can be seen. Older ones wait their turn.
+    const size_t first = g_toastList.size() > kToastsShown ? g_toastList.size() - kToastsShown : 0;
+    for (size_t i = first; i < g_toastList.size(); ++i)
+        if (seen) g_toastList[i].shown += dt;
+    g_toastList.erase(std::remove_if(g_toastList.begin(), g_toastList.end(), [](const Toast& t) { return t.shown >= t.life; }),
+                      g_toastList.end());
+    if (g_toastList.empty() || settings.cleanMode) return;
+    ensureTheme();
+    const float size = th::TextDesc * 1.06f, lineH = size * 1.42f, padY = size * 0.55f, padX = th::PadX;
+    const float w = std::max(0.20f, std::min(0.34f, settings.width * 1.2f));
+    float x = settings.x;
+    const float bottom = 0.955f;
+    // Laid out from the newest up; beside the menu when it's open and they would reach it.
+    struct Laid { const Toast* t; std::vector<std::string> lines; float h; };
+    std::vector<Laid> laid;
+    float total = 0.f;
+    const size_t from = g_toastList.size() > kToastsShown ? g_toastList.size() - kToastsShown : 0;
+    for (size_t i = g_toastList.size(); i-- > from;) {
+        const Toast& t = g_toastList[i];
+        const std::string shownText = t.count > 1 ? t.text + util::fmt("  (x%d)", t.count) : t.text;
+        Laid l{&t, wrap(shownText, w - padX * 2.f - PX(4), size, 4), 0.f};
+        if (l.lines.empty()) l.lines.push_back(shownText);
+        l.h = padY * 2.f + lineH * float(l.lines.size());
+        total += l.h + PY(6);
+        laid.push_back(std::move(l));
+    }
+    if (g_fade > 0.05f && bottom - total < g_menuBottom + PY(8) && x < settings.x + settings.width) x = settings.x + settings.width + PX(14);
+    const float keepAlpha = g_alpha;
+    const uint32_t acc = accent();
+    float y = bottom;
+    for (const Laid& l : laid) {
+        const Toast& t = *l.t;
+        const double left = t.life - t.shown;
+        const float in = float(std::min(1.0, (t.shown + 0.0001) / 0.18));  // a quick fade in
+        g_alpha = std::min(in, float(std::min(1.0, left / kToastFade)));
+        y -= l.h;
+        rect(x, y, w, l.h, th::DescBg);
+        rect(x, y, PX(3), l.h, t.warn ? th::Exp : acc);
+        float ty = y + padY + lineH * 0.5f;
+        for (const std::string& line : l.lines) {
+            text(line, x + padX, ty, size, th::Text, 0);
+            ty += lineH;
+        }
+        y -= PY(6);
+    }
+    g_alpha = keepAlpha;
+}
+}  // namespace
 void panelHGrad(float x, float y, float w, float h, uint32_t l, uint32_t r) { hgrad(x, y, w, h, l, r); }
 void panelVGrad(float x, float y, float w, float h, uint32_t top, uint32_t bot) { vgrad(x, y, w, h, top, bot); }
 
@@ -3658,6 +3999,7 @@ void drawMenu() {
         y += PY(2);
     }
     s_lastH = y - menuTop;
+    g_menuBottom = y;
     if (th::BorderPx > 0.f && (th::Border & 0xFF)) {  // frame around the whole menu
         const float bx = PX(th::BorderPx), by = PY(th::BorderPx), h = y - menuTop;
         const uint32_t bc = WithA(th::Border, uint32_t(float(th::Border & 0xFF) * g_alpha));
@@ -3732,8 +4074,36 @@ void hideFromCapture(bool on) {
 }
 int captureState() { return g_capState; }
 
+// 0.13.1: worldsmith (worldsmithh's trainer, which SHADDER ships switched on in engine\mods) opens its menu on RB + d-pad
+// left too, so with both loaded one press opens both menus. Said once ever (settings.ini worldsmith_note), and only while
+// Kerosene's menu combo is still the automatic one; looked at every 5 s, as worldsmith may load after Kerosene.
+static void worldsmithNoteTick(double now) {
+    static bool done = false;
+    static double next = 0;
+    if (done || now < next) return;
+    next = now + 5.0;
+    if (!GetModuleHandleW(L"worldsmith.dll")) return;
+    done = true;
+    if (padCombo(Hotkey::Menu) != kMenuPadAuto) return;  // a combo of your own: nothing shared
+    util::log("worldsmith.dll is loaded: it opens its menu on RB + d-pad left too (and F8). Kerosene's pad combo can be "
+              "changed in Settings > Hotkeys%s", layer() == Layer::Shadder ? "; SHADDER: Launcher > Mods > Trainer Mod "
+              "Menu switches worldsmith off" : "");
+    const std::wstring file = util::dataDir() + L"settings.ini";
+    util::Ini ini;
+    ini.load(file);
+    if (ini.geti("worldsmith_note", 0) != 0) return;
+    ini.seti("worldsmith_note", 1);
+    ini.save(file, nullptr);
+    util::notify("%s", (layer() == Layer::Shadder
+        ? i18n::tr("SHADDER's built-in trainer (worldsmith) also opens on RB + d-pad left. Switch it off in SHADDER's "
+                   "Launcher > Mods > Trainer Mod Menu, or give Kerosene another combo in Settings > Hotkeys.")
+        : i18n::tr("worldsmith is loaded too and also opens on RB + d-pad left. Give Kerosene another combo in "
+                   "Settings > Hotkeys, or worldsmith another in its own settings.")).c_str());
+}
+
 void tick(double now, float dt) {
     ++g_frameNo;
+    worldsmithNoteTick(now);
     displayCaptureTick(now);
     updateInput(now);
     captureTick(now);
@@ -3808,6 +4178,7 @@ void tick(double now, float dt) {
     static double nextMetrics = 0;
     if (now >= nextMetrics) { updateWindowMetrics(); nextMetrics = now + 0.5; }
     if (g_fade > 0.001f) drawMenu();
+    drawToasts(dt);  // 0.13.1: Kerosene's own notifications (over or beside the menu)
 }
 
 }  // namespace ui

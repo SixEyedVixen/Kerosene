@@ -31,6 +31,7 @@
 // Kerosene; no code of theirs is in it. Credits: release/THIRD-PARTY.txt.
 #include "kerosene.h"
 #include "version.h"
+#include <chrono>
 
 namespace weatherfix {
 namespace {
@@ -98,6 +99,8 @@ bool g_on = false, g_letGo = true, g_timedFix = true;
 int g_seasonPick = 0;
 bool g_patched = false;    // our three bytes are in
 bool g_patchSeen = false;  // the bytes were already mov r8b,bl (another weather fix)
+bool g_patchFail = false;  // the bytes couldn't go in: not tried again each pass (it logged and checked every half second)
+double g_holdLog = -1e9;
 
 double g_next = 0, g_readyAt = 0;
 double g_missionEnd = -1e9, g_loadEnd = -1e9;
@@ -110,18 +113,37 @@ int g_seasons = 0, g_releases = 0, g_holds = 0;
 std::string g_last;  // the last thing the fix did, for the menu
 double g_lastAt = 0;
 double g_nextSeason = 0;  // the next season try
+double g_lastTick = 0;
+double g_setTimes[8] = {};  // when the last eight seasons were set (a season set reloads the weather: never in a loop)
+int g_setCount = 0;
+double g_setPause = 0;
+int g_slowLogs = 0;
 int g_holdRank = -1, g_holdPrev = -1;  // a season Kerosene's snow holds (winter), and the one before it
 
 template <class T> T rd(uint32_t rva) { T v; memcpy(&v, g_base + rva, sizeof v); return v; }
 template <class T> void wr(uint32_t rva, T v) { memcpy(g_base + rva, &v, sizeof v); }
 
+// 0.13.1 (#255: lag spikes with Fix Game Weather on, Vodka): each call asked the system about every page it touched,
+// and the story's condition table is read up to five times a pass; under Wine that costs milliseconds each time. The
+// pages the game's own tables sit on don't come and go, so a page found readable is trusted for 2 seconds.
 bool readable(uint64_t p, size_t n) {
     if (p < 0x10000) return false;
+    static uint64_t s_page[8];
+    static double s_until[8];
+    static int s_next = 0;
+    const double now = util::now();
     MEMORY_BASIC_INFORMATION mi;
-    for (uint64_t q = p & ~0xFFFull; q < p + n; q += 0x1000)
+    for (uint64_t q = p & ~0xFFFull; q < p + n; q += 0x1000) {
+        bool known = false;
+        for (int i = 0; i < 8 && !known; ++i) known = s_page[i] == q && now < s_until[i];
+        if (known) continue;
         if (!VirtualQuery(reinterpret_cast<void*>(q), &mi, sizeof mi) || mi.State != MEM_COMMIT ||
             (mi.Protect & (PAGE_GUARD | PAGE_NOACCESS)) || !(mi.Protect & 0xEE))
             return false;
+        s_page[s_next] = q;
+        s_until[s_next] = now + 2.0;
+        s_next = (s_next + 1) & 7;
+    }
     return true;
 }
 
@@ -209,14 +231,15 @@ bool patchContextOk() {
 void setPatch(bool on) {
     if (g_state <= 0) return;
     if (on && !g_patched) {
-        if (!patchContextOk()) { util::log("weather fix: timed weather left as it is: the code around it isn't 1.0.2.1's"); return; }
+        if (!patchContextOk()) { g_patchFail = true; util::log("weather fix: timed weather left as it is: the code around it isn't 1.0.2.1's"); return; }
         if (memcmp(g_base + kPatchRva, kPatchNew, 3) == 0) {
             if (!g_patchSeen) util::log("weather fix: timed weather is already fixed (another weather fix is on)");
             g_patchSeen = true;
             return;
         }
-        if (memcmp(g_base + kPatchRva, kPatchOld, 3) != 0) { util::log("weather fix: timed weather: unexpected bytes, left alone"); return; }
+        if (memcmp(g_base + kPatchRva, kPatchOld, 3) != 0) { g_patchFail = true; util::log("weather fix: timed weather: unexpected bytes, left alone"); return; }
         g_patched = writeCode(kPatchRva, kPatchNew, 3);
+        if (!g_patched) g_patchFail = true;
         util::log("weather fix: timed weather now ends as the script asked (%s)", g_patched ? "patched" : "FAILED");
     } else if (!on && g_patched) {
         if (memcmp(g_base + kPatchRva, kPatchNew, 3) == 0) writeCode(kPatchRva, kPatchOld, 3);
@@ -230,24 +253,33 @@ int condState(uint32_t h) {  // 1 set, 0 not, -1 unreadable
     const uint32_t slots = rd<uint32_t>(kCondSlots);
     const uint64_t table = rd<uint64_t>(kCondTable);
     if (!slots) return 0;
-    if (slots & (slots - 1) || slots > (1u << 22) || !readable(table, size_t(slots) * 12)) return -1;
+    if (slots & (slots - 1) || slots > (1u << 22)) return -1;
     const uint32_t mask = slots - 1;
     for (uint32_t i = h & mask, n = 0; n < slots; ++n, i = (i + 1) & mask) {
         uint32_t e = 0;
-        memcpy(&e, reinterpret_cast<const void*>(table + uint64_t(i) * 12), 4);
+        if (!readAt(table + uint64_t(i) * 12, &e, 4)) return -1;  // only the slots looked at, not the whole table
         if (e == h) return 1;
         if (!e) return 0;
     }
     return 0;
 }
 
-int storyRank() {
+int storyRankNow() {
     for (const Stage& s : kStages) {
         const int st = condState(s.cond);
         if (st < 0) return -1;
         if (st) return s.rank;
     }
     return 0;
+}
+
+// The story changes slowly: read it again at most every 5 seconds (the menu's row asks every frame).
+int g_story = -1;
+double g_storyAt = -1e9;
+int storyRank() {
+    const double now = util::now();
+    if (now - g_storyAt >= 5.0 || now < g_storyAt) { g_story = storyRankNow(); g_storyAt = now; }
+    return g_story;
 }
 
 int seasonRank() {
@@ -373,6 +405,9 @@ void addItems(int timeMenu) {
                         return;
                     }
                     g_readyAt = util::now() + 5.0;
+                    g_storyAt = -1e9;
+                    g_lastTick = 0;
+                    g_patchFail = false;
                     setPatch(g_on && g_timedFix);
                     g_held = 0;
                     g_heldKey = ~0ull;
@@ -382,14 +417,14 @@ void addItems(int timeMenu) {
         .list("Season", &g_seasonPick, std::vector<std::string>(std::begin(kSeasonPicks), std::end(kSeasonPicks)),
               "Follow the Story moves the season to where your story is (saves start in early winter). Or pick a "
               "season and keep it. Summer and autumn bring the most rain.",
-              [] { g_nextSeason = util::now() + 1.5; })  // once you stop scrolling, not each season on the way
+              [] { g_nextSeason = util::now() + 1.0; })  // once you stop scrolling, not each season on the way
         .toggle("Let Go of Stuck Weather", &g_letGo,
                 "Weather a mission left forced goes back to the normal cycle in free roam (20 s after a mission, 30 "
                 "s after loading, 3 min otherwise). Never during missions.")
         .toggle("Timed Weather Ends Properly", &g_timedFix,
                 "Timed weather a script sets ends when it should instead of staying for good (a 3-byte fix, undone "
                 "when this is off).",
-                [] { setPatch(g_on && g_timedFix); })
+                [] { g_patchFail = false; setPatch(g_on && g_timedFix); })
         .action("Let Go of Stuck Weather Now", "Hands a forced weather back to the weather cycle now (not during a mission).",
                 [] {
                     if (!ready()) return util::notify("Fix Game Weather isn't available: %s", i18n::tr(g_why.c_str()).c_str());
@@ -423,11 +458,27 @@ void addItems(int timeMenu) {
         .markNew("0.13.0");
 }
 
+void tickWork(double now, double dt);
+
+// Once a second (it was twice a second): a pass is a few reads of the game's memory and three natives, timed, and
+// logged when one is slow so a report says what it cost.
 void tick(double now) {
     if (!g_on || now < g_next) return;
-    g_next = now + 0.5;
+    g_next = now + 1.0;
+    const double dt = g_lastTick > 0 && now > g_lastTick ? (now - g_lastTick < 2.0 ? now - g_lastTick : 2.0) : 1.0;
+    g_lastTick = now;
+    const auto t0 = std::chrono::steady_clock::now();
+    tickWork(now, dt);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    if (ms > 3.0 && g_slowLogs < 5) {
+        ++g_slowLogs;
+        util::log("weather fix: a pass took %.1f ms (%d of 5 logged)", ms, g_slowLogs);
+    }
+}
+
+void tickWork(double now, double dt) {
     if (!ready()) { g_on = false; return; }
-    if (g_timedFix != g_patched && !g_patchSeen) setPatch(g_timedFix);
+    if (g_timedFix != g_patched && !g_patchSeen && !(g_timedFix && g_patchFail)) setPatch(g_timedFix);
 
     // What's going on: a mission, a loading screen, the clock.
     const bool isBusy = busy();
@@ -451,7 +502,7 @@ void tick(double now) {
         if (hold < t || hold > t + 86400) {
             wr<int32_t>(kHold, 0);
             ++g_holds;
-            util::log("weather fix: cleared a weather hold %+lld s from now", (long long)(int64_t(hold) - t));
+            if (now - g_holdLog >= 60.0) { g_holdLog = now; util::log("weather fix: cleared a weather hold %+lld s from now", (long long)(int64_t(hold) - t)); }
         }
     }
 
@@ -468,7 +519,19 @@ void tick(double now) {
         }
         if (want >= 0 && want != season) {
             g_nextSeason = now + 10.0;
-            setSeason(want, g_seasonPick > 0 ? "picked" : "as the story stands");
+            // Something that keeps putting the season back (a save, another mod) would have the weather reloaded every
+            // ten seconds: after eight in ten minutes the fix stops for ten minutes.
+            const bool loop = g_setCount >= 8 && now - g_setTimes[g_setCount & 7] < 600.0;
+            if (loop) {
+                g_setPause = now + 600.0;
+                g_nextSeason = g_setPause;
+                util::log("weather fix: the season was set 8 times in 10 minutes and keeps changing back: waiting 10 minutes");
+                g_setCount = 0;
+            } else {
+                g_setTimes[g_setCount & 7] = now;
+                ++g_setCount;
+                setSeason(want, g_seasonPick > 0 ? "picked" : "as the story stands");
+            }
         }
     }
 
@@ -479,7 +542,7 @@ void tick(double now) {
         return;
     }
     if (key != g_heldKey) { g_heldKey = key; g_held = 0; }
-    if (clockRuns) g_held += 0.5;
+    if (clockRuns) g_held += dt;
     const double target = now - g_missionEnd < kRecent ? kAfterMission : now - g_loadEnd < kRecent ? kAfterLoad : kAnyTime;
     if (g_held >= target) letGo(now - g_missionEnd < kRecent ? "after a mission" : now - g_loadEnd < kRecent ? "after loading" : "left behind");
 }
@@ -533,7 +596,12 @@ void logState() {
 void testUseImage(void* base) {
     g_testBase = base;
     g_state = 0;
-    g_patched = g_patchSeen = false;
+    g_patched = g_patchSeen = g_patchFail = false;
+}
+// 0.13.1: the failsafe's automatic repair waits for free roam (a mission's own outfit isn't a broken look).
+int missionNow() {
+    if (!ready()) return -1;
+    return rd<uint8_t>(kMission) || rd<uint8_t>(kActivity) ? 1 : 0;
 }
 
 // DllMain detach: the three bytes back (no natives).

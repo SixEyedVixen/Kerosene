@@ -283,7 +283,8 @@ void uiMain() {
             PERF("noclip::tick", noclip::tick(now, dt));
             PERF("animals::tick", animals::tick(now));
             PERF("freecam::tick", freecam::tick(now, dt));
-            PERF("spooner::tick", spooner::tick(now, dt));  // Spooner (0.12.0, Kyuhl's #106): after the freecam
+            PERF("spooner::tick", spooner::tick(now, dt));
+            PERF("vspawn::tickLate", vspawn::tickLate(now));  // 0.13.1: what a create given up on makes is removed  // Spooner (0.12.0, Kyuhl's #106): after the freecam
             PERF("firstperson::tick", firstperson::tick(now));
             PERF("selftest::tick", selftest::tick(now));
             PERF("lab::tick", lab::tick(now));

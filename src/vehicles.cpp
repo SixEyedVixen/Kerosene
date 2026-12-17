@@ -593,7 +593,7 @@ void spawnNow(uint64_t key, const std::string& label0, const std::string& setup,
     }
     Vehicle v;
     bool ok = game::createVehicle(key, spot.pos, spot.heading, &v);
-    if (!ok) {
+    if (!ok && !vspawn::lastTimedOut()) {  // 0.13.1: never again while the game is still making the first
         util::log("spawn \"%s\": first attempt failed, retrying once", label.c_str());
         WAIT(250);
         game::loadModel(key, 2000);

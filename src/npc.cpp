@@ -159,7 +159,7 @@ int buildMenu() {
               "Put any wardrobe piece on the selected ped (tops, pants, shoes, hats, hair...), take pieces off, or "
               "strip everything.",
               [] { if (game::exists(g_sel)) wardrobe::pedClothingFor(g_sel, ""); })
-        .exp();
+        ;
     ui::get(actionsM)
         .info("Selected", "The ped your commands go to.", [] { return selName(); })
         .action("Freeze", "Pin the selected ped in place.", [] { if (needSel()) ENTITY::FREEZE_ENTITY_POSITION(g_sel, TRUE); })

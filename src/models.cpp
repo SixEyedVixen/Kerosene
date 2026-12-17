@@ -136,7 +136,11 @@ void validateSome(int budget) {
         while (budget > 0 && g_next[k] < lst.size()) {
             Model& m = lst[g_next[k]++];
             --budget;
-            if (m.state != 0) continue;
+            if (m.state != 0) {  // 0.13.1: a model listed twice (or a boat listed under Boats too) counts as checked too, so
+                ++g_checked[k];  // checked reaches listed (Diagnostics said 327 / 327 / 362 and looked unfinished)
+                if (m.state > 0) ++g_accepted[k];
+                continue;
+            }
             bool ok = kind == VEHICLES ? game::modelIsVehicle(m.key) : game::modelIsPed(m.key);
             // Duplicates (same model in two categories) share the verdict.
             for (Model& o : lst)

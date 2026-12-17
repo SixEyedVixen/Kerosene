@@ -26,7 +26,12 @@ inline bool decode(uint64_t, Picture*, int, std::string*) { return false; }
 }  // namespace ttpf
 #endif
 
+#if defined(_WIN32) && defined(_MSC_VER)
+#include <psapi.h>
+#pragma comment(lib, "psapi.lib")
+#endif
 #include <atomic>
+#include <cwctype>
 #include <condition_variable>
 #include <deque>
 #include <map>
@@ -81,11 +86,13 @@ std::string textureName(const std::string& model) {
     return up;
 }
 
-// The store, data\ttdb\ui\ttdb_ui.ttpf under the game's folder. Where that folder is depends on how the game runs: the
-// game's own module or the process's executable (a plain start), the working directory, a path on the command line,
-// or the launcher's settings (Vodka maps the game into vodka.exe, which lives elsewhere: its launcher-config.json in
-// %APPDATA%\app.skuza.vodka names the folder as paths.gameDir). settings.ini's game_folder= wins over all of them.
-// Each folder tried, and up to 4 above it. *tried: what was looked at (for the log).
+// The store, data\ttdb\ui\ttdb_ui.ttpf under the game's folder. Where that folder is depends on how the game runs, and
+// most layers don't run from it: Vodka maps the game into vodka.exe, larp's forks keep their own folder, some unpack
+// the game's image elsewhere. 0.13.0 looked at the game's module, the executable, the working directory and Vodka's
+// launcher settings, and many players got "set game_folder= in settings.ini". 0.13.1 asks the running game instead:
+// whatever layer runs it, the game reads its own files through this process, so the files it has open (its handles)
+// and the ones mapped into memory name its folder. That works for every layer with no setting; the old places and
+// settings.ini's game_folder= (it still wins when set) are kept. Each folder tried, and up to 4 above it.
 std::wstring storeUnder(std::wstring dir) {
     while (!dir.empty() && (dir.back() == L'\\' || dir.back() == L'/' || dir.back() == L'"')) dir.pop_back();
     for (int up = 0; up < 5 && !dir.empty(); ++up) {
@@ -108,6 +115,89 @@ std::wstring jsonString(const std::string& json, const char* key) {  // "key": "
     }
     return util::toWide(v);
 }
+#if defined(_WIN32) && defined(_MSC_VER)
+// A file the game has open or mapped: the folder above its "\data\" (the game's root), else its own folder (climbed by
+// storeUnder). Pieces of the system and of Kerosene itself aren't the game's.
+void addFileDir(std::wstring path, std::vector<std::wstring>* dirs) {
+    if (path.rfind(L"\\\\?\\UNC\\", 0) == 0) path = L"\\\\" + path.substr(8);
+    else if (path.rfind(L"\\\\?\\", 0) == 0) path = path.substr(4);
+    std::wstring low = path;
+    for (wchar_t& c : low) c = towlower(c);
+    if (low.find(L"\\windows\\") != std::wstring::npos || low.find(L"\\programdata\\") != std::wstring::npos) return;
+    std::wstring dir;
+    if (const size_t d = low.rfind(L"\\data\\"); d != std::wstring::npos) dir = path.substr(0, d);
+    else if (const size_t s = path.find_last_of(L"\\/"); s != std::wstring::npos) dir = path.substr(0, s);
+    if (dir.empty()) return;
+    for (const std::wstring& x : *dirs)
+        if (_wcsicmp(x.c_str(), dir.c_str()) == 0) return;
+    if (dirs->size() < 400) dirs->push_back(dir);
+}
+// The files this process has open: its handle list (NtQueryInformationProcess, ProcessHandleSnapshotInformation, Windows
+// 8 and up), or under Wine, which doesn't have that, the first handle values one by one. Only disk files are asked
+// their path (a pipe can block GetFinalPathNameByHandle).
+struct HandleEntry { HANDLE value; ULONG_PTR handleCount, pointerCount; ULONG access, typeIndex, attributes, reserved; };
+struct HandleSnapshot { ULONG_PTR count, reserved; HandleEntry handles[1]; };
+using NtQueryInformationProcessFn = LONG(NTAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+void openFileDirs(std::vector<std::wstring>* dirs, int* seen) {
+    std::vector<HANDLE> hs;
+    if (auto q = reinterpret_cast<NtQueryInformationProcessFn>(
+            reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationProcess")))) {
+        std::vector<unsigned char> buf(1 << 20);
+        for (int i = 0; i < 4; ++i) {
+            ULONG need = 0;
+            const LONG st = q(GetCurrentProcess(), 51, buf.data(), ULONG(buf.size()), &need);
+            if (st >= 0) {
+                const auto* s = reinterpret_cast<const HandleSnapshot*>(buf.data());
+                for (ULONG_PTR k = 0; k < s->count; ++k) hs.push_back(s->handles[k].value);
+                break;
+            }
+            if (st != LONG(0xC0000004)) break;  // not STATUS_INFO_LENGTH_MISMATCH: not supported here
+            buf.resize(std::max<size_t>(need + 65536, buf.size() * 2));
+        }
+    }
+    if (hs.empty())
+        for (uintptr_t v = 4; v < 0x20000; v += 4) hs.push_back(reinterpret_cast<HANDLE>(v));
+    std::vector<wchar_t> path(4096);
+    for (HANDLE h : hs) {
+        if (GetFileType(h) != FILE_TYPE_DISK) continue;
+        const DWORD n = GetFinalPathNameByHandleW(h, path.data(), DWORD(path.size() - 1), FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+        if (n == 0 || n >= path.size() - 1) continue;
+        ++*seen;
+        addFileDir(std::wstring(path.data(), n), dirs);
+    }
+}
+// The files mapped into this process (the game's image and anything the layer maps whole), by their device path.
+void mappedFileDirs(std::vector<std::wstring>* dirs, int* seen) {
+    std::vector<std::pair<std::wstring, std::wstring>> drives;  // \Device\HarddiskVolume3 -> C:
+    wchar_t letters[512] = {};
+    if (GetLogicalDriveStringsW(511, letters))
+        for (const wchar_t* d = letters; *d; d += wcslen(d) + 1) {
+            const std::wstring drive(d, 2);
+            wchar_t dev[512] = {};
+            if (QueryDosDeviceW(drive.c_str(), dev, 511)) drives.emplace_back(dev, drive);
+        }
+    wchar_t name[2048];
+    const void* lastBase = nullptr;
+    MEMORY_BASIC_INFORMATION mbi;
+    for (const char* a = nullptr; VirtualQuery(a, &mbi, sizeof mbi) == sizeof mbi; a = static_cast<const char*>(mbi.BaseAddress) + mbi.RegionSize) {
+        if ((mbi.Type == MEM_MAPPED || mbi.Type == MEM_IMAGE) && mbi.AllocationBase != lastBase) {
+            lastBase = mbi.AllocationBase;
+            const DWORD n = GetMappedFileNameW(GetCurrentProcess(), mbi.BaseAddress, name, 2047);
+            if (n) {
+                std::wstring p(name, n);
+                for (const auto& [dev, drive] : drives)
+                    if (p.size() > dev.size() && _wcsnicmp(p.c_str(), dev.c_str(), dev.size()) == 0 && p[dev.size()] == L'\\') {
+                        p = drive + p.substr(dev.size());
+                        break;
+                    }
+                ++*seen;
+                addFileDir(p, dirs);
+            }
+        }
+        if (static_cast<const char*>(mbi.BaseAddress) + mbi.RegionSize < static_cast<const char*>(mbi.BaseAddress)) break;
+    }
+}
+#endif
 std::wstring findStore(std::string* tried) {
     if (const char* sim = getenv("KEROSENE_SIM_TTPF")) return util::toWide(sim);
     std::vector<std::wstring> dirs;
@@ -116,7 +206,26 @@ std::wstring findStore(std::string* tried) {
         ini.load(util::dataDir() + L"settings.ini");
         if (const std::string own = ini.get("game_folder", ""); !own.empty()) dirs.push_back(util::toWide(own));
     }
+    auto tryDirs = [&](const std::vector<std::wstring>& ds, const char* from) {
+        for (const std::wstring& d : ds)
+            if (const std::wstring p = storeUnder(d); !p.empty()) {
+                if (tried) *tried = from;
+                return p;
+            }
+        return std::wstring();
+    };
+    if (std::wstring p = tryDirs(dirs, "settings.ini game_folder="); !p.empty()) return p;
 #if defined(_WIN32) && defined(_MSC_VER)
+    // the running game first: the files it has open, then the ones mapped into memory (right under every layer)
+    int open = 0, mapped = 0;
+    dirs.clear();
+    openFileDirs(&dirs, &open);
+    if (std::wstring p = tryDirs(dirs, "a file the game has open"); !p.empty()) return p;
+    dirs.clear();
+    mappedFileDirs(&dirs, &mapped);
+    if (std::wstring p = tryDirs(dirs, "a file mapped into the game"); !p.empty()) return p;
+    // then where 0.13.0 looked: the game's module, the program, the working directory, Vodka's launcher settings
+    dirs.clear();
     wchar_t buf[2048] = {};
     for (HMODULE m : {reinterpret_cast<HMODULE>(getGameBase()), GetModuleHandleW(nullptr)})
         if (m && GetModuleFileNameW(m, buf, 2047)) dirs.push_back(buf);
@@ -130,28 +239,36 @@ std::wstring findStore(std::string* tried) {
             if (const std::wstring g = jsonString(json, "gameDir"); !g.empty()) dirs.push_back(g);
         }
     }
+    if (std::wstring p = tryDirs(dirs, "the game's module, the program or Vodka's settings"); !p.empty()) return p;
+    if (tried) *tried = util::fmt("%d files the game has open, %d mapped, the game's module, the program, the working directory, Vodka's settings", open, mapped);
+#else
+    if (tried) *tried = "settings.ini game_folder=";
 #endif
-    for (const std::wstring& d : dirs) {
-        if (tried) *tried += (tried->empty() ? "" : "; ") + util::toUtf8(d);
-        if (const std::wstring p = storeUnder(d); !p.empty()) return p;
-    }
     return std::wstring();
 }
 
 // The thread: opens the store once, then decodes what's asked, newest first. It holds its own reference to
 // Kerosene.asi and ends by itself after kIdle seconds with nothing asked, or when Kerosene unloads, so a plugin
 // reload never waits on it and the DLL is never unmapped under it (pads.cpp's reader does the same).
+std::atomic<double> g_lookedAt{-1e9};  // when the store was last looked for (not found: looked for again after kLookAgain)
+constexpr double kLookAgain = 30.0;
 void worker() {
-    if (!ttpf::isOpen()) {
+    if (!ttpf::isOpen() && util::now() - g_lookedAt > kLookAgain) {
+        g_lookedAt = util::now();
         std::string tried;
+        const double t0 = util::now();
         const std::wstring path = findStore(&tried);
         std::string why;
         const bool ok = !path.empty() && ttpf::open(path, &why);
         std::lock_guard<std::mutex> lk(g_lock);
-        g_storeOpen = ok;  // (once: not found stays not found this session)
-        g_storeWhy = path.empty() ? "the game's picture store wasn't found: set game_folder= in settings.ini (the log says where it looked)" : ok ? "" : why;
-        util::log("vpreview: %s", ok ? util::fmt("the game's vehicle pictures, from %s", util::toUtf8(path).c_str()).c_str()
-                                     : util::fmt("%s (looked under: %s; settings.ini game_folder= sets it)", g_storeWhy.c_str(),
+        g_storeOpen = ok;
+        g_storeWhy = path.empty() ? "The game's picture file wasn't found (ViceHook.log says where Kerosene looked)" : ok ? "" : why;
+        if (!ok)  // asked again on the next pictures wanted after kLookAgain (the game may not have its files open yet)
+            for (auto& [model, e] : g_entries)
+                if (e.state == State::None) e = Entry{};
+        util::log("vpreview: %s", ok ? util::fmt("the game's vehicle pictures, from %s (found through %s, %.0f ms)", util::toUtf8(path).c_str(),
+                                                 tried.c_str(), (util::now() - t0) * 1000.0).c_str()
+                                     : util::fmt("%s (looked at: %s; settings.ini game_folder= can name the game's folder)", g_storeWhy.c_str(),
                                                  tried.c_str()).c_str());
     }
     for (;;) {
@@ -272,6 +389,8 @@ bool fill(const std::string& id, ui::Card* c) {
     }
     std::lock_guard<std::mutex> lk(g_lock);
     Entry& e = g_entries[m->name];
+    // 0.13.1: the store not found yet: looked for again (the game may not have had its files open the first time)
+    if (e.state == State::None && !g_storeOpen && util::now() - g_lookedAt.load() > kLookAgain) e = Entry{};
     switch (e.state) {
     case State::Ready:
         c->tex = g_slots[size_t(e.slot)].tex;

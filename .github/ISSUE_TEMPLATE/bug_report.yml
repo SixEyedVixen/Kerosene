@@ -6,7 +6,7 @@ body:
     id: version
     attributes:
       label: Kerosene Version & Launcher
-      placeholder: e.g., 0.12.1-alpha on larp / Vodka / darner / VIctory
+      placeholder: e.g., 0.13.1-alpha on larp / Vodka / vodka-rdna / larp-more-better / SHADDER / darner / VIctory
     validations:
       required: true
   - type: textarea

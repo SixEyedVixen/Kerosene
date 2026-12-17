@@ -311,7 +311,7 @@ exit /b 0
 
 rem ---- The game must be closed: its files can't be replaced while it runs ---------------------------
 :closed
-set "PROCS=victory.exe foxhound.exe OceanDrive.exe darner.exe larp.exe vodka.exe MiniXS.exe bandaid.exe"
+set "PROCS=victory.exe foxhound.exe OceanDrive.exe darner.exe larp.exe larp-znver5.exe vodka.exe MiniXS.exe bandaid.exe Shadder.exe shadder-v10-engine.exe"
 if defined KEROSENE_UPDATE_PROCS set "PROCS=%KEROSENE_UPDATE_PROCS%"
 set "RUNNING="
 for %%E in (%PROCS%) do tasklist /nh /fi "imagename eq %%~E" 2>nul | find /i ".exe" >nul && set "RUNNING=%%~E"

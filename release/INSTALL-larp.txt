@@ -2,7 +2,7 @@ KEROSENE {VERSION}  -  install guide for larp (CNF)
 =================================================
 
 A story-mode mod menu for GTA VI (Xbox Series 1.0.2.1). This zip is for larp, the layer listed as
-CNF, and forks of it such as GIMZZY's larp build, larp-amd, Nerr, Vodka and MiniXS. For VIctory, foxhound or darner, download Kerosene-{VERSION}-victory-darner.zip instead.
+CNF, and forks of it such as GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid and SHADDER. For VIctory, foxhound or darner, download Kerosene-{VERSION}-victory-darner.zip instead.
 Offline only. It never touches online play.
 On Linux (Wine, Proton, Steam Deck)? This zip is for you too: run  bash install.sh  (see LINUX below).
 
@@ -14,11 +14,11 @@ Close larp, then double-click install.bat (in the folder you extracted this zip 
 you want to install:
 
    [1] Find my game for me (recommended): it finds larp's folder (the one with bin\larp.exe:
-       GIMZZY's build and larp-amd too), Nerr, Vodka and MiniXS by itself, shows you what it found
+       GIMZZY's build and larp-amd too), larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid and SHADDER by itself, shows you what it found
        and asks before installing. If it finds more than one it asks which.
    [2] I'll show you where my game is: drag the file you start the game with onto the window and
        press Enter: its launcher (vodka-launcher.exe, larp-dilih's larp-launcher.exe, Nerr
-       Launcher.exe), larp.exe, vodka.exe, MiniXS.exe, or series-x.cmd / play.cmd. Or paste the
+       Launcher.exe, Shadder.exe), larp.exe, vodka.exe, MiniXS.exe, or series-x.cmd / play.cmd. Or paste the
        folder it is in. To copy a folder's path: open it in File Explorer, click the address bar,
        press Ctrl+C, then Ctrl+V in the installer's window.
    Not found by [1]? Open your emulator's launcher or start the game, then run install.bat again
@@ -28,6 +28,8 @@ you want to install:
 On Nerr it finds the Nerr-Windows-x64 folder and installs into its runtime folder (see NERR below).
 On Vodka it finds the folder with vodka.exe and puts the loader beside vodka.exe (see VODKA below).
 On MiniXS it installs into %LOCALAPPDATA%\larp\mods, with no loader (see MINIXS below).
+On SHADDER it installs into its engine\mods folder, with no loader (see SHADDER below).
+On larp-more-better it installs into its mods folder, with no loader (see LARP-MORE-BETTER below).
 It copies bin\xinput1_4.dll and the mods folder in, moves any second copy of Kerosene or ViceHook
 out so nothing runs twice, and asks before replacing another mod's xinput1_4.dll. Whatever it
 replaces is saved in a Kerosene-backup folder in larp's folder. Run it again to update. No admin
@@ -118,6 +120,14 @@ Settings > Hotkeys > Emulator should say Vodka.
 
 To uninstall from Vodka: delete xinput1_4.dll and the mods folder beside vodka.exe.
 
+VODKA-RDNA
+----------
+
+vodka-rdna (VGLALALA's fork of Vodka for AMD cards: github.com/VGLALALA/vodka-rdna) is laid out like Vodka, with
+vodka.exe and vodka-launcher.exe, and has Vodka's keys: everything in VODKA above applies to it. install.bat finds it
+the same ways (its launcher's settings too) and names it vodka-rdna; Settings > Hotkeys > Emulator says
+"vodka-rdna (Vodka)". If its launcher's Mods page lists Kerosene.asi or ViceHook.dll, leave both on.
+
 
 MINIXS
 ------
@@ -162,6 +172,61 @@ first-person view, when it's on) itself, and Kerosene keeps off larp's F5 to F10
 install.bat again after one, or after a build that empties target\release.
 
 To uninstall from bandaid: delete target\release\xinput1_4.dll and target\release\mods.
+
+
+LARP-MORE-BETTER
+----------------
+
+larp-more-better (git.gtahub.st/larp-more-better) is laid out like larp: bin\larp.exe (bin\larp-znver5.exe
+on AMD Zen 5), larp-launcher.exe and series-x.cmd. Unlike larp it loads plugins by itself from its mods
+folder, so it needs no loader: install.bat puts Kerosene in mods\ and moves out a loader an earlier
+install put in bin (larp-more-better would skip it anyway). It finds the folder like larp's, or run:
+   install.bat "C:\path\to\larp-more-better-v0.6.3-universal"
+
+By hand: copy everything in this zip's "mods" folder (not the bin folder) into a folder named mods in
+larp-more-better's folder (beside larp-launcher.exe; make it if it's missing), so you end up with:
+
+      larp-more-better\mods\ViceHook.dll, Kerosene.asi and Kerosene\
+
+Start the game with larp-launcher.exe (or series-x.cmd) and press F4. larp-more-better uses larp's F5
+(force on-foot), F7 (first person), F8 (vehicle camera auto-center), F9 (performance HUD), F10 (its
+settings panel) and Ctrl+F12 (a bug bundle) itself, so Kerosene's keys there are larp's with First
+Person on End: menu F4, clean recording F3, Ghost Observer F1, Noclip F11, First Person End, Spooner
+Mode Home. Settings > Hotkeys > Emulator should say larp-more-better (larp).
+
+If you use an external MFG Unlocker (winmm.dll) with it, that opens its own menu on Backspace: use - to
+go back in Kerosene's menu instead. larp-more-better's built-in unlocker has no such key.
+
+To uninstall from larp-more-better: delete ViceHook.dll, Kerosene.asi and the Kerosene folder from mods.
+
+
+SHADDER
+-------
+
+SHADDER (shadder6/SHADDER, a fork of larp: Shadder.exe, its launcher, beside an engine folder with
+shadder-v10-engine.exe) loads every DLL in engine\mods by itself, so it needs no loader: don't put
+xinput1_4.dll beside its engine. install.bat finds its folder (the one with Shadder.exe), or run:
+   install.bat "C:\path\to\SHADDER-v10.0"
+(its folder, the engine folder, Shadder.exe or the engine .exe all work).
+
+By hand: copy everything in this zip's "mods" folder (not the bin folder) into engine\mods, so you
+end up with:
+
+      SHADDER-v10.0\engine\mods\ViceHook.dll, Kerosene.asi and Kerosene\   (beside SHADDER's worldsmith.dll)
+
+Start the game with Shadder.exe and press F4. SHADDER uses F5 (on-foot mode), F6 (cursor lock), F7
+(first person), F8 (vehicle camera auto-center), F9 (performance HUD), F10 (its settings), F11
+(borderless full screen) and [ / ] (aim sensitivity) itself, so Kerosene's keys there are: menu F4,
+clean recording F3, Ghost Observer F2, Noclip Home, First Person F12, Spooner Mode F1. Settings >
+Hotkeys > Emulator should say SHADDER (larp).
+
+SHADDER also ships worldsmith, another trainer, switched on (engine\mods\worldsmith.dll). It opens on
+F8 and on RB + d-pad left, the same combo as Kerosene's menu, so on a controller one press opens
+both. Switch it off in SHADDER's Launcher > Mods > Trainer Mod Menu, or give Kerosene another combo
+in Settings > Hotkeys (Kerosene says this once in game).
+
+To uninstall from SHADDER: delete ViceHook.dll, Kerosene.asi and the Kerosene folder from
+engine\mods (not worldsmith.dll).
 
 
 HOW IT LOADS
@@ -227,11 +292,11 @@ CONTROLS
                       on; Shift+Up / Down moves one on Favorites
    In a text box      hold Backspace to keep deleting; Left / Right / Home / End move the caret,
                       Ctrl+Backspace takes a word, Ctrl+A / C / X / V
-   Ghost Observer     F1             (Nerr and MiniXS: Home; Vodka: F2)
-   Noclip             F11
-   First Person       F12            (MiniXS: End)
+   Ghost Observer     F1             (Nerr and MiniXS: Home; Vodka and SHADDER: F2)
+   Noclip             F11            (SHADDER: Home)
+   First Person       F12            (MiniXS and larp-more-better: End)
    Clean recording    F3: hides everything Kerosene draws, for OBS (Nerr: F8; MiniXS: F2)
-   Spooner Mode       Home           (Nerr: End; MiniXS: F9; Vodka: F1): place objects, vehicles and
+   Spooner Mode       Home           (Nerr: End; MiniXS: F9; Vodka and SHADDER: F1): place objects, vehicles and
                       peds from a free camera. WASD fly, mouse look, left click selects (hold to
                       drag), the wheel nearer / farther; G ground, F freeze, R level, C copy, V spawn
                       again, T attach, Delete (Spooner > Controls)

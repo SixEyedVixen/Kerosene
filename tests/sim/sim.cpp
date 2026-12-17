@@ -136,11 +136,11 @@ static int g_removeCalls = 0;
 static const uint32_t kIntegratedTracker = 0x3A402C7Eu;
 namespace game { bool setPlayerModel(uint64_t key); bool restoreOriginal(std::string* why = nullptr); Ped me(); bool playAsNpc(const Ped& p); }
 namespace asplayer { bool* enabled(); std::string compare(); }
-namespace failsafe { void testReset(); void restore(int w, bool golden); }  // failsafe.cpp (0.12.0)
-namespace game { int lead(); int swappedFrom(); }
+namespace failsafe { void testReset(); void restore(int w, bool golden); void testAuto(bool on); void testHoldModel(bool on); }  // failsafe.cpp (0.12.0; testAuto 0.13.1)
+namespace game { int lead(); int swappedFrom(); bool transformed(); int leadOfModel(uint64_t key); }
 namespace peds { void testBecome(uint64_t key, const std::string& label, int look); bool testIsAnimal(uint64_t key); void testRestore(); }
 namespace player { void testSwap(); void reset(); }  // Swap Character, as the row does (0.12.0)
-namespace wearlook { int* mode(); bool* keep(); bool* match(); char bodyOf(uint64_t model); int start(uint64_t model, int index, std::string* why); std::string status(); void revert(); void again(); void testReset(); uint64_t model(); bool active(); }
+namespace wearlook { int* mode(); bool* keep(); bool* match(); char bodyOf(uint64_t model); int start(uint64_t model, int index, std::string* why); std::string status(); void revert(); void again(); void testReset(); uint64_t model(); bool active(); int onMask(); bool anyOn(); }
 namespace animals { bool controlling(); void becameAnimal(const Ped& me); }
 namespace vmods {  // the simulator's mod component (vehmods.cpp)
 void simReset(bool on, uint32_t kit); void simSlot(uint32_t slot, const std::vector<uint32_t>& parts); bool simListed(uint32_t item);
@@ -153,7 +153,7 @@ void load();
 std::vector<Model>& list(Kind k);
 }  // namespace models
 namespace wardrobe { void testWear(uint32_t id); void testRemove(uint32_t id); void testPedWear(const Ped& p, uint32_t id); void testPedTakeOff(const Ped& p, uint32_t id);
-                     void testPedStrip(const Ped& p); void testPedRestore(const Ped& p); void testPedKeep(const Ped& p, bool on); bool testPedSaveOutfit(const Ped& p, int slot);
+                     void testPedStrip(const Ped& p); void testWearTheirs(const Ped& p); void testPedRestore(const Ped& p); void testPedKeep(const Ped& p, bool on); bool testPedSaveOutfit(const Ped& p, int slot);
                      void testPedWearOutfit(const Ped& p, int slot); void testDressLikeMe(const Ped& p); int testPedState(const Ped& p, int what);
                      void testPedLook(const Ped& p, int index); int testPedLastLook(const Ped& p);
                      std::string testPedOutfitValue(const Ped& p, int slot); void testSelfWearOutfit(int slot); std::string testStoryOutfit(); void testApplyStoryList(const std::string& list); void testRestoreStoryOutfit(); void testStoryLiveOff(uint32_t item); bool testLayers(std::vector<std::string>* rows, const std::string& select); int testLayersReads(); int testReloadLayers();
@@ -180,7 +180,8 @@ namespace looks {
 extern std::function<void(const Ped&, int)> simDress;
 }
 namespace npc { void select(const Ped& p); }
-namespace ui { void open(); void close(); void pop(); void refresh(); bool isOpen(); }
+namespace ui { void open(); void close(); void pop(); void refresh(); bool isOpen(); std::vector<std::string> testToasts(); void testWarnings(bool on); }
+namespace util { void notify(const char* f, ...); bool isWarning(const char* english); }
 namespace util {  // util.cpp (Reset Kerosene's tests, 0.12.0; the Spooner's, 0.12.0)
 std::string trim(const std::string& s); uint64_t modelKey(const std::string& name);
 std::wstring dataDir(); bool writeFile(const std::wstring& path, const std::string& text); void writeFileSoon(const std::wstring& path, const std::string& text);
@@ -216,7 +217,7 @@ struct StripResult {
 };
 StripResult plan(const std::vector<uint32_t>& categories, bool bodyKnown = false);
 extern bool simOn; extern std::vector<uint32_t> simLook; extern int simRemoves;  // metaped.cpp, simulator build only
-extern std::vector<uint64_t> simDefs; extern std::function<void(const std::vector<uint32_t>&)> simDress;
+extern std::vector<uint64_t> simDefs; extern std::function<void(const std::vector<uint32_t>&)> simDress; extern int simRebuilds; extern std::function<bool(const Ped&)> simRebuild;
 struct Component { uint32_t cat = 0; uint64_t def = 0; };
 extern std::function<bool(const Ped&, std::vector<Component>*)> simLookOf;  // a hidden ped's own look (the way back)
 bool removeItem(const Ped& p, uint32_t item, std::string* why);
@@ -338,6 +339,7 @@ static std::vector<Call> g_calls;
 static std::map<std::string, std::pair<int, int>> g_argMismatch;  // name -> (pushed, expected)
 static std::map<uint64_t, const NDB*> g_ndb;
 static std::vector<std::string> g_notes, g_logs;
+static int g_simKeptOutfits = 0;  // 0.13.1: the outfits kept for a story character (_0xFE3B247C095DE5E5) written
 static uint32_t g_simHeld = 0, g_simHeldOnSpawn = 0;  // the outfit the game holds for Jason (_GET/_SET_PERSCHAR_OUTFIT); set again on each respawn
 static int g_camsMade = 0;                     // script cameras made (the view held during a rebuild, 0.11.0)
 static bool g_simRebuild = false;              // the way back (0.11.0): Jason's despawn and spawn build him afresh
@@ -360,6 +362,17 @@ static uint32_t wfPartHash(int set, int part) { return 0xC1C10000u + uint32_t(se
 static int32_t wfEpoch() { return g_wfEpoch0 + (g_wfClockStops ? 0 : int32_t(g_simTime * 30.0)); }
 
 static int countCalls(const std::string& n, double since = 0) { int c = 0; for (auto& k : g_calls) if (k.name == n && k.t >= since) ++c; return c; }
+// 0.13.1: ViceHook's holdGameSaves / autosaveRunning, when a test hands them in: a save asked for while held waits, and
+// is made when the hold is let go (holdGameSaves(0)); what the game holds for Jason at that moment is what it saves.
+static uint32_t g_simSaveWaiting = 0, g_simHoldMs = 0, g_simHeldAtSave = 0xFFFFFFFFu;
+static int g_simHolds = 0, g_simSavesMade = 0;
+static uint32_t simHoldGameSaves(DWORD ms) {
+    ++g_simHolds;
+    g_simHoldMs = ms;
+    if (!ms && g_simSaveWaiting) { g_simSaveWaiting = 0; ++g_simSavesMade; g_simHeldAtSave = g_simHeld; }
+    return ms ? g_simSaveWaiting : 0;
+}
+static int simAutosaveRunning() { return 0; }
 static const Call* lastCall(const std::string& n) { for (auto it = g_calls.rbegin(); it != g_calls.rend(); ++it) if (it->name == n) return &*it; return nullptr; }
 
 // ------------------------------------------------------------------ fibers
@@ -385,6 +398,7 @@ static bool g_simAim = false, g_simBulletsHit = false;
 static std::set<uint64_t> g_simBehindWall;
 static float g_simProbe[6];
 static int g_simInventory = -1;
+static std::function<void(uint32_t)> g_simOnWear;  // called after a piece is put on (0.13.1)
 static int g_simInvId = 0;  // 0.13.0: an inventory id as the game gives it (Jason's was negative); 0: the usual 7
 static bool g_simProfileArmour = false;  // the health test: the armour profile native gives vital 1 a max  // the health test: an inventory id for the player (a story character), -1 as before
 static std::map<uint64_t, int> g_hp;
@@ -533,6 +547,11 @@ uint64_t* nativeCall() {
     if (n == "PLAYER_PED_ID") retEnt(g_playerPed);
     else if (n == "_GET_PERSCHAR_OUTFIT") g_ret[0] = E(0) == joaat("player_jason") ? g_simHeld : 0;
     else if (n == "_SET_PERSCHAR_OUTFIT") { if (E(0) == joaat("player_jason")) g_simHeld = uint32_t(E(1)); }
+    // 0.13.1: the safe-house mirror's natives (#159), which keep what a ped shows as a story character's outfits
+    else if (n == "_0x191BF9A5317725A0") g_ret[0] = 0x9D26590Du;            // the name of the outfit the character has on
+    else if (n == "_0xF3C87E2F9F2FF6B1") { static int inv = 0; g_ret[0] = uint64_t(++inv); }  // a new look inventory
+    else if (n == "_0xC4A66B60B1AB2291" || n == "_0x01905CE10F8F2159") g_ret[0] = alive(E(0)) ? 1 : 0;  // filled from the ped
+    else if (n == "_0xFE3B247C095DE5E5") { g_ret[0] = 1; ++g_simKeptOutfits; }  // kept as the character's outfit
     else if (n == "_0x0AB768C90340657C") { if (!g_simRefuseSwitch && alive(E(1)) && W[E(1)].kind == 0) { g_playerPed = E(1); g_ret[0] = 1; } }
     else if (n == "IS_PED_RUNNING_MOBILE_PHONE_TASK") g_ret[0] = g_simPhone && E(0) == g_playerPed;
     else if (n == "GET_PLAYER_INDEX") g_ret[0] = 0;
@@ -601,6 +620,7 @@ uint64_t* nativeCall() {
         const uint32_t item = uint32_t(E(2));
         const bool ok = alive(E(0)) && metaped::simOn && W[E(0)].kind == 0;
         if (ok && g_pieceCat.count(item)) { metaped::simLook.push_back(g_pieceCat[item]); metaped::simDefs.resize(metaped::simLook.size() - 1); metaped::simDefs.push_back(item); }
+        if (ok && g_simOnWear) g_simOnWear(item);  // what the game does right after (0.13.1: puts its own piece in its place)
         g_ret[0] = ok; }
     else if (n == "_0xD91AA37E72B91618") {  // take an item off: ped (2 cells), item
         const uint32_t item = uint32_t(E(2));
@@ -2978,6 +2998,18 @@ static int wfixRun() {
     CHECK(wfI(kForced) == 7, "off: nothing is touched");
     wfSetI(kForced, -1);
 
+    // 0.13.1 (#255): bytes that can't be changed are tried once, not on every pass (each try checked memory and logged).
+    img[0x03E95141] = 0x90;
+    l = g_logs.size();
+    enter("Fix Game Weather");
+    secs(30);
+    int unexpected = 0;
+    for (size_t i = l; i < g_logs.size(); ++i) if (g_logs[i].find("unexpected bytes") != std::string::npos) ++unexpected;
+    CHECK(ui::testRowToggle(pg, "Fix Game Weather") == 1 && unexpected == 1, "bytes that aren't the game's: said once in 30 s, not every pass (%d)", unexpected);
+    enter("Fix Game Weather");
+    img[0x03E95141] = 0x41;
+    CHECK(ui::testRowToggle(pg, "Fix Game Weather") == 0 && img[0x03E95142] == 0xB0, "off again, the bytes as the game has them");
+
 #ifndef KEROSENE_SNOW_GROUND
     // A release build: Snow on the Ground is in lab builds only (0.13.0); Snow and Snow Day as 0.12.1 had them.
     printf("== 0.13.0 Snow on the Ground: lab builds only\n");
@@ -4122,7 +4154,7 @@ static int keybindsRun(int phase) {
     return g_fail ? 1 : 0;
 }
 
-namespace pads { extern uint32_t g_simGuardHide, g_simGuardPass; }
+namespace pads { extern uint32_t g_simGuardHide, g_simGuardPass, g_simLayerButtons; extern bool g_simLayerPad; }
 static int padKeysRun(int phase) {
     simGameInView() = reinterpret_cast<FARPROC>(&simGameInViewFn);
     Ent pl; pl.model = PLAYER_KEY; pl.x = 100; pl.y = 200; pl.z = 30; pl.h = 0.f; W[PLAYER] = pl;
@@ -4167,6 +4199,36 @@ static int padKeysRun(int phase) {
     combo(kLB, kDown); frames(3);
     CHECK(!noclip::active(), "menu open: LB + Down doesn't switch Noclip on");
     selectRow("Noclip", 40);
+    // 0.13.1 (#252, #260): a key Windows reads as held when nobody holds it doesn't run the menu away.
+    {
+        size_t n1 = g_notes.size();
+        g_pending.push_back({VK_DOWN, true}); frames(9 * 60);  // Down held (or stuck) for 9 s
+        const std::string a = selectedRow(); frames(60);
+        CHECK(selectedRow() == a, "Down held for 9 s: the menu stopped repeating it after 8 s (on %s, then %s)", a.c_str(), selectedRow().c_str());
+        CHECK(notedSince("Down reads as held", n1), "and a notification names Down");
+        g_pending.push_back({VK_DOWN, false}); frame();
+        tap(VK_DOWN);
+        CHECK(selectedRow() != a, "let go: Down steps again (on %s)", selectedRow().c_str());
+        selectRow("Noclip", 400);
+        tap(VK_F7); frames(5);
+        CHECK(!ui::isOpen(), "the menu closed (F7)");
+        g_pending.push_back({VK_NUMPAD2, true}); frames(5);  // Num 2 stuck down before the menu opens (#252: Num 6)
+        n1 = g_notes.size();
+        tap(VK_F7); frames(30);
+        CHECK(ui::isOpen(), "the menu open again, Num 2 still read as held");
+        const std::string c = selectedRow();
+        CHECK(c == "Noclip", "on the row it was left on (%s)", c.c_str());
+        frames(4 * 60);
+        CHECK(selectedRow() == c, "Num 2 held since before the menu opened: the menu doesn't move (on %s)", selectedRow().c_str());
+        CHECK(notedSince("Num 2 reads as held", n1), "and after 3 s a notification names Num 2");
+        tap(VK_DOWN);
+        CHECK(selectedRow() != c, "Down still works meanwhile");
+        selectRow("Noclip", 400);
+        g_pending.push_back({VK_NUMPAD2, false}); frame();
+        tap(VK_NUMPAD2);
+        CHECK(selectedRow() != c, "Num 2 let go: it's the menu's again (on %s)", selectedRow().c_str());
+        selectRow("Noclip", 400);
+    }
     // Refused: a pair another hotkey has, the menu's, ViceMenu's; a single button; B alone cancels.
     CHECK(selectRow("Ghost Observer", 40), "Ghost Observer");
     n0 = g_notes.size(); tap(VK_RETURN); combo(kLB, kDown);
@@ -4216,6 +4278,43 @@ static int padKeysRun(int phase) {
     g_simPadButtons = kLB; frames(4); g_simPadButtons = kLB | kDown; frames(3); g_simPadButtons = 0; frames(5);
     CHECK(noclip::active(), "LB then Down within the window: the combo, Noclip on");
     CHECK(!(pads::g_simGuardPass & (kLB | kDown)), "and the game got neither button");
+    // 0.13.1 (#258): the layer's stand-in pad (larp's keyboard): a guarded button only the layer has is handed on.
+    combo(kLB, kDown); frames(20);
+    CHECK(!noclip::active(), "Noclip off again");
+    pads::g_simLayerPad = true;
+    pads::g_simLayerButtons = kRB; frames(1);
+    CHECK(!(pads::g_simGuardPass & kRB), "the keyboard's RB (the layer's, not the pad's): kept for a moment");
+    frames(5);
+    CHECK(pads::g_simGuardPass & kRB, "then handed on while it's held, not lost (pass %X)", pads::g_simGuardPass);
+    pads::g_simLayerButtons = 0; frames(1);
+    CHECK(!(pads::g_simGuardPass & kRB), "let go: no longer handed on");
+    frames(20);
+    pads::g_simLayerButtons = kDown; frames(1); pads::g_simLayerButtons = 0; frames(1);
+    CHECK(pads::g_simGuardPass & kDown, "a quick keyboard tap is handed on as a tap");
+    frames(20);
+    g_simPadButtons = kLB; pads::g_simLayerButtons = kLB; frames(2);  // the pad's own press, the layer seeing it too
+    CHECK(!(pads::g_simGuardPass & kLB), "a pad press the layer also sees: still the guard's, not handed on");
+    g_simPadButtons = 0; frames(1); pads::g_simLayerButtons = 0; frames(1);  // the layer lets go a frame later
+    frames(2);
+    CHECK(!noclip::active(), "nothing opened");
+    g_simPadButtons = kLB; pads::g_simLayerButtons = kLB; frames(4); g_simPadButtons = pads::g_simLayerButtons = kLB | kDown;
+    frames(3); g_simPadButtons = 0; frames(1);
+    CHECK(!(pads::g_simGuardPass & (kLB | kDown)), "a combo let go on the pad before the layer: not handed on as a tap");
+    pads::g_simLayerButtons = 0; frames(5);
+    CHECK(noclip::active() && !(pads::g_simGuardPass & (kLB | kDown)), "and it's still the combo (Noclip on), the game got neither");
+    // 0.13.1 (#251): a guarded button pressed with one it makes no combo with is the game's two-button press: at once.
+    frames(20);
+    const WORD kX = 0x4000;
+    g_simPadButtons = kRB | kX; frames(1);
+    CHECK(pads::g_simGuardPass & kRB, "RB pressed with X (no combo): the game gets RB at once (pass %X)", pads::g_simGuardPass);
+    g_simPadButtons = 0; frames(10);
+    g_simPadButtons = kLB; frames(1);
+    CHECK(!(pads::g_simGuardPass & kLB), "LB alone: still kept while it could be a combo");
+    g_simPadButtons = kLB | kX; frames(1);
+    CHECK(pads::g_simGuardPass & kLB, "X pressed while LB waits: LB is the game's now (pass %X)", pads::g_simGuardPass);
+    g_simPadButtons = 0; frames(10);
+    CHECK(noclip::active(), "and neither ran a combo");
+    pads::g_simLayerPad = false; pads::g_simLayerButtons = 0;
     combo(kLB, kDown); frames(5);
     { const std::string ini = readIni();
       CHECK(ini.find("noclip_pad=LB+Down") != std::string::npos && ini.find("menu_pad=LB+RB") != std::string::npos &&
@@ -4965,6 +5064,32 @@ int main() {
                 CHECK(jeans && bare && has("pants") == 1 && glued == 0 && loggedSince("in one build", tj) == 1,
                       "undressed, then pants on: one build of the game's (the body hidden under them), not glued on (%s)", metaped::list(metaped::simLook).c_str());
                 CHECK(!has("shirts") && !has("hats"), "and only the pants: the rest stays off, as you left it (%s)", metaped::list(metaped::simLook).c_str());
+                {   // 0.13.1 ("Can't remove Lucia's clothes"): the game puts the pants straight back after Take Off Everything,
+                    // from the outfit it keeps for him, until that outfit is written without them
+                    const int k0 = g_simKeptOutfits;
+                    g_simFrameHook = [&] {
+                        if (g_simKeptOutfits == k0 && !has("pants")) {
+                            metaped::simDefs.resize(metaped::simLook.size());
+                            metaped::simLook.push_back(joaat("pants")); metaped::simDefs.push_back(jeans);
+                        }
+                    };
+                    const double tk = g_simTime;
+                    wardrobe::testTakeAll();
+                    for (int i = 0; i < 900 && (jobs::busy() || i < 5); ++i) frame();
+                    frames(120);
+                    CHECK(!has("pants") && g_simKeptOutfits > k0 && loggedSince("categories the game put back [pants]", tk) == 1 &&
+                              loggedSince("0 of 1 still back", tk) == 1,
+                          "0.13.1: pants the game keeps putting back: off for good, the kept outfit written without them (%s)", metaped::list(metaped::simLook).c_str());
+                    g_simFrameHook = nullptr;
+                    const int k1 = g_simKeptOutfits;
+                    wardrobe::testPutBack();
+                    for (int i = 0; i < 900 && (jobs::busy() || i < 5); ++i) frame();
+                    CHECK(g_simKeptOutfits > k1, "0.13.1: Put Clothes Back dresses him and writes the dressed look as his kept outfit (%s)",
+                          metaped::list(metaped::simLook).c_str());
+                    wardrobe::testTakeAll();
+                    for (int i = 0; i < 900 && (jobs::busy() || i < 5); ++i) frame();
+                    wardrobe::testWear(jeans); frames(900);  // as the next check found him
+                }
                 wardrobe::testWear(shirt); frames(900);  // dressed again for what follows
             }
             const double t1 = g_simTime;
@@ -5397,16 +5522,137 @@ int main() {
                   "Wear Their Look: Jason wears Cal's look 1 (his head and body), and is still Jason (%s)", why.c_str());
             CHECK(wearlook::status().find("Jason as") != std::string::npos && countCalls("_0x0AB768C90340657C", 0) >= 0, "the page says whose look Jason wears (%s)",
                   wearlook::status().c_str());
-            // the Wardrobe is paused while a look is worn (its change would be undone)
-            m = g_notes.size();
+            // 0.13.1: the Wardrobe changes the look itself (a piece put on over it), not Jason's wardrobe, and the change
+            // is kept with the look
+            auto wlIni = [&](const char* key) {
+                FILE* f = fopen((g_root + "mods/Kerosene/wear_look.ini").c_str(), "r"); char line[2048]; std::string v;
+                while (f && fgets(line, sizeof line, f)) { std::string l(line); if (l.rfind(std::string(key) + "=", 0) == 0) { v = l.substr(strlen(key) + 1); while (!v.empty() && (v.back() == '\n' || v.back() == '\r')) v.pop_back(); } }
+                if (f) fclose(f);
+                return v;
+            };
+            auto hex8 = [](uint32_t v) { char b[16]; snprintf(b, sizeof b, "%08X", v); return std::string(b); };
+            auto onNow = [](uint32_t item) { return std::count(metaped::simDefs.begin(), metaped::simDefs.end(), uint64_t(item)) > 0; };
+            // 0.13.1: clothes that cover the body go over a look, and the look is built again as a whole after (the game hides the
+            // body under the clothes it builds a look with): the piece stays, is kept with the look, the head stays
+            const uint32_t over = simcat::pick("Glasses", 1);
+            g_pieceCat[over] = joaat("shades");
             const bool teeWorn = g_inv[5].worn;
-            wardrobe::testWear(tee2); frames(200);
-            CHECK(notedSince("is wearing", m) && g_inv[5].worn == teeWorn, "a Wardrobe change while wearing a look: refused with a reason, the wardrobe unchanged");
-            // the game dresses Jason again (a safe house): the look goes back on by itself
+            m = g_notes.size();
+            const int rb0 = metaped::simRebuilds;
+            double tb = g_simTime;
+            wardrobe::testWear(tee2);
+            for (int i = 0; i < 900 && (jobs::busy() || i < 5); ++i) frame();
+            frames(30);
+            CHECK(onNow(tee2) && headIs(calHead) && metaped::simRebuilds == rb0 + 1 && wlIni("jason_add").find(hex8(tee2)) != std::string::npos &&
+                      loggedSince("the look built again as a whole", tb) == 1 && !notedSince("can't be built", m) && g_inv[5].worn == teeWorn,
+                  "0.13.1: a T-shirt over a look: on, the look built again as a whole once, kept with it (jason_add=%s), Jason's wardrobe unchanged", wlIni("jason_add").c_str());
+            // a build that drops a piece: the look as the game makes it, the clothes dropped, and it says so
+            metaped::simRebuild = [&](const Ped&) { setPiece("skirts", shorts, false); return true; };
+            m = g_notes.size();
+            tb = g_simTime;
+            wardrobe::testWear(shorts);
+            for (int i = 0; i < 900 && (jobs::busy() || i < 5); ++i) frame();
+            frames(30);
+            metaped::simRebuild = nullptr;
+            CHECK(notedSince("can't be built into this look", m) && !onNow(shorts) && headIs(calHead) && wlIni("jason_add").find(hex8(shorts)) == std::string::npos &&
+                      loggedSince("wouldn't build with that change", tb) == 1,
+                  "0.13.1: a build that drops the piece: the look back as the game makes it, the clothes dropped, with a reason (jason_add=%s)", wlIni("jason_add").c_str());
+            setPiece("alttshirts", tee2, false);  // the sim's whole look keeps what is on; the game's replaces it
+            m = g_notes.size();
+            wardrobe::testWear(over);
+            for (int i = 0; i < 900 && (jobs::busy() || i < 5); ++i) frame();
+            frames(30);
+            CHECK(!notedSince("is wearing", m) && g_inv[5].worn == teeWorn && onNow(over) && headIs(calHead) && wlIni("jason_add").find(hex8(over)) == 0,
+                  "0.13.1: a Wardrobe piece while wearing a look: on the look, kept with it (jason_add=%s), Jason's wardrobe unchanged", wlIni("jason_add").c_str());
+            // the game dresses Jason again (a safe house): the look goes back on by itself, and the piece with it
             double t0 = g_simTime;
             setHead(ownHead);
+            setPiece("shades", over, false);
             frames(60 * 10);
-            CHECK(headIs(calHead) && loggedSince("put back", t0) == 1, "the game put Jason's own look back: Cal's look is back on within seconds, once");
+            for (int i = 0; i < 900 && jobs::busy(); ++i) frame();
+            CHECK(headIs(calHead) && onNow(over) && loggedSince("put back", t0) == 1 && loggedSince("changes to the look on again: 1 put on", t0) == 1,
+                  "the game put Jason's own look back: Cal's look is back on within seconds, once, with the piece put on over it");
+            // taken off again: no longer kept
+            wardrobe::testRemove(over);
+            for (int i = 0; i < 900 && (jobs::busy() || i < 5); ++i) frame();
+            CHECK(!onNow(over) && wlIni("jason_add").empty() && headIs(calHead), "0.13.1: the piece taken off the look again: not kept (jason_add empty)");
+            {   // 0.13.1: NPC Inspector > Clothing > Wear Their Clothes while in a look: the look and the ped stay, nobody is put back in
+                // their own clothes first; their pieces go over the look (the sim's pieces are one look for every ped: nothing differs)
+                const uint64_t npcE = newEnt(0, mkey("a_m_y_beach_01"), 15.f, 20.f, 5.f, 0.f);
+                Ped qn; qn.a = npcE; qn.b = 0xBEEF;
+                const double tw = g_simTime; m = g_notes.size();
+                wardrobe::testWearTheirs(qn);
+                for (int i = 0; i < 900 && (jobs::busy() || i < 5); ++i) frame();
+                frames(30);
+                CHECK(headIs(calHead) && loggedSince("over the look of", tw) == 1 && loggedSince("put back", tw) == 0 && notedSince("clothes", m),
+                      "Wear Their Clothes in a look: Cal's look stays on, their clothes go over it, no trip through Jason's own clothes");
+            }
+            // a piece of the look itself taken off (Cal's chain): kept off, and still off after the look goes on again
+            wardrobe::testStoryLiveOff(calChain);
+            for (int i = 0; i < 900 && (jobs::busy() || i < 5); ++i) frame();
+            t0 = g_simTime;
+            setHead(ownHead);
+            frames(60 * 10);
+            for (int i = 0; i < 900 && jobs::busy(); ++i) frame();
+            CHECK(headIs(calHead) && !onNow(calChain) && wlIni("jason_off") == hex8(calChain) && loggedSince("put back", t0) == 1,
+                  "0.13.1: the look's own chain taken off: kept off when the look goes back on (jason_off=%s)", wlIni("jason_off").c_str());
+            {   // 0.13.1 (in game, 16 Dec): taking a piece off the look let the game fill its place from Jason's own record,
+                // and his own head came back with it: the look goes on again with nothing taken off it
+                g_simFrameHook = [&] { if (headIs(calHead) && !onNow(calChain)) setHead(ownHead); };
+                t0 = g_simTime;
+                setHead(ownHead);
+                frames(60 * 10);
+                for (int i = 0; i < 900 && jobs::busy(); ++i) frame();
+                g_simFrameHook = nullptr;
+                CHECK(headIs(calHead) && onNow(calChain) && loggedSince("went with your changes", t0) >= 1,
+                      "0.13.1: a change that lets the game put his own head back: the look on again, nothing taken off it");
+                frames(60 * 6);
+            }
+            // Put Clothes Back: the look as the game makes it, the changes dropped
+            m = g_notes.size();
+            wardrobe::testPutBack();
+            for (int i = 0; i < 900 && (jobs::busy() || i < 5); ++i) frame();
+            CHECK(headIs(calHead) && onNow(calChain) && wlIni("jason_off").empty() && notedSince("back in", m),
+                  "0.13.1: Put Clothes Back in a look: the look as the game makes it, your changes dropped");
+            // on again for the load below: the piece comes back with the look in a new session
+            wardrobe::testWear(over);
+            for (int i = 0; i < 900 && (jobs::busy() || i < 5); ++i) frame();
+            {   // 0.13.1 (#238 by xFireFox27): a mask picked on the game's weapon wheel while the look is on. The game dresses him
+                // in his own outfit with the mask (his head back): the look goes back on with the mask, kept with the look; then
+                // "no mask" on the wheel: the game dresses him without it, and it comes off the look too.
+                const uint32_t wheelMask = 0x0BADF00Du;
+                g_pieceCat[wheelMask] = joaat("masks");
+                frames(60 * 61);  // a fresh minute for the put-backs
+                for (int i = 0; i < 900 && jobs::busy(); ++i) frame();
+                const double tw = g_simTime;
+                setHead(ownHead);
+                setPiece("masks", wheelMask, true);
+                frames(60 * 6);
+                for (int i = 0; i < 900 && jobs::busy(); ++i) frame();
+                CHECK(headIs(calHead) && onNow(wheelMask) && onNow(over) && wlIni("jason_add").find(hex8(wheelMask)) != std::string::npos &&
+                          loggedSince("picked in the game", tw) == 1,
+                      "#238: a mask from the weapon wheel: Cal's look back on with the mask, kept with the look (jason_add=%s)", wlIni("jason_add").c_str());
+                const double tn = g_simTime;
+                setHead(ownHead);
+                setPiece("masks", wheelMask, false);
+                frames(60 * 6);
+                for (int i = 0; i < 900 && jobs::busy(); ++i) frame();
+                CHECK(headIs(calHead) && !onNow(wheelMask) && onNow(over) && wlIni("jason_add").find(hex8(wheelMask)) == std::string::npos &&
+                          loggedSince("picked in the game", tn) == 1,
+                      "#238: no mask on the wheel: the look back on without it, and it's off the look's changes (jason_add=%s)", wlIni("jason_add").c_str());
+                // the game dressing him in a whole other outfit (many pieces): not taken as picked
+                const double to = g_simTime;
+                setHead(ownHead);
+                const uint32_t many[] = {0x0BAD0001u, 0x0BAD0002u, 0x0BAD0003u, 0x0BAD0004u, 0x0BAD0005u, 0x0BAD0006u, 0x0BAD0007u};
+                for (uint32_t x : many) { g_pieceCat[x] = joaat("masks"); setPiece("masks", x, true); }
+                frames(60 * 6);
+                for (int i = 0; i < 900 && jobs::busy(); ++i) frame();
+                CHECK(headIs(calHead) && loggedSince("not taken as picked", to) == 1 && wlIni("jason_add").find(hex8(many[0])) == std::string::npos,
+                      "#238: a whole outfit put on by the game (7 pieces): the look back on, nothing taken as picked");
+                for (uint32_t x : many) setPiece("masks", x, false);
+                frames(60 * 61);
+                for (int i = 0; i < 900 && jobs::busy(); ++i) frame();
+            }
             // a mission keeps its outfit on him: the watcher stops after 10 put-backs in a minute, and says so
             m = g_notes.size();
             g_simFrameHook = [&] { if (headIs(calHead)) setHead(ownHead); };
@@ -5422,7 +5668,10 @@ int main() {
             setHead(ownHead);
             t0 = g_simTime;
             frames(60 * 8);
-            CHECK(headIs(calHead) && wearlook::model() == cal, "after a load: Cal's look comes back on its own (wear_look.ini)");
+            for (int i = 0; i < 900 && jobs::busy(); ++i) frame();
+            CHECK(headIs(calHead) && wearlook::model() == cal && onNow(over), "after a load: Cal's look comes back on its own (wear_look.ini), with the piece you put on over it");
+            wardrobe::testRemove(over);  // the tests below start from the look as the game makes it
+            for (int i = 0; i < 900 && (jobs::busy() || i < 5); ++i) frame();
             // Revert: his own look, then his wardrobe's clothes
             m = g_notes.size();
             const double t0r = g_simTime;
@@ -5546,6 +5795,36 @@ int main() {
                 CHECK(g_camsMade > cams0 && g_cams.empty() && !g_renderScript,
                       "the view is held by a script camera while Jason is built afresh (no jump to where the game spawns him), and released after (%d made)",
                       g_camsMade - cams0);
+                {   // 0.13.1, in game: Restore Original Character left Jason without his T-shirt and with his body showing through
+                    // his trousers. The game dressed him in the outfit it keeps for him (its own T-shirt), the way back put his own
+                    // back on, the game put its own in its place again, that came off in the next pass and his own was never tried
+                    // again; and the pieces put back one by one were never built into a whole look (what the body hides).
+                    uint32_t mine = 0;
+                    for (uint64_t x : asBefore) if (g_pieceCat.count(uint32_t(x)) && g_pieceCat[uint32_t(x)] == joaat("tshirts")) mine = uint32_t(x);
+                    if (!mine) for (uint64_t x : asBefore) if (g_pieceCat.count(uint32_t(x))) { mine = uint32_t(x); break; }
+                    const uint32_t gameTee = 0xAFEC22C6u;
+                    if (mine) g_pieceCat[gameTee] = g_pieceCat[mine];
+                    jobs::post("wear", [&] { ok = wearlook::start(cal, 1, &why) == 1; });
+                    for (int i = 0; i < 900 && (jobs::busy() || i < 5); ++i) frame();
+                    CHECK(ok && headIs(calHead), "(Cal's look on again, for the T-shirt test)");
+                    int filled = 0, swapped = 0;
+                    auto swapIn = [&] { for (auto& d : metaped::simDefs) if (d == mine) { d = gameTee; return true; } return false; };
+                    const auto dressWas = metaped::simDress;
+                    metaped::simDress = [&](const std::vector<uint32_t>& items) { if (dressWas) dressWas(items); if (!filled && swapIn()) ++filled; };
+                    g_simOnWear = [&](uint32_t item) { if (item == mine && !swapped && swapIn()) ++swapped; };
+                    const int builds0 = metaped::simRebuilds;
+                    const double tt = g_simTime;
+                    m = g_notes.size();
+                    CHECK(pressRestore(), "way back (the T-shirt the game puts back): Restore Original Character");
+                    frames(60 * 3);
+                    metaped::simDress = dressWas;
+                    g_simOnWear = nullptr;
+                    CHECK(mine && swapped == 1 && itemsNow() == asBefore && notedSince("You're yourself again", m) && !notedSince("keeps dressing", m),
+                          "his own T-shirt goes back on after the game put its own in its place (dressed %d, swapped %d): %s / before %s",
+                          filled, swapped, listOf(itemsNow()).c_str(), listOf(asBefore).c_str());
+                    CHECK(metaped::simRebuilds > builds0 && loggedSince("built again as a whole after pieces changed one by one", tt) == 1,
+                          "and with pieces put back one by one, he's built again as a whole (the body hidden under his clothes)");
+                }
                 // Later (a safe house, a load of a save made in the look): the game dresses him in Cal's look on its own.
                 t1 = g_simTime;
                 setHead(calHead);
@@ -5977,6 +6256,106 @@ int main() {
                 *wearlook::match() = true;
                 W[0x8899].deleted = true; W.erase(0x8899);
             }
+
+            {   // #177 (Rypie109): stuck as Lucia. Swapped to Lucia, then Model Changer's "Become Jason" made a copy of Jason's
+                // model that the game still took for Lucia (Become Them), or put Jason's look on Lucia (Wear Their Look). #187
+                // (HACKDATESECK): Jason -> Lucia -> Mandy in the Model Changer. elijah (Discord): 30 -> 10-15 FPS after changing
+                // models, and not back up: what's left after a run of model changes is checked against before.
+                printf("== #177: stuck as Lucia: Become Jason is the swap; #187; nothing left behind by model changes\n");
+                auto waitJobs = [&] { for (int i = 0; i < 1800 && (jobs::busy() || i < 5); ++i) frame(); frames(30); };
+                auto perFrame = [&](int n) { const size_t c0 = g_calls.size(); frames(n); return double(g_calls.size() - c0) / n; };
+                auto peds = [&] { int n = 0; for (auto& [h, e] : W) n += !e.deleted && e.kind == 0; return n; };
+                auto home = [&] {  // the menu open on the Main Menu
+                    if (ui::isOpen()) ui::close();
+                    frames(3);
+                    ui::open(); frames(5);
+                    for (int i = 0; i < 8 && !selectRow("Player", 40); ++i) { tap(VK_BACK); frames(3); if (!ui::isOpen()) { ui::open(); frames(5); } }
+                };
+                auto becomeRow = [&](const char* row) {  // Player > Model Changer > Story Characters > row
+                    home();
+                    const bool ok = open("Player") && open("Model Changer") && open("Story Characters") && selectRow(row, 60);
+                    if (ok) tap(VK_RETURN);
+                    waitJobs();
+                    if (ui::isOpen()) ui::close();
+                    frames(3);
+                    return ok;
+                };
+                auto stuckCopy = [&] {  // the state #177 was left in: a copy of Jason's model, Lucia to the game
+                    jobs::post("stuck", [] { game::setPlayerModel(mkey("cs_jason_test")); });
+                    waitJobs();
+                };
+                if (ui::isOpen()) ui::close();
+                frames(3);
+                Ent lucia; lucia.kind = 0; lucia.model = PLAYER_KEY;  // her own body (player_story000_00 in game)
+                lucia.x = W[0x8888].x + 300.f; lucia.y = W[0x8888].y; lucia.z = W[0x8888].z;
+                W[0x8899] = lucia;
+                g_simLuciaSpawns = true;
+                const double base = perFrame(600);
+                const int peds0 = peds();
+                const int modeWas = *wearlook::mode();
+                for (int mode : {1, 0}) {
+                    *wearlook::mode() = mode;
+                    player::testSwap(); waitJobs();
+                    CHECK(g_playerPed == 0x8899 && game::lead() == 0, "#177 (%s): Swap Character: Lucia", mode ? "Become Them" : "Wear Their Look");
+                    size_t m = g_notes.size();
+                    CHECK(becomeRow("Become Jason") && g_playerPed == 0x8888 && game::lead() == 1 && !game::transformed() && game::leadOfModel(wearlook::model()) < 0 &&
+                              notedSince("You're Jason now", m) && !notedSince("You are now Jason", m),
+                          "#177 (%s): as Lucia, Story Characters > Become Jason swaps to Jason himself, not a copy of his model or his look on Lucia",
+                          mode ? "Become Them" : "Wear Their Look");
+                    m = g_notes.size();
+                    CHECK(becomeRow("Become Jason") && g_playerPed == 0x8888 && notedSince("You're already Jason", m), "#177: Become Jason as Jason: already him");
+                }
+                // The state a reporter is already in: a copy of Jason's model that the game takes for Lucia
+                *wearlook::mode() = 1;
+                player::testSwap(); waitJobs();
+                stuckCopy();
+                CHECK(game::transformed() && game::lead() < 0, "#177: the stuck state: a copy of Jason's model, the game's Lucia");
+                size_t m = g_notes.size();
+                CHECK(becomeRow("Become Jason") && g_playerPed == 0x8888 && game::lead() == 1 && !game::transformed() && notedSince("You're Jason now", m),
+                      "#177: from that copy, Become Jason: back to Lucia, then the swap to Jason");
+                player::testSwap(); waitJobs();
+                stuckCopy();
+                m = g_notes.size();
+                player::testSwap(); waitJobs();
+                CHECK(g_playerPed == 0x8888 && game::lead() == 1 && !game::transformed() && notedSince("You're Jason now", m) && !notedSince("Restore Original Character first", m),
+                      "#177: from that copy, Swap Character: back to Lucia, then Jason (it used to say Restore Original Character first)");
+                // Choose a Model with a lead's own body: the same swap
+                player::testSwap(); waitJobs();
+                m = g_notes.size();
+                jobs::post("pick", [] { peds::testBecome(mkey("cs_jason_test"), "Jason", 0); }); waitJobs();
+                CHECK(g_playerPed == 0x8888 && !game::transformed() && notedSince("You're Jason now", m), "#177: as Lucia, Choose a Model > Jason's own model: the swap too");
+                // #187: Jason -> Lucia -> Mandy, Wear Their Look
+                *wearlook::mode() = 0;
+                jobs::post("pick", [] { peds::testBecome(PLAYER_KEY, "Lucia", 0); }); waitJobs();
+                CHECK(g_playerPed == 0x8899 && game::lead() == 0 && !game::transformed(), "#187: Jason picks Lucia's model: he swaps to Lucia herself");
+                jobs::post("pick", [] { peds::testBecome(mkey("cs_mandy"), "Mandy", 0); }); waitJobs();
+                CHECK(g_playerPed == 0x8899 && wearlook::model() == mkey("cs_mandy"), "#187: then Mandy: Lucia wears Mandy's look (%s)", wearlook::status().c_str());
+                wearlook::revert(); waitJobs();
+                if (g_playerPed != 0x8888) { player::testSwap(); waitJobs(); }
+                // elijah: a run of model changes and back leaves nothing running or standing in the world
+                *wearlook::mode() = 1;
+                int changes = 0;
+                for (const char* mdl : {"cs_mandy", "cs_cal", "cs_nolooks_test", "cs_mandy", "cs_cal"}) {
+                    jobs::post("pick", [mdl] { peds::testBecome(mkey(mdl), mdl, 0); }); waitJobs();
+                    changes += game::transformed();
+                }
+                peds::testRestore(); waitJobs();
+                const double after = perFrame(600);
+                CHECK(changes == 5 && g_playerPed == 0x8888 && !game::transformed() && after <= base + 1.0 && peds() == peds0,
+                      "elijah: after 5 model changes and Restore, Kerosene's per-frame work is what it was (%.1f natives a frame, %.1f before) and no ped is left (%d, %d before)",
+                      after, base, peds(), peds0);
+                if (g_playerPed != 0x8888) { player::testSwap(); waitJobs(); }
+                // as the tests after this one expect it: Jason in Cal's look (Wear Their Look), the menu open
+                const uint64_t calKey = mkey("cs_cal");
+                *wearlook::mode() = 0;
+                jobs::post("pick", [calKey] { peds::testBecome(calKey, "Cal", 0); }); waitJobs();
+                *wearlook::mode() = modeWas;
+                CHECK(g_playerPed == 0x8888 && wearlook::model() == calKey, "#177: Jason in Cal's look again after the test");
+                ui::open(); frames(5);
+                g_simLuciaSpawns = false;
+                W[0x8899].deleted = true; W.erase(0x8899);
+            }
+            if (getenv("KEROSENE_SIM_STOP177")) { printf("\n%d passed, %d failed (stopped after #177)\n", g_pass, g_fail); return g_fail ? 1 : 0; }
             // the rows: the choice on the Model Changer page, and the Wear Their Look page with what's worn
             for (int i = 0; i < 6; ++i) tap(VK_BACK);
             frames(3);
@@ -6140,6 +6519,138 @@ int main() {
                 CHECK(headIs(ownHead) && hasItem(bodyTop) && !notedSince("already your own character", m0),
                       "failsafe: Restore Original Character on an invisible Jason repairs him instead of \"already your own character\" (%s)",
                       metaped::list(metaped::simLook).c_str());
+                {   // 0.13.1: Repair Automatically, the outfits the game holds written after a repair, and the save guard
+                    // (the invisible / faceless Lucia after a restart, 0.12.1 and 0.13.0: ViceHook-1.log and ViceHook-2.log).
+                    printf("== 0.13.1 repair automatically, kept for the save, the saves wait\n");
+                    for (int i = 0; i < 1500 && jobs::busy(); ++i) frame();
+                    // A new session that starts without his head and body (a save made in another look); his point is in the file.
+                    failsafe::testReset();
+                    failsafe::testAuto(true);
+                    invisible();
+                    double ta = g_simTime;
+                    m0 = g_notes.size();
+                    const int kept0 = countCalls("_0xFE3B247C095DE5E5");
+                    frames(60 * 9);
+                    CHECK(!headIs(ownHead) && loggedSince("repairing them now", ta) == 0 && loggedSince("failsafe: Jason has no head and no body: repaired in 8 s", ta) == 1,
+                          "auto repair: found and logged, but nothing done in the first seconds (the game may still be dressing him)");
+                    for (int i = 0; i < 60 * 30 && !(headIs(ownHead) && hasItem(bodyTop)); ++i) frame();
+                    for (int i = 0; i < 3000 && (jobs::busy() || i < 5); ++i) frame();
+                    CHECK(headIs(ownHead) && hasItem(bodyTop) && hasItem(bodyBottom) && loggedSince("repairing them now (Repair Automatically)", ta) == 1 &&
+                              notedSince("Kerosene put them back as at", m0) && !notedSince("Restore Character", m0),
+                          "auto repair: a session that starts invisible is put right with no button (%s)", metaped::list(metaped::simLook).c_str());
+                    CHECK(countCalls("_0xFE3B247C095DE5E5") - kept0 == 2 && loggedSince("look kept as the outfits the game holds for Jason: outfit", ta) == 1 &&
+                              notedSince("Your next save keeps it", m0),
+                          "auto repair: and his whole look written as the outfits the game holds for him (the mirror's natives, #159): the next save holds it");
+                    // Twice more: one more repair, then Kerosene stops (twice in 10 minutes) and says so once.
+                    invisible();
+                    for (int i = 0; i < 60 * 30 && !(headIs(ownHead) && hasItem(bodyTop)); ++i) frame();
+                    for (int i = 0; i < 3000 && (jobs::busy() || i < 5); ++i) frame();
+                    CHECK(headIs(ownHead) && loggedSince("repairing them now", ta) == 2, "auto repair: a second time");
+                    invisible();
+                    m0 = g_notes.size();
+                    frames(60 * 20);
+                    CHECK(!headIs(ownHead) && loggedSince("repairing them now", ta) == 2 && notedSince("keeps losing their head or body", m0),
+                          "auto repair: a third time in 10 minutes isn't done, and that's said once");
+                    whole();
+                    frames(60 * 3);
+                    // A suit (costume: an animal suit, coveralls) with the body layers gone under it is whole: never
+                    // "repaired" out of it. His head off under it is still a missing head.
+                    failsafe::testAuto(true);
+                    setPiece("costume", 0x7E00AAAAu, true);
+                    dropCat("basetops"); dropCat("basebottoms");
+                    double tc = g_simTime;
+                    frames(60 * 15);
+                    CHECK(loggedSince("repairing them now", tc) == 0 && hasItem(0x7E00AAAAu),
+                          "auto repair: in a suit with no body layers under it, he's whole: nothing done");
+                    dropCat("heads");
+                    tc = g_simTime;
+                    frames(60 * 15);
+                    CHECK(loggedSince("repairing them now", tc) == 1, "auto repair: in a suit with his head gone: repaired");
+                    for (int i = 0; i < 3000 && (jobs::busy() || i < 5); ++i) frame();
+                    setPiece("costume", 0x7E00AAAAu, false);
+                    whole();
+                    frames(60 * 3);
+                    // Wear Their Look on, and the look broken by the game (a mask after a load): repaired, and his look back on after.
+                    looks::simDress = dressKeep;
+                    failsafe::testAuto(true);
+                    jobs::post("wear", [&] { ok = wearlook::start(cal, 1, &why) == 1; });
+                    for (int i = 0; i < 900 && (jobs::busy() || i < 5); ++i) frame();
+                    CHECK(ok && wearlook::active() && headIs(calHead), "auto repair: Jason wears Cal's look (%s)", why.c_str());
+                    looks::simDress = [](const Ped&, int) {};  // the look won't show again (the game's broken outfit wins)
+                    invisible();
+                    ta = g_simTime;
+                    for (int i = 0; i < 60 * 40 && loggedSince("repairing them now", ta) == 0; ++i) frame();
+                    for (int i = 0; i < 3000 && (jobs::busy() || i < 5); ++i) frame();
+                    CHECK(loggedSince("repairing them now (Repair Automatically), the look of Wear Their Look back on after", ta) == 1 &&
+                              loggedSince("wear look: Jason's look", ta) >= 1 && loggedSince("on again after the repair", ta) == 1 && (wearlook::onMask() & 2),
+                          "auto repair: with a look on, he's restored and his look stays chosen (mask %d)", wearlook::onMask());
+                    looks::simDress = dressKeep;
+                    for (int i = 0; i < 60 * 12 && !headIs(calHead); ++i) frame();
+                    for (int i = 0; i < 900 && jobs::busy(); ++i) frame();
+                    CHECK(wearlook::active() && headIs(calHead), "auto repair: and Cal's look goes back on by itself");
+                    // The save guard: ViceHook's hold handed in. With the look on, the saves wait; one that comes goes ahead at
+                    // once with the outfit the game made for the look out of what it holds, and that outfit is back after.
+                    simVhExports()["holdGameSaves"] = reinterpret_cast<FARPROC>(&simHoldGameSaves);
+                    simVhExports()["autosaveRunning"] = reinterpret_cast<FARPROC>(&simAutosaveRunning);
+                    g_simHeld = 0x51181400u;
+                    g_simHolds = g_simSavesMade = 0;
+                    ta = g_simTime;
+                    frames(60 * 6);  // ViceHook's exports are looked for at most every 5 s
+                    CHECK(g_simHolds > 0 && g_simHoldMs > 0 && loggedSince("the game's saves wait while a look of Wear Their Look is on", ta) == 1,
+                          "save guard: with a look on, the game's saves wait (%d holds, %u ms)", g_simHolds, g_simHoldMs);
+                    g_simSaveWaiting = 4;  // the free-roam autosave asks
+                    frames(10);
+                    CHECK(g_simSavesMade == 1 && g_simHeldAtSave == 0 && wearlook::active() && headIs(calHead),
+                          "save guard: the waiting save goes ahead with the outfit made for the look out of it (held %08X at the save), the look still on",
+                          g_simHeldAtSave);
+                    frames(60 * 4);
+                    CHECK(g_simHeld == 0x51181400u && loggedSince("held outfit 51181400 back", ta) == 1,
+                          "save guard: once it's written, the outfit made for the look is held again (%08X)", g_simHeld);
+                    // Revert to Yourself, on the damaged record these tests give him (every build leaves him without a head and
+                    // body): the way back can't put him right, so the saves wait (a save now would keep him broken) until the
+                    // automatic repair has, then go ahead.
+                    wearlook::revert();
+                    for (int i = 0; i < 1500 && (jobs::busy() || i < 5); ++i) frame();
+                    const double tb = g_simTime;
+                    CHECK(!wearlook::anyOn() && !headIs(ownHead) && g_simHoldMs > 0, "save guard: the look off, but the way back left him without a head: the saves still wait");
+                    for (int i = 0; i < 60 * 30 && !(headIs(ownHead) && g_simHoldMs == 0); ++i) frame();
+                    for (int i = 0; i < 3000 && jobs::busy(); ++i) frame();
+                    frames(30);
+                    CHECK(headIs(ownHead) && hasItem(bodyTop) && g_simHoldMs == 0 && loggedSince("repairing them now", tb) == 1 &&
+                              loggedSince("the game's saves go ahead again", tb) == 1,
+                          "save guard: once the repair has put him right, the saves go ahead (%u ms)", g_simHoldMs);
+                    {   // 0.13.1: Hold Saves While a Model (on by default): as a model the saves wait; switched off, they don't
+                        const double tm = g_simTime;
+                        const uint64_t mdl = mkey("cs_cal");
+                        g_pedOk.insert(mdl);
+                        jobs::post("model", [mdl] { game::setPlayerModel(mdl); });
+                        for (int i = 0; i < 1500 && (jobs::busy() || i < 5); ++i) frame();
+                        frames(60);
+                        CHECK(game::transformed() && g_simHoldMs > 0 && loggedSince("the game's saves wait while you're not Jason or Lucia", tm) == 1,
+                              "Hold Saves While a Model (on): as a model the game's saves wait (%u ms)", g_simHoldMs);
+                        failsafe::testHoldModel(false);
+                        frames(30);
+                        CHECK(g_simHoldMs == 0, "Hold Saves While a Model off: the saves go ahead while you're a model (%u ms)", g_simHoldMs);
+                        failsafe::testHoldModel(true);
+                        frames(30);
+                        CHECK(g_simHoldMs > 0, "and on again: they wait (%u ms)", g_simHoldMs);
+                        jobs::post("restore", [] { game::restoreOriginal(); });
+                        for (int i = 0; i < 1500 && (jobs::busy() || i < 5); ++i) frame();
+                        for (int i = 0; i < 60 * 30 && g_simHoldMs != 0; ++i) frame();
+                        for (int i = 0; i < 3000 && jobs::busy(); ++i) frame();
+                        frames(30);
+                        CHECK(!game::transformed() && g_simHoldMs == 0, "back as Jason: the saves go ahead (%u ms)", g_simHoldMs);
+                    }
+                    simVhExports().erase("holdGameSaves");
+                    simVhExports().erase("autosaveRunning");
+                    g_simHeld = 0;
+                    failsafe::testAuto(false);
+                    looks::simDress = [&](const Ped& who, int) {  // as the tests above left it
+                        if (who.a != 0x8888 && who.a != g_playerPed) return;
+                        if (looks::simLastDonor == jasonModel) { ++ownLooks; whole(); }
+                    };
+                    frames(30);
+                }
                 // The page: Player > Model Changer > Restore Character (Failsafe)
                 for (int i = 0; i < 6; ++i) tap(VK_BACK);
                 frames(3);
@@ -6951,6 +7462,24 @@ int main() {
         { const bool w = selectRow("Wearing Now", 40), t = selectRow("Take Off Everything", 40), b = selectRow("Put Clothes Back", 40),
                      o = selectRow("Outfits", 40);
           CHECK(w && t && b && o, "it's the wardrobe page for that ped: Wearing Now (%d), Take Off Everything (%d), Put Clothes Back (%d), Outfits (%d)", w, t, b, o); }
+        {   // 0.13.1: Wearing Now keeps up with the ped: a piece put on or taken off while the page is open shows within a second,
+            // and a piece nothing can take off is listed too, with the person itself counted.
+            CHECK(selectRow("Wearing Now", 40), "Wearing Now");
+            tap(VK_RETURN); frames(5);
+            auto rowHas = [](const char* t) { for (const std::string& l : ui::testRowLabels()) if (l.find(t) != std::string::npos) return true; return false; };
+            const auto base = metaped::simLook; const auto baseDefs = metaped::simDefs;
+            CHECK(rowHas("Wearing") && !rowHas("5A5A0004"), "Wearing Now: who and how many, the piece isn't on yet");
+            g_pieceCat[0x5A5A0004u] = joaat("tshirts"); g_pieceCat[0x5A5A0005u] = joaat("somethingelse");
+            dress({{"heads", 0}, {"hair", 0}, {"basetops", 0}, {"basebottoms", 0}, {"tshirts", 0x5A5A0004u}, {"somethingelse", 0x5A5A0005u}});
+            frames(45);
+            CHECK(rowHas("5A5A0004"), "a piece put on with the page open: it shows by itself, within a second");
+            CHECK(rowHas("5A5A0005") && rowHas("Body"), "a piece nothing can take off is listed too, and the body is counted");
+            dress({{"heads", 0}, {"hair", 0}, {"basetops", 0}, {"basebottoms", 0}});
+            frames(45);
+            CHECK(!rowHas("5A5A0004") && !rowHas("5A5A0005"), "taken off again: gone from the page by itself");
+            metaped::simLook = base; metaped::simDefs = baseDefs;
+            tap(VK_BACK); frames(3);
+        }
         { const double t = g_simTime; CHECK(selectRow("Clothing", 40), "Clothing"); tap(VK_RETURN); frames(5);
           int male = 0; for (auto& c : g_calls) male += c.t >= t && c.name == "IS_PED_MALE";
           CHECK(selectRow("T-Shirts", 80) && male <= 2, "its categories, with the ped's gender asked %d time(s), not once per catalog item", male); }
@@ -6984,6 +7513,16 @@ int main() {
         wardrobe::testPedRestore(q); frames(600);
         CHECK(onPed(jacket) == 1 && onPed(jeans) == 1 && onPed(npcShoes) == 1 && onPed(0x5A5A0004u) == 1 && !onPed(tee) && wardrobe::testPedState(q, 1) == 0 &&
               notedSince("back in its own clothes", n), "Put Clothes Back: its own four pieces back on (with their own keys), Kerosene's T-shirt off (%s)", metaped::list(metaped::simLook).c_str());
+        {   // 0.13.1: NPC Inspector > Clothing > Wear Their Clothes: what the ped has on goes on the character you control
+            // (the sim's pieces are one look for every ped, so this checks the path: the ped's pieces are read, keys left to
+            // be built for your body, the outfit path run, and the page's own guards)
+            size_t nn = g_notes.size(); const double t0 = g_simTime;
+            wardrobe::testWearTheirs(q); frames(600);
+            CHECK(loggedSince("'s clothes:", t0) == 1 && notedSince("clothes", nn), "Wear Their Clothes: the ped's pieces read and put on one by one, and said");
+            nn = g_notes.size();
+            Ped none; wardrobe::testWearTheirs(none); frames(5);
+            CHECK(notedSince("select one first", nn) || notedSince("first", nn), "no ped selected: it says so");
+        }
         {   // 0.12.0: Put Clothes Back with a piece from outside the catalog whose record holds no key (a kit piece the game put
             // on): its key is built the way Extra Pieces builds one, as Wear Outfit's 1:1 list does. It used to stay off.
             const auto look0 = metaped::simLook; const auto defs0 = metaped::simDefs;
@@ -7871,6 +8410,32 @@ int main() {
       std::string w1, w2; int l = twice(g_logs, g_logT, &w1), n = twice(g_notes, g_noteT, &w2);
       CHECK(l == 0, "no log line written twice in one frame (%zu lines; %d twice%s%s)", g_logs.size(), l, l ? ": " : "", w1.c_str());
       CHECK(n == 0, "no notification shown twice in one frame (%zu shown; %d twice%s%s)", g_notes.size(), n, n ? ": " : "", w2.c_str()); }
+
+    {   // 0.13.1: Kerosene's own notifications. Warnings and errors only with Warning & Error Notifications on (off by
+        // default); every one in the log (and the simulator's record) either way; the same one again counted, not stacked.
+        printf("== notifications: warnings off by default, wrapped, counted\n");
+        auto has = [](const std::string& t) { for (const std::string& s : ui::testToasts()) if (s == t) return true; return false; };
+        ui::testWarnings(false);
+        size_t m = g_notes.size(); const double t0 = g_simTime;
+        util::notify("Couldn't spawn %s (ViceHook.log has the reason)", "Seashark");
+        util::notify("Spawned %s", "Seashark");
+        CHECK(!has("Couldn't spawn Seashark (ViceHook.log has the reason)") && has("Spawned Seashark") && notedSince("Couldn't spawn Seashark", m) &&
+                  loggedSince("Couldn't spawn Seashark", t0) == 1,
+              "warnings off (the default): the error isn't on screen but is in the log; the confirmation is shown");
+        CHECK(util::isWarning("Couldn't swap to %s: %s") && util::isWarning("%s isn't available at this point of the story") &&
+                  !util::isWarning("Press Force Mission Fail again within 3 s to confirm") && !util::isWarning("Spawned %s") &&
+                  !util::isWarning("You're %s now. A save keeps you as %s: swap back first if this part of the story is %s's"),
+              "what counts as a warning: failures and refusals, never a confirmation or a prompt");
+        util::notify("Spawned %s", "Seashark");
+        int n = 0; for (const std::string& s : ui::testToasts()) n += s == "Spawned Seashark";
+        CHECK(n == 1, "the same notification again is counted on the one shown, not stacked (%d)", n);
+        ui::testWarnings(true);
+        util::notify("Couldn't spawn %s (ViceHook.log has the reason)", "Seashark");
+        CHECK(has("Couldn't spawn Seashark (ViceHook.log has the reason)"), "Warning & Error Notifications on: the error is shown");
+        frames(60 * 12);
+        CHECK(ui::testToasts().empty(), "they go after their time (%zu left)", ui::testToasts().size());
+        ui::testWarnings(false);
+    }
 
     printf("== addons\n");
     addonsTest(g_pass, g_fail, frames, g_logs, g_notes);

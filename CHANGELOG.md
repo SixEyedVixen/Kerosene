@@ -5,6 +5,326 @@ Kerosene was called Vice VI up to 0.4.2-alpha; entries before 0.5.0 use the old 
 Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-beta`). The version lives in
 `src/version.h`; bump it and add an entry here for every build you hand out.
 
+## 0.13.1-alpha (2026-12-17)
+
+**Jason and Lucia stay themselves across restarts, Wear Their Look holds and can be changed, and spawning works at every point of the story.**
+
+<!-- highlights: Jason and Lucia no longer load faceless or invisible after a restart, and a broken load repairs itself | Wear Their Look keeps Lucia in the look's face and body, also when you switch looks | Change a look in the Wardrobe, with the weapon wheel or in the game's wardrobe, clothes included (#219, #238) | Wear Their Clothes: a ped's outfit on you, no model change | Wearing Now shows everything you have on, and keeps up | Become Jason or Lucia is the real character swap (#177, #187) | Restore Original Character brings back every piece | Vehicles, animals and model changes work in every chapter | Controllers work in the game's pause menu, map and photo mode again (#258, #251) | Fix Game Weather no longer lags (#255) | Notifications in the menu's look, warnings off by default | Confirmed support for vodka-rdna, larp-more-better and SHADDER | No stray animals or people after a slow spawn -->
+
+A save made in another look no longer loads a faceless or invisible lead: the game's saves wait while your character
+isn't themselves (and while you're a model, which a switch turns off), a restored look is kept for the save, and a load
+that comes out broken repairs itself. Restore Original Character puts back every piece, and Become Jason or Lucia is
+the real character swap.
+
+Wear Their Look keeps Lucia in the look's face and body, also when you switch from one look to another, and a look can
+be changed: in the Wardrobe, with the weapon wheel or in the game's own wardrobe, clothes included, with nothing of the
+body going invisible. New: Wear Their Clothes puts the selected ped's outfit on you, and Wearing Now lists everything
+you wear.
+
+Confirmed support for vodka-rdna, larp-more-better and SHADDER: they most likely ran Kerosene already, and now the
+installer and updater know each by name, their keys are checked against Kerosene's, and the menu says which one you're
+on.
+
+Also: no more stray animals and people after a slow spawn, notifications match the menu (warnings off by default),
+features checked in game left EXP, vehicles, animals and model changes work in parts of the story where the game's
+script couldn't create them, controllers and keyboards work in the game's own menus again, Fix Game Weather doesn't
+lag, Take Off Everything stays off, Vehicle Pictures need no setting, and Search All no longer lands on About.
+
+### Added
+
+- **Confirmed support: vodka-rdna (VGLALALA's AMD fork of Vodka)**: it most likely ran Kerosene already (the same
+  vodka.exe, launcher and keys as Vodka); now it's confirmed and named. Kerosene runs under it as under Vodka (menu on
+  F4; F5 to F10 and [ ] are left to it, Alt+Enter isn't used). install.bat and install.sh find it (from its launcher's
+  settings, `app.vglalala.vodka-rdna`, too), name it vodka-rdna (from its README), and remember it apart from Vodka;
+  update.bat and update.sh find it the same way. Settings > Hotkeys > Emulator says "vodka-rdna (Vodka)". Checked
+  against vodka-rdna 1.4.1.
+- **Confirmed support: SHADDER (shadder6/SHADDER, a fork of larp)**: confirmed and named now. Its engine
+  (`engine\shadder-v10-engine.exe`) loads every DLL in `engine\mods` itself, so install.bat puts Kerosene there with
+  no loader (and takes out a larp loader left beside the engine, which would start ViceHook twice). install.bat finds
+  it (its folder with Shadder.exe, or running), takes its folder, Shadder.exe, the engine folder or the engine dragged
+  in, and remembers it; update.bat finds and updates it. Under SHADDER the menu is F4, clean recording F3, Ghost
+  Observer F2, Noclip Home (F11 is SHADDER's borderless full screen), First Person F12, Spooner Mode F1; F5 to F11 and
+  [ ] are SHADDER's own and can't be hotkeys. Settings > Hotkeys > Emulator says "SHADDER (larp)". Checked against
+  SHADDER v10.0's engine and HOW-TO-PLAY.txt.
+- **Confirmed support: larp-more-better**: confirmed and named now. It has larp's layout (bin\larp.exe,
+  bin\larp-znver5.exe on AMD Zen 5, larp-launcher.exe) and a plugin loader of its own that loads `mods\` (and skips
+  ViceHook's loader in bin), so install.bat puts Kerosene in `mods\` with no loader and moves out a loader an earlier
+  larp-style install put in bin. install.bat and update.bat find it like larp and name it larp-more-better (from its
+  BUILD.txt or README.md). Its keys are larp's plus Shift+F9, Shift+F10 and Ctrl+F12 (a bug bundle), so under it First
+  Person is End, and Ctrl+F12 never counts as F12 for a hotkey. Settings > Hotkeys > Emulator says "larp-more-better
+  (larp)". Checked against larp-more-better v0.6.3's larp.exe.
+- **worldsmith shares the menu's pad combo**: worldsmith (worldsmithh's trainer, which SHADDER ships switched on) opens on
+  RB + d-pad left too. With worldsmith.dll loaded and Kerosene's combo still the automatic one, Kerosene says so once
+  (settings.ini `worldsmith_note`), with how to switch worldsmith off under SHADDER or give Kerosene another combo.
+- **ViceHook 0.13.0** in both zips (upstream's release, plus `createTextureFromPixels` / `setTexturePixels`; 0.10.1 in
+  0.13.0): plugins written for VISE or ScriptHook VI load too, crash reports, and the loader is upstream's own now.
+- **Hold Saves While a Model (Restore Character (Failsafe), on by default)**: while you're a model, an animal or an NPC
+  the game's autosaves wait until you're Jason or Lucia again, because a save made as someone else loads you in it
+  (the faceless or invisible lead after a restart). Switched off, the game saves as usual, and Repair Automatically
+  still puts a broken character right after the load. The notice when a save waits names the switch.
+- **Change a look from Wear Their Look in the Wardrobe, and keep it (#219)**: a mask, glasses, a hat, jewellery, a
+  bag or a hairstyle goes on over the look, and an accessory of the look (a chain, earrings) comes off it. The changes
+  are kept with the look in wear_look.ini and go back on whenever the look does: after a restart, a load, the game
+  dressing you again, or a repair. Jason's and Lucia's own wardrobe isn't touched. Clothes change too (tops,
+  hoodies, trousers, shoes): the game hides the body under clothes only when it builds a look, so after each change
+  the look is built again as a whole from everything worn (the game's own builder), checked piece by piece, and if
+  the build can't hold a change the look goes back as it was with your accessories kept, and a reason (in game,
+  hoodies added piece by piece over Sexyy Red's look had left parts of her body invisible). Take Off Everything
+  takes only a look's accessories off. Put Clothes Back drops your changes and puts the look on as the game makes it; another look
+  starts clean. Before, the Wardrobe refused anything while a look was on. Asked for in #219 by PizzaTimeLOL, and the
+  Kerosene half of #238 by xFireFox27.
+- **Wear Their Clothes (NPC Inspector > Clothing)**: puts everything the selected ped has on (clothes, accessories, hair
+  and beards) on the character you control, whoever that is. You stay you: no model change, no respawn, and a look from
+  Wear Their Look stays on (Sexyy Red on Lucia keeps her body; their clothes go over it, are kept with the look, and the
+  look is built again once at the end so no part goes invisible). Their pieces go on one by one, each built for your
+  body and taking the place of what it covers, then what they don't have comes off; hair is only replaced. A piece the
+  game has no version of for your body is named in ViceHook.log and counted in the message. Put Clothes Back returns
+  your own clothes. (The first build of this, in game, took the look off and ran the saved-outfit path, which needs
+  catalog pieces, so a ped's own kit pieces left Lucia bare.)
+
+### Changed
+
+- **Notifications match the menu, and warnings are off by default**: Kerosene draws its own notifications now, in
+  the menu's look (its description background, font and accent colour, a thin bar at the side, amber for a warning),
+  instead of the loader's fixed one-line box. Up to four show at once at the bottom left, moved beside the menu when
+  they would cover it; each fades in and out, a longer one stays longer (up to 10 s), the clock waits while the game
+  is in the background, and a message repeated is counted (x3) instead of stacking. Messages that say something
+  didn't work or can't be done are off unless **Settings > Appearance > Warning & Error Notifications** is on.
+  ViceHook.log keeps every message either way.
+- **Features checked in game are no longer EXP**: Take Off Everything, Character Looks (and Next Look), Saved
+  Character Looks, Body Layers, Extra Pieces, Clothing for NPCs and spawned peds (NPC Inspector, Ped Spawner), Cash
+  and Cash Amount, Remove All Ammo (Gamen0ut, #120), Unique Variants and Explosive Landing (Gamen0ut, #138). They show
+  without Experimental Options. Still EXP until seen in game: BuckMe deposits, Stay Undressed, Dress Like Me / Dress
+  Me Like This Ped, Body Shape, Copy Flags, Animal Controls, the densities, Peds Flee, No Random Police, Gravity,
+  Nitrous, Fix Game Weather, the minimap blips and the rest marked EXP in the menu.
+
+### Fixed
+
+- **No more animals and people nobody asked for**: a spawn the game was slow to make (a fast PC gave it 300 frames,
+  about 2 s at 144 FPS; or no room for one more ped with about 120 spawned) was given up on while the game kept making
+  it, then asked for again through ViceHook's spawn and once more by the spawner's retry. When room came back, every
+  one of them landed, uncounted and never deleted (in a report, the Florida Bobcats after Delete All Spawned). Now a
+  create is waited for 12 s whatever the frame rate, one still being made is never asked for again, and if it lands
+  later what it made is removed at once. The Ped Spawner says when the game may have no room for more people. Saved
+  NPCs' hidden helper ped, used to learn a model's looks, is made under you as Wear Their Look's is, never beside you
+  for a frame.
+- **The menu's banner doesn't go striped and see-through**: Kerosene sized its drawing by whichever window of the
+  game was in front, so with ViceHook's console or a dialog in front its colour bands no longer met on whole pixels
+  and the game showed through between them, until the game was in front again. It now uses the game's own window, as
+  ViceHook does, and the bands overlap by a pixel so no seam can show.
+- **Long notifications aren't cut off**: a notification was one line in a fixed box, so a long one ran off the
+  screen and out of its background. Text now wraps (up to four lines) inside a box sized to it.
+- **Wear Their Look keeps Lucia in the look's face and body**: a report (0.11.1 and 0.12.1, Lucia, every NPC look, chapters
+  1 and 2) had her own face and body flicker back while the NPC's clothes stayed, and Wear Their Look then went quiet.
+  The watcher knew a look by where the game kept each of its pieces, and the game reuses those places: in game Sexyy
+  Red's head and Cs Mandy's were at the same address, so after the game dressed Lucia again her own face could sit
+  where the look's had been and still count as the look, or a new look had nothing of its own to watch ("0 head/body/
+  hair pieces kept watch on"). Now it knows a look by what its pieces are (their item hashes), the look counts as on
+  only with its own head, and the log says which pieces went and what took their place when the game takes it off.
+  Switching from one look to another while the first is on no longer takes the outgoing look's pieces for the new one's.
+- **The weapon wheel and the game's wardrobe work on a Wear Their Look look (#238)**: a mask, glasses or hat picked
+  on the weapon wheel, or clothes from the game's own wardrobe, made the game dress the lead in their own outfit, and the
+  look went back on without them (before 0.13.1 the lead simply turned back into Jason or Lucia). Now, each time the
+  game has dressed the lead, what they wear is compared with its last dressing: a piece that's new was picked, and goes
+  on over the look as a change to it (kept in wear_look.ini, built into the look as a whole when it's clothing); "none"
+  on the wheel takes yours off again. A piece the look left on is never taken for a picked one, nor anything during a
+  mission or when the game puts a whole outfit on (more than six pieces at once). Checked in game (a mask from the
+  wheel on Lucia in Sexyy Red's look). Reported by xFireFox27, with PizzaTimeLOL (#219).
+- **Vehicles, animals and model changes work at every point of the story**: in a report from chapter 3, every vehicle
+  spawn and every change into a chimpanzee failed ("this script program has no vehicle task type"), ViceHook's own
+  spawnVehicle too. The game's create calls take a type of the script they're called from, and ViceHook runs plugins
+  in the one script calling PLAYER_PED_ID each frame, which there imports none of the create types. Now, when that
+  script has no such type, a script program it imports (or the shared runtime nearly all of them import) is lent for
+  that one call (the program field of the script's current frame) and set back at once, on the same thread: vehicles,
+  peds, props and item gives go through. Checked in game with `spawn_borrow=1` in settings.ini (which lends on every
+  create): a car, an animal and its weapon made through a lent program.
+  Settings > Advanced > Diagnostics has a Spawning row (yes / lent / NO for vehicles, peds and objects), and the model
+  counts there reach the number listed (a model listed twice counted once, so 327 / 327 / 362 looked unfinished).
+- **Restore Original Character puts every piece back, and the body stays hidden under them**: in game, Jason came back
+  from a look without his T-shirt and with his body showing through his trousers. His own T-shirt went back on, the
+  game put the one of the outfit it keeps for him in its place, that one came off, and his own was never tried again.
+  Now a piece that went on and was replaced is put back again, and when the way back puts pieces on or takes them off
+  one by one, the character is built again as a whole from what they wear (the game decides what the body hides only
+  then), with anything that build drops put back on. Checked in game.
+- **Become Jason or Lucia in the Model Changer is the character swap (#177, #187)**: as Lucia, Story Characters >
+  Become Jason made a copy of Jason's model (Become Them) or put his look on Lucia (Wear Their Look). The game, the
+  story and the menu still took you for Lucia, Restore could only bring Lucia back, and Swap Character refused while
+  you were the copy. Now Become Jason / Become Lucia, and a lead's own body in Choose a Model, swap you into that
+  lead where you stand, whatever the Mode: from a model or an NPC back to your story character first, and a look of
+  the other lead taken off. Swap Character works from a model too, and the swap tries a fresh switch once if the game
+  doesn't hand control over at first. Someone already stuck as a copy gets out with Become Jason or Swap Character. The
+  same first step broke Jason > Lucia > Mandy before character switching unlocks (#187): Lucia is now Lucia herself,
+  so Mandy's look goes on her. Reported by Rypie109 (#177) and HACKDATESECK (#187).
+- **Search All doesn't land you on About's rows**: searching the menu also searched Settings > About (credits, libraries,
+  version), so a word like "search" or "look" could bring up a credit line. About isn't searched now; its own link still
+  is. About itself lists only what powers Kerosene (ViceHook, the NativeDB, the name lists, the libraries and the research
+  it learned from); contributors and issue reporters are credited in the changelog and `docs/CREDITS.md`.
+- **RB, d-pad Left and their keys work in the game's pause menu, map and photo mode (#258)**: the game's pad filter
+  lets go by itself 250 ms after Kerosene's last frame, as its other filters always did. Whatever your combo is (LB + B
+  kept B, so you couldn't go back in the pause menu; RB couldn't switch the photo mode's tabs), its buttons reach the
+  game's menus. Thanks to Paladin173 (#258, with mokkamokacaffe and jcnnik).
+- **Two-button game actions aren't held back by a combo's button (#251)**: a combo's button pressed together with a
+  button it makes no combo with (LB + RB, L3 + R3, a trigger) is the game's own press, so the game gets it at once,
+  not up to the Pad Combo Window late. With the fix above, this covers #251 (Xbox Elite pad on Vodka: Focus, the
+  map's waypoints, then the game's menus); reported by t0et0e, with GuitarFreak027 and thumpnail; not yet confirmed.
+- **The keyboard's stand-in pad isn't swallowed by the combo guard**: larp and its forks turn keys into pad buttons;
+  such a button (or one from a pad Kerosene can't read) is handed to the game while held, and a quick press as a
+  tap. Only a pad Kerosene reads makes a combo.
+- **A key Windows reads as held doesn't run the menu away (#260, #252)**: Windows can lose a key's release (Shift with
+  a numpad key and NumLock on, #260), and then every program reads that key as held until it's pressed again. The
+  menu scrolled or switched a row every frame by itself, even after a restart. Now a menu key already held when the
+  menu opens isn't the menu's until it's let go, and one that has repeated for 8 seconds (a text box's too) stops
+  until it's let go. A notification names the key ("Num 6 reads as held...: press Num 6 and let go once"). rxsvid
+  found the cause of #252 that way: numpad 6 read as held by Windows itself. #260 by moyun157, with xrnrvn; the
+  same symptom as #3 by P1nkz (the menu scrolling down as if Down were held).
+- **Wearing Now is complete and keeps up (Wardrobe, NPC Inspector > Clothing)**: it lists everything the character has
+  on, not only what the wardrobe holds: Kerosene's pieces, their own, a Wear Their Look look's, ones a mission or the
+  game put on, and pieces the game builds into the body, which are shown but can't be taken off. It names who it is
+  (Jason, Lucia or the ped), counts the pieces and the body parts, and rebuilds itself within a second when anything is
+  put on or taken off, from anywhere, or the ped changes. Its count in the Wardrobe and Clothing pages is live too.
+- **Fix Game Weather doesn't cause lag spikes (#255)**: with it on, Kerosene read the game's story table about 250 times
+  twice a second (a memory check on every page of it), which costs milliseconds each time under Wine and showed as
+  lag spikes while moving or driving on Vodka. Now it checks only the entries it looks at, trusts a page it has just
+  seen for 2 seconds, reads the story at most every 5 seconds, and does its pass once a second. A season that keeps
+  being put back (a save, another mod) is set at most 8 times in 10 minutes, since each set reloads the weather. A
+  pass that takes over 3 ms is logged in ViceHook.log ("weather fix: a pass took ..."). When Timed Weather Ends
+  Properly can't put its three bytes in (the code isn't 1.0.2.1's), it's tried once, not on every pass, which also
+  logged each time. Reported in #255 by Eldrax2.
+- **Jason and Lucia don't load without a head or body after a restart**: the game writes the outfit it holds for each
+  lead into the save, and a look of another model loads before that model's files are in. So a save made in Wear Their
+  Look or as an NPC's model came back faceless, headless, or invisible once a mask went on. Now the game's autosave
+  waits while you're not Jason or Lucia, or while a lead has no head or body, and a Wear Their Look outfit is kept out
+  of the save while it's written (it's back on a few seconds later). The same family as #149 (drako3333) and
+  discussion #140 (j4n3dyn4m1t3). The calls that write a look into the outfits the game keeps for the save are from
+  D-E-N-U's pull request #159.
+- **A broken character is repaired by itself (Repair Automatically)**: when the lead you play has had no head or body
+  for 8 seconds outside a mission, Kerosene restores them from the restore point, puts your Wear Their Look look back
+  on, and says so. At most twice in 10 minutes; after that it stops and points to Restore Character. A suit (an animal
+  costume, coveralls) counts as a body. Player > Model Changer > Restore Character (Failsafe) > Repair Automatically,
+  on by default.
+- **Restore Character lasts past the next restart**: Restore and the way back from a look fixed only the character on
+  screen, and the outfits the game keeps for the save still held the broken look, so it came back at every start
+  (Lucia faceless again after Restore). Now the restored look is written into those outfits too: the next save keeps it.
+- **Body Layers and Wear Their Look don't fight over the character**: with both on, each put back what the other took
+  off, every few seconds. Body Layers now leaves the character alone while a look of Wear Their Look is on, and a
+  layer can't be taken off a look: the game filled the empty place from the lead's own record and their own face came
+  back on the look (in game, Lucia's face on Sexyy Red's look after a load). If a change to a look ever lets that
+  happen, the look goes on again with nothing taken off it.
+- **Lucia in her own body counts as Lucia again**: once Change Model had put you in a lead's own body ("Lucia (Player
+  Model)"), Kerosene listed that body as a model you became. From then on it never learned it as hers (a ViceHook.log
+  line every 2 seconds) and could take her for someone else, which would also hold the game's saves. Jason's and
+  Lucia's own bodies are never on that list now.
+- **Take Off Everything works when the game keeps putting Lucia's clothes back**: on some saves the game put her
+  top, trousers and necklace straight back ("3 put back by the game"), and Stay Undressed fought it until it gave up.
+  Those pieces come from the outfit the game keeps for her. Now, when pieces come back, the outfit the game holds for
+  her is cleared (Restore Story Outfit still brings it back), they come off again, and what she wears is written as
+  the outfit the game keeps, so there's nothing left to fill them from. Stay Undressed does the same the third time,
+  and so does Restore Original Character's way back. Put Clothes Back writes her dressed look back. Jason too.
+- **Vehicle Pictures find the game's files under every layer, with no setting**: most layers don't run the game
+  from its own folder, so the card told many players to set game_folder= in settings.ini. Kerosene now asks the
+  running game: the files it has open and the ones mapped into it name its folder, whatever the layer (Vodka, larp
+  and its forks, darner, VIctory...). Not found yet (the game hadn't opened its files): looked for again 30 seconds
+  later. game_folder= still wins when set, and ViceHook.log says how the folder was found.
+
+### Known limits
+
+- **Which notifications count as warnings is read from their wording**: a message that says something couldn't,
+  can't or didn't happen is a warning. A rare one worded otherwise can show with warnings off, or hide with them on;
+  ViceHook.log keeps them all.
+- **Some listed models aren't in this game build**: 45 of the 2540 listed peds and a few listed vehicles can't be
+  spawned or become anywhere (the same for everyone). Lending a program for a create is checked in game by forcing it
+  (`spawn_borrow=1`), not yet on a save that needs it.
+- **The low FPS in #177 isn't reproduced**: the 1 FPS on Lucia's options and the FPS staying low after model changes
+  didn't show in the simulator (Kerosene's work per frame is the same before and after five model changes and a
+  restore, with nothing left in the world). The swap above takes away the state it came from. If it still happens,
+  `perf_log=1` in settings.ini writes each part of Kerosene's time per frame to ViceHook.log.
+- **Kerosene can't release a key Windows reads as held**: the game and other programs still read it as held (Shift
+  stuck in the game, #260). Pressing that key and letting go frees it everywhere.
+- **Undressed this way is what a save keeps**: when the game kept putting a lead's clothes back, Take Off Everything
+  writes them undressed as the outfit it keeps, so a save made then loads them undressed. Put Clothes Back before
+  saving. Not yet checked in game.
+- **A save you make yourself in the pause menu isn't held**: made as another model, it can still load wrong. Repair
+  Automatically fixes it a few seconds after the load. Holding the game's saves needs ViceHook 0.9.1 or newer; with an
+  older one, only the repair works.
+
+### Pull requests in this release
+
+- [#159](https://github.com/ACDevkit/Kerosene/pull/159), [D-E-N-U](https://github.com/D-E-N-U): Wardrobe: Preview and
+  Keep In Save. Not merged as it stands; its outfit calls (the one that copies everything a ped wears, and the ones that
+  write a look into the outfits the game keeps for the save) are what `wardrobe::keepInSave` and the whole-look rebuild
+  for clothes on a look use, written into Kerosene's own code.
+- Fixes with no pull request, from issues: #258 (Paladin173, with mokkamokacaffe and jcnnik), #251 (t0et0e, with
+  GuitarFreak027 and thumpnail), #252 (rxsvid), #260 (moyun157, with xrnrvn), #3 (P1nkz), #219 (PizzaTimeLOL), #238
+  (xFireFox27), #255 (Eldrax2), #149 / discussion #140 (drako3333, j4n3dyn4m1t3), #177 (Rypie109) and #187
+  (HACKDATESECK).
+
+### Developer notes
+
+- `pads.cpp`: the GameInput stub (`kStub`) checks `StubData::gUntil` (+80) before `gkeep` and `orBits`; `guardPad`
+  renews it every call (`kGuardLapseMs`, 250 ms) and sets 0 when nothing is kept. The near `je done` (`0F 84`) makes
+  room for it; the imm64 fields moved to 11, 39 and 53 (`kStubImm`; the older stubs keep `kStubOldImm`). 0.13.0's stub
+  is `kStubV3`, told apart and replaced after a hot reload (its guard released first). Source: GNU as, intel syntax,
+  in the comment above `kStub`; byte-for-byte checked, and run for real by `tests/pads/stub_exec_test.c` (12 checks:
+  the guard's lapse with Kerosene's frames stopped; 0.13.0's stub fails 3 of them).
+- `pads::layerButtons`: what the layer hands the game before the stub (its own `GetGamepadState`), as XInput bits;
+  `ui.cpp` `layerOnly` hands on a guarded button only the layer has, counted from a press that starts that way (not a
+  pad press the layer saw a frame first, not a combo let go on the pad before the layer).
+- `ui.cpp` stuck keys: `g_keyStale` marks a key the menu leaves alone until its release (`onKeyboard`, or `g_down`
+  false): the menu's keys held when it opens (`kMenuNavKeys`, pad buttons included), and a button's keyboard keys
+  once it has repeated for `kRepeatMost` (8 s; a text box's repeat too). `stuckKeyName` names the menu's own keys for
+  the notification, 3 s (`kStaleSay`) after.
+- Simulator: KEROSENE_SIM_PADKEYS=1 has 82 checks (the keyboard's stand-in pad, a game's two-button press, Down held
+  9 s, Num 2 held from before the menu opens).
+- `failsafe.cpp` Repair Automatically (`autoTick`): a cheap `metaped::look` signature every 2 s, the full health read
+  only when it changes; repairs after `kAutoAfter` (8 s) broken, at most `kAutoMost` (2) per `kAutoWindow` (600 s),
+  never in a mission (`weatherfix::missionNow`); `repair_auto=` in restore_point.ini. `measure()` marks a costume
+  piece (0x596DBAB8: animal suits, coveralls) as `Health::suit`, a body for `bodyOk`, but not a layer a restore point
+  taken in it asks for (Jason's live look lists no body layers).
+- `failsafe.cpp` save guard (`saveGuardTick`): ViceHook's `holdGameSaves` / `autosaveRunning`, found with
+  `GetProcAddress` (looked up again every 5 s), renewed with `kHoldMs` (1.5 s) while there's a reason: another model,
+  a lead broken or being restored, a lead not yet checked after a change (at most 20 s), or a Wear Their Look look on.
+  For the last, a waiting save goes ahead with the leads' held outfit (`_SET_PERSCHAR_OUTFIT`) set to 0; it's put back
+  3 s later, once `autosaveRunning` is false. A save waiting a minute for another reason is said once.
+- `wardrobe::keepInSave`: writes a lead's look into the outfits the game keeps for the save, with the mirror natives
+  of D-E-N-U's pull request #159 (Wardrobe: Preview and Keep In Save; `191BF9A5317725A0`, `F3C87E2F9F2FF6B1`, `C4A66B60B1AB2291`, `FE3B247C095DE5E5`,
+  `8D7FC24751107432`, `01905CE10F8F2159`); SEH-guarded, off for the session after a fault. Called after Restore, the
+  auto repair and Wear Their Look's way back.
+- Wear Their Look changes (`wearlook.cpp` `Custom`, `<lead>_add` / `<lead>_off`): recorded by `wardrobe::wearOnPed` /
+  `takeOffPed` / Take Off Everything through `wearlook::pieceOn` / `pieceOff` while the lead's look is on (never while
+  `apply` puts it on); `apply` puts them back after `looks::wearFrom` with `wardrobe::dressOverLook` (never Body Layers'
+  kept-off layers), then drops from what the watcher checks the look's head / body / hair pieces that went with them (2
+  at most, never a head: more, and the look goes on again with nothing taken off it, logged "went with your changes").
+  `setPiece` on a lead in a look dresses the look live
+  instead of the wardrobe; `putBack` there is `wearlook::resetLook`. Simulator: the Wear Their Look section checks a
+  piece on, put back with the look, off again, a look piece kept off, Put Clothes Back and a new session.
+- Clothes on a look (`wearlook::bake`, `bakeInner`, `metaped::rebuild`): a change to a look's covering clothes
+  (`wearOnPed`, `takeOffPed`, and `apply` for the saved ones) has the look built again as a whole: a collection from
+  `_REQUEST_OUTFIT_COLLECTION` (F3C87E2F9F2FF6B1), the ped copied into it with 01905CE10F8F2159 (everything it wears:
+  pull request #159's mirror), tied to the ped and built by the routines `metaped::dress` uses, the game's own completion
+  putting it on. Checked after: every item that was on is on and a
+  head is; `g_expect` is read again by category (a build makes new definitions). If not, `dropClothes` and the look goes
+  on as the game makes it, with a notification. Take Off Everything removes the listable, non-covering, non-hair
+  categories only; Stay Undressed switches off. Not yet checked in game.
+- `wardrobe.cpp` `keepOffForGood` (Take Off Everything when `StripResult::returned` isn't empty, and Stay Undressed on
+  the third return in a minute): `clearHeldOutfit`, `metaped::remove` of what came back and `keepInSave` in the same
+  frame, then checked at 0.5 and 2 s; `g_keptBare` makes Put Clothes Back call `keepInSave` on the dressed lead.
+  `wearlook.cpp` `exact()`: the same pieces back on the next pass calls `keepInSave` right after the removal. From the
+  logs of "Can't remove Lucia's clothes" (0.13.0 and 0.11.1): the pieces that came back were the ones her story record
+  builds her in. Simulator: pants the game keeps putting back on Jason, off for good, and Put Clothes Back.
+- `vpreview.cpp` `findStore`: settings.ini game_folder=, then this process's handles (NtQueryInformationProcess class
+  51, ProcessHandleSnapshotInformation; under Wine, which lacks it, handle values 4 to 0x20000), disk files only
+  (GetFileType) through GetFinalPathNameByHandleW, then mapped regions (VirtualQuery, GetMappedFileNameW, device paths
+  turned into drive letters with QueryDosDevice), then 0.13.0's places. Each file gives the folder above its `\data\`
+  (else its own, climbed 4 levels by `storeUnder`); not found is looked for again after 30 s (`kLookAgain`).
+- `game.cpp` `ownBody`: `player_story000_00` / `_01` (0x6B13B6B43F959856 / 0xFBF1DAE41545B75D) are Lucia's and Jason's:
+  `storyModelMatch` answers 1 for them and `noteStoryModel` learns them even when `became_models` lists them; the
+  "model you became" line is logged once per body.
+- `wardrobe.cpp` `layersTick` returns while `wearlook::active()`; `wearlook::onMask` / `resume` put the looks back on
+  after an auto repair.
+- Simulator: the default run's failsafe section has the auto repair (timing, a suit, the limit, the look back on),
+  the kept outfits, and the save guard (held, the held outfit 0 while the save is written and back after, held while
+  broken, released after the repair).
+
 ## 0.13.0-alpha (2026-12-16)
 
 **Customize Weapons, Vehicle Pictures, Search All, Favorites, every weapon in the game, an Item Spawner, text boxes that type like text boxes, and the game's own weather unstuck.**

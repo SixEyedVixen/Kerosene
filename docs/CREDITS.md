@@ -4,7 +4,9 @@ Everyone who sent Kerosene code, research, translations and reports. The third-p
 their licences, are in the [README](../README.md#credits) and `release\THIRD-PARTY.txt`. The changelog says which release
 each one is in.
 
-- Code and pull requests: [xuanwoa](https://github.com/xuanwoa) (#15, the translation system and Chinese),
+- Code and pull requests: [D-E-N-U](https://github.com/D-E-N-U) (#159, Wardrobe: Preview and Keep In Save: the game's
+  outfit calls that keep a look for the save, and the copy of everything a ped wears that Wear Their Look's clothes use),
+  [xuanwoa](https://github.com/xuanwoa) (#15, the translation system and Chinese),
   [ReSerendipity](https://github.com/ReSerendipity) (#189, the Chinese for everything 0.12.0 added; #223, the game's
   purchase transaction for adding items, which the Item Spawner gives through),
   [badswine](https://github.com/badswine) (#131, the game's transaction takes any item), [Maxello1](https://github.com/Maxello1)
@@ -70,10 +72,21 @@ each one is in.
   Fluxer community user (the Reload Plugins key), [Eisbrecher17](https://github.com/Eisbrecher17),
   [olegend965](https://github.com/olegend965) and [BryanHf2](https://github.com/BryanHf2) (#119),
   [Gage97022751](https://github.com/Gage97022751) (#123), [kellne](https://github.com/kellne) (#86, vehicle tuning and
-  versions), [Maksim1235678901](https://github.com/Maksim1235678901) (#130, Auto Repair and turrets; #172, the Hotkeys NEW dot).
+  versions), [Maksim1235678901](https://github.com/Maksim1235678901) (#130, Auto Repair and turrets; #172, the Hotkeys NEW dot),
+  [Paladin173](https://github.com/Paladin173) (#258, with [mokkamokacaffe](https://github.com/mokkamokacaffe) and
+  [jcnnik](https://github.com/jcnnik)): pad buttons in the game's pause menu,
+  [Eldrax2](https://github.com/Eldrax2) (#255, the lag spikes with Fix Game Weather),
+  [Rypie109](https://github.com/Rypie109) (#177, stuck as Lucia after Become Jason),
+  [HACKDATESECK](https://github.com/HACKDATESECK) (#187, Jason > Lucia > Mandy in the early game),
+  [t0et0e](https://github.com/t0et0e) (#251, with [GuitarFreak027](https://github.com/GuitarFreak027) and
+  [thumpnail](https://github.com/thumpnail)), [rxsvid](https://github.com/rxsvid) (#252, who found the key Windows
+  read as held) and [moyun157](https://github.com/moyun157) (#260, with [xrnrvn](https://github.com/xrnrvn)): stuck keys,
+  [PizzaTimeLOL](https://github.com/PizzaTimeLOL) (#219) and [xFireFox27](https://github.com/xFireFox27) (#238): changing a
+  look from Wear Their Look, [P1nkz](https://github.com/P1nkz) (#3, the menu scrolling by itself).
 - Research (no code taken unless noted): [Modmee Character Editor](https://github.com/Modmee/modmee-character-editor)
   (GPL-3.0-or-later, used with permission; KLVS and Z-ROX's research) for Body Shape; SixNG by holdmysocks (body-control
-  names); the [Protagonist Swap Mod](https://github.com/Sweet-Victory/protagonist-swap-mod) by Sweet-Victory; VISE by
+  names); the [Protagonist Swap Mod](https://github.com/Sweet-Victory/protagonist-swap-mod) by Sweet-Victory;
+  VISE by
   letilav0 and [KillianG/gta6-mod-sdk](https://github.com/KillianG/gta6-mod-sdk) (MIT); [VIper](https://github.com/viper-community/viper);
   [DurtyFree's GTA VI data dumps](https://github.com/DurtyFree/gta-vi-data-dumps) (also the check that all 327 vehicles are listed,
   the ped categories, and the field names that opened up the game's weapon data for Game Builds and About This Weapon);
