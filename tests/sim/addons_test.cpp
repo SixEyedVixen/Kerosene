@@ -594,7 +594,8 @@ void addonsTest(int& pass, int& fail, void (*frames)(int), const std::vector<std
         {
             addons::Module sp{spInfo, spInit, nullptr, 0x7A00, "spawner.asi"};
             CHECK(addons::load(sp), "an addon built for API 1.2 loads and finds the spawn calls");
-            CHECK(gA.api->abi_minor == 2 && KEROSENE_API_HAS(gA.api, get_player_position) && gA.api->spawn_object, "an addon built for 1.1 gets the 1.2 table too");
+            CHECK(gA.api->abi_minor == KEROSENE_ADDON_ABI_MINOR && KEROSENE_API_HAS(gA.api, get_player_position) && gA.api->spawn_object &&
+                      KEROSENE_API_HAS(gA.api, get_workshop_info) && gA.api->open_workshop_page, "an addon built for 1.1 gets the newest table (1.3) too");
             const KeroseneApiV1* a = gP.api;
             void* c = a->context;
             for (const auto& m : models::list(models::VEHICLES)) if (m.state == 1) { gP.vkey = m.key; break; }

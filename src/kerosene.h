@@ -29,6 +29,10 @@
 //   favorites.cpp  Favorites: your own rows and pages of the menu (0.13.0; on the menu engine only)
 //   search.cpp     Search All: the whole menu and things by name, as you type (0.13.0; on the menu engine only)
 //   weatherfix.cpp Fix Game Weather: the game's own weather on 1.0.2.1 unstuck (0.13.0)
+//   workshop.cpp   The Workshop (0.13.5): themes and addons from kerosene.gg (net.cpp, wcrypto.cpp, json.cpp; workshop.h)
+//   hud.cpp        HUD widgets (0.13.5): what addons draw on the screen (addon API 1.3), placed in Settings > HUD Widgets
+//   pixtex.cpp     pictures from pixels on any ViceHook (0.13.5): from memory, or through PNG files createTexture loads
+//   input.cpp      addons' hotkeys and input (0.13.5, addon API 1.3): Settings > Hotkeys > Addon Hotkeys, keys, pad, mouse
 //   settings.cpp   Menu settings, diagnostics, about
 //   main.cpp       DllMain, the two script fibers, the frame loop
 #pragma once
@@ -112,12 +116,29 @@ void transformTick(double now);               // UI fiber, every frame: visibili
 
 bool deleteEntity(Entity& e);                 // mission entity + DELETE_*; true if it is gone
 bool spawnedByKerosene(const Entity& e);      // made by createPed / createVehicle this session (World's Clear Area clears these)
+bool streetEntity(const Entity& e);           // the street's own (population types 1-5) or Kerosene's: not a mission's or a scene's
 bool createVehicle(uint64_t key, Vector3 pos, float heading, Vehicle* out);  // worker fiber only (waits)
 bool createPed(uint64_t key, Vector3 pos, float heading, Ped* out);          // worker fiber only (waits)
 bool createHelperPed(uint64_t key, Vector3 pos, float heading, Ped* out);    // the same, addons not told (a ped Kerosene uses and deletes)
-bool createObject(uint64_t key, Vector3 pos, Object* out);                    // worker fiber only (waits); 0.12.0, Spawn by Hash
+bool createObject(uint64_t key, Vector3 pos, Object* out, bool dynamic = false);  // worker fiber only (waits); 0.12.0, Spawn by Hash; dynamic: 0.14.1, vspawn::object
 bool groundZ(Vector3 at, float* z);
-Entity aimedEntity();                          // what the player is free-aiming at
+// What the last aimedPed() probe saw. `how` is the winner: 0 none, 1 free-aim, 2 lock-on, 3 cone.
+struct AimInfo {
+    BOOL free = FALSE;
+    Entity freePed;
+    BOOL lock = FALSE;
+    Entity lockPed;
+    BOOL cone = FALSE;
+    Entity conePed;
+    Entity nearestPed;
+    float nearestDist = 60.f;                  // metres from the camera; cone range until a nearest ped is seen
+    float nearestAngle = 0.f;                  // degrees from the camera's forward direction
+    Entity ped;                                // the first valid ped in the chain
+    int how = 0;
+};
+Entity aimedEntity();                          // what the player is free-aiming at (any entity)
+Entity aimedPed(int* how, bool cone);          // a ped: free aim, then lock-on, then (cone) a narrow cone; #90
+const AimInfo& lastAim();                      // diagnostics from the last aimedPed() probe
 void trackAim(double now);                     // every frame: remembers the last live ped you aimed at
 Ped recentAimedPed(double maxAge);             // the ped you're aiming at, or aimed at within maxAge seconds
 std::vector<Ped> nearbyPeds(float radius, int max);
@@ -173,10 +194,13 @@ struct State {
     float jumpHeight = 5.0f;                      // metres a super jump reaches
     bool explosiveLanding = false;                // a super jump lands with a blast, bigger the higher it's set (0.12.1, #138)
     float runSpeed = 1.0f;
+    bool indoorSprint = false;
     int wanted = 0;
 };
+void initIndoorSprint(HMODULE module);
 void runBoost(const Ped& p, float mult, float dt);  // Run Speed, every frame (dt: seconds since the last call)
 State& state();
+bool isRidingBike(const Ped& p);  // includes bikes recognized by model when the native misses a seat
 void applyOffs(const State& before);  // switch off, once, what was on in `before` but is off now
 bool walletRecord(uint64_t guid[2], uint32_t* qty);  // story wallet (read only): its GUID and the cash it holds
 int buildMenu(int wardrobeM, int modelChangerM, int animsM);  // the Player page; the other three are built first and linked from it
@@ -420,6 +444,7 @@ namespace vehicles {
 int buildSpawner();
 int buildOptions();
 void tick(double now);
+void reset();  // Turn Everything Off, Reset Kerosene, Unload Kerosene (0.14.1): Indestructible, Auto Repair, Engine Power and Top Speed Boost off, the car given back
 std::string placementProbe(const std::string& model);  // lab vplace: model dimensions, the nearest road node, the spot a spawn would take
 // Spawns a model as the Spawner does (its rules: Despawn Previous, Spawn Inside, No Trackers...), its version (setup:
 // vehicles.txt's 4th column) on, then `then` on the new vehicle, on the worker fiber (Saved Vehicles, 0.11.1).
@@ -427,6 +452,7 @@ void spawnWith(uint64_t key, const std::string& label, const std::string& setup,
 uint32_t presetOf(const Vehicle& v);  // the preset Kerosene put on a vehicle (0: none it knows of)
 void spawnKey(uint64_t key, const std::string& label);  // Spawn by Hash (0.12.0): as the Spawner spawns (its rules)
 float baseHeight(const Entity& v);  // its origin's height above its wheels' base (the model's own size; 1 m when unknown)
+void bodyBounds(const Vehicle& v, Vector3& lo, Vector3& hi);  // cached model-space box, typical car on failure
 }  // namespace vehicles
 namespace peds {
 int buildMenu();      // Player > Model Changer (0.11.0; the Peds page before)
@@ -500,6 +526,8 @@ void pieceOn(const Ped& p, const metaped::Worn& piece);       // a piece put on 
 void pieceOff(const Ped& p, uint32_t item);                   // a piece taken off p (one put on over the look, or the look's own)
 bool customized();                                            // the lead you are wears a look you changed
 bool lookOn(const Ped& p);                                    // lead p wears a look (0.13.1)
+void recordBack(int w);                                       // 0.14.0: lead w's own head and body written back into what the game keeps for them (worker fiber)
+bool recordHolds(const Ped& p);                               // 0.14.0: what the game keeps for lead p still holds a look
 bool bake(const Ped& p);                    // worker fiber: a change to the look's clothes was made: the look built again as a whole (false: it didn't hold, the look is back as it was)
 bool applying();                                              // the look is being put on now
 void resetLook();                                             // your changes dropped, the look on again as the game makes it (a job)
@@ -529,6 +557,8 @@ namespace weather   { void addItems(int menu); void apply(int i); bool applyName
 namespace weatherfix { void addItems(int timeMenu); void tick(double now); bool on(); void logState(); void letGoNow(); void shutdown();
                        void testUseImage(void* base); void holdSeason(int rank);
                        int missionNow(); }  // 0.13.1: 1 a mission or activity runs, 0 none, -1 can't tell (not 1.0.2.1)
+// No Restricted Areas (World > Restricted Areas, EXP): the neighbourhood's limits on you lifted (src/restricted.cpp)
+namespace restricted { void addItems(int worldMenu); void tick(double now); void off(); void shutdown(bool processExit); }
 namespace world     { int buildWorld(int timeM); int buildTime(); int buildMission(); void tick(double now); void reset(); void labArea(float r, uint32_t flags); }
 namespace freecam {
 int buildMenu();
@@ -552,6 +582,7 @@ void off();                       // leave Spooner Mode now
 void recoverAfterReload();
 void shutdown();                  // DllMain detach: the game window's messages stop coming to us (no natives)
 bool browserShown();              // 0.12.0: the object browser is open (Spooner Mode on, the menu closed)
+bool hudHidden();                 // 0.14.1: Hide HUD is on (nothing Spooner Mode draws)
 }  // namespace spooner
 // Noclip: fly you (or the vehicle you're in) through everything; really moves you (noclip.cpp).
 namespace noclip {
@@ -615,11 +646,14 @@ struct Request {
     float headingRad = 0.f;
     bool remember = true;       // Undo Last Teleport comes back to where you were
     bool quiet = false;         // no "Teleported to" notification (the log line is still written)
+    bool onSurface = false;     // Exact: to.z is a floor (a hotel's door, #84): the mover's own height above it is added
+    bool street = false;        // Ground: a roof gives way to the street beside the building (a Locations place's pin, #84)
+    bool streetBelow = false;   // street: a walkable roof (the safe spot is on it) is asked again from below; not on hills
 };
 struct Result {
     bool ok = false;     // landed (false: nothing solid there, you were put back where you started)
     bool water = false;  // on a water surface
-    float ground = 0.f;  // the ground found (Exact: the spot's height)
+    float ground = 0.f;  // the ground stood on (Exact: the spot's height; a roof that gave way: the street)
     float z = 0.f;       // where the entity was put
     int ms = 0;          // how long finding the ground took
 };
@@ -646,6 +680,15 @@ void hotkeyRow(ui::Menu& m, ui::Hotkey h, const char* label);
 bool hotkeyUses(int vk, std::string* who);
 bool hotkeyUsesPad(int combo, std::string* who);
 }  // namespace settingsm
+// ============================================================================================
+//  Theme Studio (studio.cpp, 0.13.5): Settings > Appearance > Theme Studio. Your own copy of a theme, changed live from
+//  the menu and kept in its own folder (themes\<name>\theme.ini), every key the themes have, Undo and Redo.
+// ============================================================================================
+namespace studio {
+int buildMenu();          // its pages (Settings builds them); the Theme Studio page's id
+void tick(double now);    // UI fiber, every frame (ui::tick): saving a second after the last change, Ctrl+Z / Ctrl+Y
+void flush();             // writes a change still waiting (Unload Kerosene)
+}  // namespace studio
 // Key Bindings (keybinds.cpp, 0.11.0; Gamen0ut's #109): any key, a combination such as Alt+E, or two pad buttons run a
 // menu row with the menu closed. UI fiber.
 namespace keybinds {
@@ -697,6 +740,9 @@ namespace weapons  {
 int buildMenu();
 std::vector<uint32_t> carriedList(const Ped& p);  // the weapons on p's body (what its wheel shows)
 bool giveTo(const Ped& p, uint32_t weapon);        // worker fiber: one weapon onto p's body (no swap, nothing thrown)
+bool longGun(uint32_t weapon);                     // carried as a long gun (rifle, shotgun, SMG...), not a handgun
+bool equip(const Ped& p, uint32_t weapon);         // worker fiber: into p's hands, waiting until it's there (false: it isn't)
+bool clearGuns(const Ped& p);                      // worker fiber: every gun on p's body taken off (no drops); false: some stayed
 void tick(double now);
 std::string inventory(const Ped& p);
 void testImpact(int mode);
@@ -1002,6 +1048,8 @@ struct Module {
     KeroseneAddonShutdownFn shutdown;  // may be null
     uint64_t base;                     // module base address: one addon per module
     std::string file;
+    const KeroseneAddonManifestV1* manifest = nullptr;  // (API 1.3) its static manifest, if it exports one
+    const char (*reqs)[KEROSENE_MAX_REQUIRE] = nullptr;  // (API 1.3) its KEROSENE_ADDON_REQUIRES lines, if it exports them
 };
 int buildMenu();                         // the Addons page
 int settingsMenu();                      // Settings > Advanced > Addon Settings (after buildMenu)
@@ -1009,6 +1057,8 @@ int known();                             // addons Kerosene knows of (loaded, or
 bool load(const Module& m);              // UI fiber: info, then init; false if the addon was rejected
 void tick(double now, float dt);         // UI fiber, every frame: the addons' tick functions
 void reap(const std::vector<uint64_t>& present);  // addons whose module is no longer loaded are switched off
+void scanBegin();                        // (API 1.3) the module scan starts: addons it finds start together at its end
+void scanEnd();                          // ... it ended: they start, what they require first (dependencies)
 #ifdef _WIN32
 void found(HMODULE m, const std::wstring& path);  // the module scan: loads m if it exports kerosene_addon_init
 #endif
@@ -1021,6 +1071,16 @@ void event(uint32_t type);                                       // an event wit
 void teleported(Vector3 at, bool water);                         // any fiber
 void readSettings(const util::Ini& ini);   // settings.ini: addons_enabled, addon_job_cap, addon_disabled
 void writeSettings(util::Ini& ini);
+// The Workshop (0.13.5): the addons Kerosene knows (running, switched off or failed; not one whose file is gone).
+struct Loaded {
+    std::string id, name, version, file;
+    bool running = false;
+};
+std::vector<Loaded> loaded();
+void switchOff(const std::string& id, const std::string& why);  // a version taken off the Workshop: off, and saved as off
+void forgetSwitch(const std::string& id);                       // a fresh Workshop install starts switched on
+void stopForRemoval(const std::string& id);                     // its shutdown runs and it stops (not saved as off)
+void updateReady(const std::string& id, const std::string& version);  // KEROSENE_EVENT_ADDON_UPDATE_READY
 }  // namespace addons
 namespace instance {
 bool waitForTurn();          // UI fiber, before anything else: returns once this copy runs the game (WAITs meanwhile)
@@ -1051,7 +1111,8 @@ size_t testObjects();
 namespace vspawn {
 bool vehicle(uint64_t key, Vector3 pos, float heading, Vehicle* out, std::string* why);
 bool ped(uint64_t key, Vector3 pos, float heading, Ped* out, std::string* why);
-bool object(uint64_t key, Vector3 pos, Object* out, std::string* why);  // 0.12.0: a prop (Spawn by Hash)
+// dynamic (0.14.1): the create's cell 6, GTA V's CREATE_OBJECT "dynamic": off, the game makes a fixed prop with no physics
+bool object(uint64_t key, Vector3 pos, Object* out, std::string* why, bool dynamic = false);  // 0.12.0: a prop (Spawn by Hash)
 bool giveItem(const Ped& p, uint32_t item, int count, std::string* why);
 bool giveItemRaw(const Ped& p, uint32_t item, uint64_t c3, uint64_t c4, uint64_t c5, std::string* why);              // waits: worker fiber only
 bool giveItemRawTo(const Ped& p, const uint64_t parent[2], uint32_t item, uint64_t c3, uint64_t c4, uint64_t c5, std::string* why);  // the same, the block's GUID set
@@ -1076,3 +1137,113 @@ void tickLate(double now);
 #include "more_guns.h"
 #include "more_style.h"
 #include "more_props.h"
+// ============================================================================================
+//  HUD widgets (hud.cpp, 0.13.5): what addons draw on the screen (addon API 1.3), each in a box the player places in
+//  Settings > HUD Widgets. owner is the addon's record (addons.cpp); every call is on the UI fiber.
+// ============================================================================================
+namespace hud {
+using Handle = uint32_t;
+struct Desc {
+    std::string id, name, desc;
+    float w = 100, h = 100;   // units: 1 = a pixel of a 1080-pixel-tall window at 100%
+    int anchor = 0;           // KEROSENE_ANCHOR_*
+    float x = 0, y = 0;       // offset from the anchor, units
+    float scale = 1, hz = 0;  // first size; draws a second (0: every frame)
+    uint32_t flags = 0;       // KEROSENE_HUD_*
+};
+// Calls the addon's draw function for one frame; false if it faulted (its drawing is dropped).
+using DrawFn = std::function<bool(const KeroHudFrameV1&)>;
+Handle create(void* owner, const std::string& ownerId, const std::string& ownerName, const Desc& d, DrawFn draw);  // 0: the id is taken
+bool remove(void* owner, Handle h);
+void removeAll(void* owner);          // the addon stopped: its widgets, pictures and fonts go
+int count(void* owner);
+bool setVisible(void* owner, Handle h, bool visible);
+bool setSize(void* owner, Handle h, float w, float hgt);
+bool redraw(void* owner, Handle h);
+bool info(void* owner, Handle h, KeroHudInfoV1* out);
+// Drawing, in units: only while one of owner's widgets draws (recording(owner)); elsewhere they do nothing.
+bool recording(void* owner);
+void rect(float x, float y, float w, float h, uint32_t color);
+void boxStyled(float x, float y, float w, float h, const KeroBoxStyleV1* style);
+void line(float x0, float y0, float x1, float y1, float width, uint32_t color);
+void lines(const float* xy, uint32_t n, float width, uint32_t color, bool closed);
+void poly(const float* xy, uint32_t n, uint32_t color);
+void circle(float cx, float cy, float r, float width, uint32_t color);
+void arc(float cx, float cy, float r, float width, float startDeg, float endDeg, uint32_t color);
+void textSimple(float x, float y, const char* utf8, float size, uint32_t color, uint32_t flags);
+void textStyled(float x, float y, const char* utf8, const KeroTextStyleV1* style);
+float measure(const char* utf8, const KeroTextStyleV1* style, float* outHeight);  // anywhere
+void image(uint32_t tex, float x, float y, float w, float h, float opacity, uint32_t glow);  // glow 0: a plain picture
+void clipBegin(float x, float y, float w, float h, float radius);
+void clipEnd();
+bool worldToUnits(const float xyz[3], float out[2]);
+// Pictures and fonts (handles from 1; fonts from 256), owned by the addon that made them.
+uint32_t textureLoad(void* owner, const std::wstring& path);
+uint32_t textureCreate(void* owner, uint32_t w, uint32_t h, const uint32_t* rgba);
+int textureUpdate(void* owner, uint32_t tex, uint32_t w, uint32_t h, const uint32_t* rgba);
+int textureSize(void* owner, uint32_t tex, uint32_t out[2]);
+int textureRelease(void* owner, uint32_t tex);
+int textureCount(void* owner);
+uint32_t fontLoad(void* owner, const std::wstring& dir);
+void draw(double now);               // every frame, before the menu: each widget drawn (when due) and shown
+int buildMenu();                     // Settings > HUD Widgets
+int menu();
+void readSettings(const util::Ini& ini);  // hud_enabled, hud_scale, hud_widget.<addon>.<widget>
+void writeSettings(util::Ini& ini);
+std::vector<std::string> testDrawn();  // the simulator: "<addon>/<widget>" of each widget on screen
+int pointIn(void* owner, Handle h, float fx, float fy, float* ux, float* uy);  // 1 in it, 0 not, -1 not shown, -2 not owner's
+}  // namespace hud
+
+// pixtex.cpp (0.13.5): a picture from pixels in memory (premultiplied BGRA, 0xAARRGGBB) on any ViceHook: its
+// createTextureFromPixels where it has one, else a PNG file in Kerosene\cache\pictures loaded with createTexture.
+// update may hand back another id (the picture's other file): use the one it returns. -1 on failure.
+namespace pixtex {
+bool fromMemory();  // ViceHook takes the pixels itself
+int create(const uint32_t* bgra, int w, int h);
+int update(int id, const uint32_t* bgra, int w, int h);
+}  // namespace pixtex
+
+// input.cpp (0.13.5, addon API 1.3): addons' hotkeys (register_hotkey), listed and rebound in Settings > Hotkeys >
+// Addon Hotkeys and kept in settings.ini (addon_hotkey.<addon>.<id>), and the input addons read and keep from the game.
+namespace input {
+struct HotkeyDesc {
+    std::string id, name, desc;
+    int key = 0, mods = 0, pad = 0;
+    uint32_t flags = 0;
+};
+using HotkeyFn = std::function<void(uint32_t hotkey, uint32_t event)>;  // KEROSENE_HOTKEY_DOWN / UP / REPEATED
+uint32_t hotkeyAdd(void* owner, const std::string& ownerId, const std::string& ownerName, const HotkeyDesc& d, HotkeyFn fn);
+bool hotkeyRemove(void* owner, uint32_t h);
+void removeAll(void* owner);         // its hotkeys, and any input it was keeping from the game
+int hotkeyCount(void* owner);
+bool hotkeyMine(void* owner, uint32_t h);
+uint32_t hotkeyState(void* owner, uint32_t h);  // KEROSENE_INPUT_* this frame
+bool hotkeySetEnabled(void* owner, uint32_t h, bool on);
+struct HotkeyNow { int key = 0, mods = 0, pad = 0; bool enabled = true; std::string keyText, padText; };
+bool hotkeyInfo(void* owner, uint32_t h, HotkeyNow* out);
+std::string hotkeyName(uint32_t h);  // its label ("" when gone)
+std::string hotkeyHelp(uint32_t h);  // its row's help line
+void rebind(uint32_t h);             // press a key (or two pad buttons) for it: its rows in Settings and on the addon's page
+std::string valueText(uint32_t h);   // its row's value: "Ctrl+F6 / RB+Left", "-"
+void toDefault(uint32_t h);          // Right on its row: the addon's own key and combo
+// Kerosene's own hotkeys and Key Bindings ask these before taking a key or a pad combo (mods -1: with any modifiers).
+bool keyUsed(int vk, int mods, std::string* who);
+bool padUsed(int combo, std::string* who);
+int padCombos(int* out, int max);
+// Reading input (this frame) and keeping it from the game.
+uint32_t keyState(int vk);
+int modifiers();
+std::string typed();                 // starts collecting on the first call
+bool pad(KeroPadStateV1* out);
+bool mouse(KeroMouseStateV1* out);
+uint32_t capture(void* owner, uint32_t what);  // KEROSENE_CAPTURE_*: those that took
+bool blockKey(int vk);
+bool keyboardCaptured();             // an addon keeps the keyboard this frame (Key Bindings pause)
+std::string inputName(int key, int mods, int pad);
+void tick(double now);               // after the menu: this frame's input, then the hotkeys that were pressed
+int menu();                          // Settings > Hotkeys > Addon Hotkeys
+void readSettings(const util::Ini& ini);
+void writeSettings(util::Ini& ini);
+}  // namespace input
+
+#include "workshop.h"  // the Workshop (0.13.5): wcrypto, json, net and workshop

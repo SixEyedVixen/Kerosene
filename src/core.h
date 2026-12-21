@@ -89,6 +89,10 @@ const std::string& gameSessionId();            // this run of the game (start ti
 // SDL, PlayStation pads included), else from XInput. False without a pad.
 struct Pad { WORD buttons; BYTE leftTrigger, rightTrigger; SHORT lx, ly, rx, ry; };
 bool padState(Pad* out);
+// 0.14.0: HANDLER runs on the script thread just before a ViceHook reload (Insert, Reset Kerosene, an update) unloads
+// Kerosene: natives work there, nothing may wait (ViceHook 0.10.0's unloadHandlerRegister). False: this ViceHook has
+// none (the module's DLL_PROCESS_DETACH is then all there is). Several may be registered; they run in that order.
+bool onPluginUnload(void (*handler)());
 int padFamily();  // the face-button style of the pad pressed last: 0 Xbox (A/B), 1 PlayStation (cross/circle), 2 Nintendo
 
 // key=value file with [no sections]; keeps unknown keys when saving.
@@ -262,7 +266,7 @@ struct Item {
     std::function<void()> onRight;       // optional second action, on one press of Right (woxa99, #20): Saved NPCs
     std::string rightHint;               // what it does, for the footer ("Save Here")
     bool wrap = true;                    // List: past the last option back to the first (noWrap(): stops at the ends)
-    std::function<void()> enter;         // List: on select (Enter / A), as opposed to fn after each change (Gamen0ut, #55)
+    std::function<void()> enter;         // Int/List: on select (Enter / A), as opposed to fn after each change (Gamen0ut, #55)
     std::string key;                     // the row's name in settings.ini (Remember Options): its English label (saveAs())
     bool remember = true;                // Remember Options keeps this row's value between sessions (noSave(): it doesn't)
     bool quiet = false;                  // Remember Options sets the value back without running fn (quietRestore())
@@ -273,6 +277,7 @@ struct Item {
     // binding it to a key or opening it (a link) goes by the original.
     std::shared_ptr<const RowRef> ref;
     std::shared_ptr<const Thing> thing;  // 0.13.0: the thing this row stands for (Menu::thing), if any
+    std::function<uint32_t()> swatch;    // 0.13.5: a colour drawn as a small chip before its value (the Theme Studio)
     bool adjustable() const { return type == Type::Toggle || type == Type::Int || type == Type::Float || type == Type::List; }
 };
 
@@ -318,6 +323,7 @@ struct Menu {
     Menu& markNew(const char* version);          // the last item is new in `version` ("0.11.0"): a NEW tag until it's seen
     Menu& rememberUnder(const char* page);       // the last item is remembered under that page's name (it moved off it)
     Menu& thing(const char* kind, std::string id);  // 0.13.0: the last item stands for this thing (favorites::addKind)
+    Menu& swatch(std::function<uint32_t()> colour);  // 0.13.5: a chip of this colour before the last item's value
 };
 
 int create(const char* title, const char* image = nullptr);
@@ -378,6 +384,15 @@ void shutdownInput();             // DllMain's detach: the game window's key mes
 void onKeyboard(DWORD key, WORD repeats, BYTE scan, BOOL ext, BOOL alt, BOOL wasDown, BOOL isUp);
 bool keyDown(int vk);
 bool keyPressed(int vk);  // went down this frame
+// 0.13.5 (addon API 1.3, input.cpp): the pad as pollPad read it this frame (false: none, or the game isn't in front),
+// its buttons as the menu sees them (LT / RT bits too) this frame and last, whether the last press was on a pad, and
+// the text key presses typed (in the player's layout) since takeTyped last ran, collected while collectTyped(true).
+bool padReading(util::Pad* out);
+int padBitsNow();
+int padBitsPrev();
+bool usingPad();
+void collectTyped(bool on);
+std::string takeTyped();
 // Modifiers (Key Bindings' combinations, 0.11.0): held when a key was last pressed, held now, held with the key a
 // capture got.
 constexpr int kModCtrl = 1, kModAlt = 2, kModShift = 4;
@@ -398,8 +413,14 @@ int captureState();               // 1: hidden from capture, 0: off (or no overl
 float PX(float px);
 float PY(float py);
 float winAspect();  // width / height
+// 0.13.5: where the menu is and how wide (a theme's menu_x, menu_y, menu_width and menu_scale, else the player's)
+float menuX();
+float menuY();
+float menuWidth();
+std::vector<std::string> testSounds();  // the simulator: the theme sounds played since the last call (sound_nav...)
 void rect(float x, float y, float w, float h, uint32_t rgba);
 bool takeDrew();  // whether rect or text drew anything since the last call (wine::frame)
+void noteDrew();  // 0.13.5: something else drew this frame (HUD widgets), for wine::frame
 void text(const std::string& s, float x, float cy, float size, uint32_t rgba, int align);
 uint32_t accent();
 uint32_t accent2();
@@ -410,6 +431,7 @@ struct PanelLook {
 };
 const PanelLook& panelLook();
 float textWidth(const std::string& s, float size);                 // as wide as the overlay's font draws it
+float textEm(const std::string& s);                                 // 0.13.5: its width in ems of the overlay's font (Segoe UI Semibold)
 // 0.13.1: Kerosene's own notifications, drawn in the menu's look (util::notify / util::toast hand them here): wrapped to
 // fit, a few at a time, longer ones shown longer. warn: a warning or error, shown only with Settings > Appearance >
 // Warning & Error Notifications on.
@@ -425,6 +447,7 @@ struct Settings {
     int accent = 5;             // Christmas (Limited), the holiday default
     bool showLogo = true;
     bool snow = false;          // Christmas (and themes with snow=1): falling snow in the banner (0.11.1: off by default)
+    bool themeAnimations = true;  // 0.13.5: a theme's particles and animated pictures (GIFs) move (off: they stand still)
     float textNudge = 0.0f;
     bool experimental = true;   // allow features built on unverified natives
     bool cleanMode = false;     // clean recording: hide all Kerosene drawing and notifications
@@ -434,6 +457,8 @@ struct Settings {
     bool pricedown = true;      // page titles in Pricedown (Kerosene\pricedown letter images)
     std::string language = "en-US";  // locale file selected for the next plugin reload
     bool newTags = true;        // NEW tags on what's new in this version (0.11.0)
+    bool menuSounds = true;     // 0.13.5: a theme's sounds (sound_nav...); Kerosene's own themes have none
+    int menuSoundVolume = 80;   // ... their volume, %
     int versionState = 0;       // the update check's answer (updates.cpp, not saved): 0 unknown, 1 up to date, 2 outdated
     int keys[16] = {};             // hotkeys by ui::Hotkey; 0: automatic (see hotkey()). Room to spare: Hotkey::Count is checked against it
     int pads[16] = {};             // their pad combos (two buttons, padCombo()); 0: none (the menu's: automatic)
@@ -523,6 +548,28 @@ std::vector<std::string> themeNames();
 int themeCount();
 std::string themeFile(int idx);           // "" for a built-in theme
 int themeByFile(const std::string& file); // -1 if that file isn't there
+// 0.13.5, for the Theme Studio (studio.cpp). A theme by its index (settings.accent): its file, name and folder.
+struct ThemeRef {
+    std::string file, name;    // file "": a built-in theme
+    std::wstring dir, path;    // its folder and its .ini
+    bool builtIn = false;
+    bool folder = false;       // a theme in a folder of its own (themes\<folder>\theme.ini)
+};
+ThemeRef themeRef(int idx);
+bool themeKeys(int idx, util::Ini* out);     // its keys as Kerosene reads them: what it imports, $variables filled in
+std::wstring themesFolder();                 // <mods>\Kerosene\themes\ (with the backslash)
+// The Studio's keys for that theme file, applied instead of the file's (nullptr: the file's again). themeApplyNow
+// builds the look again from them; themeWrote: the Studio saved the file (the live reload needn't read it again).
+void themeOverride(const std::string& file, const util::Ini* keys);
+void themeApplyNow();
+void themeWrote();
+std::string themeValue(const std::string& key);  // what the theme in effect draws for a key, as a value for it
+std::string themeKeyId(const std::string& key);  // keys that set the same thing share one (panel and panel_color)
+bool themeKeyIsLegacy(const std::string& key);   // a key from before 0.13.5 (its colours can't be none or accent)
+bool themeColor(const std::string& value, uint32_t* out);  // a colour as a theme reads it (accent, none, #RRGGBB...)
+int themePartCount();
+const char* themePartName(int part);
+bool themePlaySound(const std::wstring& path);   // false: this ViceHook can't play sounds, or no such file
 int reloadThemes();                       // re-scan themes\ (also done whenever the menu opens); returns how many
 extern const char* const kAccentNames[];
 extern const int kAccentCount;
@@ -577,7 +624,14 @@ bool isBodyguard(const engine::Handle& e);
 void spawnSquad(int n);
 void dismissAll();
 void logState();
+void logEsp();           // lab bg esp: ESP ped flags and side/group, to explain auto-attack skips
 void labTrace(bool on);  // lab bg trace on|off: what each guard does in a fight, in ViceHook.log
+void labInside();        // lab bg inside: one interior probe dump (natives/roof/verdict/hysteresis)
+void labStation(int mode = -1, int count = -1);  // lab bg station [wait|patrol|off] [N]; -1: dump only
+void labArm();                                   // lab bg arm: selected set and what each guard actually has
+void labRearm();                                 // lab bg rearm: queue a re-arm of every guard
+void labPath();                                  // lab bg path: climb/vault state and raw shape-test cells
+void labClimb(const std::string& mode, int drop);  // lab bg climb on|off|drop N
   // lab: each guard's group, relationship, distance, combat state
 }  // namespace bodyguards
 namespace peds {
@@ -608,6 +662,12 @@ bool enabled();
 }  // namespace speedometer
 // Visuals: ped and vehicle ESP, waypoint marker, crosshair, radar, info panel (visuals.cpp).
 namespace visuals {
+// Bodyguards reads the ESP's existing ped snapshot through these plain types (no link header, no hook code).
+constexpr int kPedCatGang = 1;  // GANG in visuals.cpp's PedCat enum
+struct PedFlags { engine::Handle h; float d; bool hostile, shooting, dead, inVeh; int cat; };
+void forPeds(std::function<void(const PedFlags&)> cb);  // nearest first, within vis_ped_dist, at most 64
+bool pedEspOn();                                       // vis_ped is enabled
+int pedEspRange();                                     // vis_ped_dist
 void load();       // settings.ini: vis_*
 int buildMenu();
 void tick(double now);

@@ -7,7 +7,7 @@ set -e
 cd "$(dirname "$0")/../tests/sim"
 VICEHOOK=${VICEHOOK:-../../../vicehook}
 python3 gen_native_db.py "$VICEHOOK/data/natives-1794606036.json"
-g++ -std=c++17 -O1 -w -Ishim -I"$VICEHOOK/sdk/inc" -I../../src sim.cpp training_test.cpp hashspawn_test.cpp addons_test.cpp bodyshape_test.cpp dump_test.cpp ../../src/*.cpp -o sim
+g++ -std=c++17 -O1 -w -Ishim -I"$VICEHOOK/sdk/inc" -I../../src -I../../include sim.cpp training_test.cpp hashspawn_test.cpp addons_test.cpp bodyshape_test.cpp dump_test.cpp workshop_test.cpp hud_test.cpp input_test.cpp events_test.cpp apitest_test.cpp services_test.cpp theme_test.cpp ../../src/*.cpp -o sim -ldl
 rm -rf run_menu && mkdir -p run_menu/mods/Kerosene && cp -r ../../data/* run_menu/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_menu/" KEROSENE_SIM_DUMP=json KEROSENE_SIM_MENU_JSON="$PWD/../../docs/menu.json" ./sim | grep '^menu json'
 rm -rf run_menu

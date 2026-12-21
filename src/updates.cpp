@@ -22,10 +22,6 @@
 #include <cstdlib>
 #include <cstring>
 
-#if defined(_WIN32) && defined(_MSC_VER)
-#include <winhttp.h>
-#pragma comment(lib, "winhttp.lib")
-#endif
 
 namespace updates {
 namespace {
@@ -130,45 +126,24 @@ std::string tagFromLocation(const std::string& loc) {
 }
 
 #if defined(_WIN32) && defined(_MSC_VER)
-// ---- the network (background thread only) ---------------------------------------------------------------------------
+// ---- the network (background thread only): net::fetch (net.cpp, 0.13.5), shared with the Workshop -------------------
 struct Answer { int status = 0; std::string body, location; };
 
 // One HTTPS GET. Redirects aren't followed (the third source reads where it would go). False: no answer at all.
 bool get(const wchar_t* host, const wchar_t* path, Answer* out) {
-    static const std::wstring agent = util::toWide("Kerosene/" KEROSENE_VERSION_STRING " (update check; https://kerosene.gg)");
-    HINTERNET s = WinHttpOpen(agent.c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (!s) s = WinHttpOpen(agent.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);  // before Windows 8.1
-    if (!s) return false;
-    WinHttpSetTimeouts(s, 4000, 4000, 4000, 6000);
-    bool ok = false;
-    HINTERNET c = WinHttpConnect(s, host, INTERNET_DEFAULT_HTTPS_PORT, 0);
-    HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", path, nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE) : nullptr;
-    if (r) {
-        DWORD noRedirect = WINHTTP_DISABLE_REDIRECTS;
-        WinHttpSetOption(r, WINHTTP_OPTION_DISABLE_FEATURE, &noRedirect, sizeof noRedirect);
-        if (WinHttpSendRequest(r, L"Accept: application/json\r\n", DWORD(-1L), WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
-            WinHttpReceiveResponse(r, nullptr)) {
-            DWORD code = 0, size = sizeof code;
-            WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &code, &size, WINHTTP_NO_HEADER_INDEX);
-            out->status = int(code);
-            wchar_t loc[512] = {};
-            DWORD locSize = sizeof loc;
-            if (WinHttpQueryHeaders(r, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX, loc, &locSize, WINHTTP_NO_HEADER_INDEX))
-                out->location = util::toUtf8(loc);
-            char buf[4096];
-            for (;;) {  // a release's JSON is a few KB; the tag is near its start: 64 KB at most
-                DWORD got = 0;
-                if (!WinHttpReadData(r, buf, sizeof buf, &got) || got == 0) break;
-                out->body.append(buf, got);
-                if (out->body.size() > 65536) break;
-            }
-            ok = true;
-        }
-    }
-    if (r) WinHttpCloseHandle(r);
-    if (c) WinHttpCloseHandle(c);
-    WinHttpCloseHandle(s);
-    return ok;
+    net::Request r;
+    r.host = host;
+    r.path = path;
+    r.maxBytes = 1u << 20;  // a release's JSON is a few KB
+    r.accept = "application/json";
+    r.purpose = "update check";
+    r.readTimeoutMs = 6000;
+    net::Answer a;
+    if (!net::fetch(r, &a) && a.status == 0) return false;
+    out->status = a.status;
+    out->body = std::move(a.body);
+    out->location = std::move(a.location);
+    return true;
 }
 
 HMODULE g_self = nullptr;
@@ -197,7 +172,7 @@ DWORD WINAPI worker(void*) {
 
 bool launch() {
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(&worker), &g_self)) return false;
-    HANDLE t = CreateThread(nullptr, 64 * 1024, worker, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
+    HANDLE t = CreateThread(nullptr, 256 * 1024, worker, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);  // 0.13.5: room for net::fetch
     if (!t) {
         FreeLibrary(g_self);
         return false;

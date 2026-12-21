@@ -4,10 +4,10 @@
 // Where they come from: the game's own studio pictures of its vehicles (the Progress menu's Vehicles page), kept in its
 // texture store data\ttdb\ui\ttdb_ui.ttpf as GRID_SML_L_VEH_<MODEL>. Kerosene ships no picture and writes none: it
 // reads the one picture asked for from that file (one read of ~100 KB), decodes it in memory (ttpf.cpp: zlib or
-// BCPack, then BC7) on a thread of its own, and hands the pixels to ViceHook's overlay (createTextureFromPixels, new in
-// Kerosene's ViceHook). Nothing runs on the game's threads, so scrolling stays smooth; a picture shows a few
-// milliseconds after its row is selected and stays cached (the last 24). Without that ViceHook, or without the store
-// (another build, a moved file), the card says so and nothing else changes.
+// BCPack, then BC7) on a thread of its own, and hands the pixels to ViceHook's overlay (pixtex.cpp: from memory where
+// ViceHook has createTextureFromPixels, else through a PNG file it loads, 0.13.5). Nothing runs on the game's threads,
+// so scrolling stays smooth; a picture shows a few milliseconds after its row is selected and stays cached (the last
+// 24). Without the store (another build, a moved file), the card says so and nothing else changes.
 //
 // The idea is from kipavy's pull request #221 (a picture card beside the Vehicle Spawner, from a folder of your own)
 // and afkarxyz's #151 (picture packs); the store's format is from bcpack-rs (Ahmet Dedeler) and the research notes in
@@ -40,10 +40,6 @@ inline bool decode(uint64_t, Picture*, int, std::string*) { return false; }
 
 namespace vpreview {
 namespace {
-using CreateFn = int (*)(const uint32_t*, int, int);
-using SetFn = BOOL (*)(int, const uint32_t*, int, int);
-CreateFn g_create = nullptr;
-SetFn g_set = nullptr;
 
 constexpr size_t kSlots = 24;  // pictures kept (512 x 256: 512 KB each)
 struct Slot { int tex = -1; std::string model; uint64_t used = 0; };
@@ -311,10 +307,12 @@ void worker() {
         if (!s.model.empty()) g_entries[s.model] = Entry{};
         bool shown = false;
         if (s.tex < 0) {
-            s.tex = g_create(pic.bgra.data(), pic.width, pic.height);
+            s.tex = pixtex::create(pic.bgra.data(), pic.width, pic.height);
             shown = s.tex >= 0;
         } else {
-            shown = g_set(s.tex, pic.bgra.data(), pic.width, pic.height) != FALSE;
+            const int now = pixtex::update(s.tex, pic.bgra.data(), pic.width, pic.height);  // may be another id (pixtex.cpp)
+            shown = now >= 0;
+            if (shown) s.tex = now;
         }
         if (!shown) {
             e.state = State::Failed;
@@ -358,18 +356,8 @@ void ensureThread() {
 #endif
 
 bool start() {
-    if (g_started) return g_create != nullptr;
+    // 0.13.5: any ViceHook draws the pictures (pixtex.cpp: from memory where ViceHook can, else through PNG files)
     g_started = true;
-    if (HMODULE vh = GetModuleHandleW(L"ViceHook.dll")) {
-        g_create = reinterpret_cast<CreateFn>(reinterpret_cast<void*>(GetProcAddress(vh, "createTextureFromPixels")));
-        g_set = reinterpret_cast<SetFn>(reinterpret_cast<void*>(GetProcAddress(vh, "setTexturePixels")));
-    }
-    if (!g_create || !g_set) {
-        g_create = nullptr;
-        g_storeWhy = "needs Kerosene 0.13.0's ViceHook.dll (it draws pictures from memory)";
-        util::log("vpreview: off: %s", g_storeWhy.c_str());
-        return false;
-    }
     return true;
 }
 

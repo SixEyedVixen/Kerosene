@@ -21,6 +21,7 @@ tests/sim/run_delete/
 tests/sim/run_keybinds/
 tests/sim/run_shop/
 tests/sim/sim
+tests/sim/lib*.so
 *.obj
 *.pdb
 *.ilk

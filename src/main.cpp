@@ -2,6 +2,7 @@
 // waits; the worker fiber (jobs.cpp) runs anything that has to wait for the game. Only one copy of Kerosene runs a
 // game (instance.cpp): any other copy's UI fiber waits in instance::waitForTurn and does nothing.
 #include "kerosene.h"
+#include "drivetrain.h"
 
 #include <chrono>
 
@@ -102,6 +103,8 @@ void buildMenus() {
     const int sandboxM = sandbox::buildMenu();
     const int mission = world::buildMission();
     const int addonsM = addons::buildMenu();
+    const int workshopM = workshop::buildMenu();  // 0.13.5
+    hud::buildMenu();                             // 0.13.5: Settings > HUD Widgets (linked by settingsm)
     const int settingsM = settingsm::buildMenu();
     const int favoritesM = favorites::buildMenu();  // 0.13.0
     const int searchM = search::buildMenu();        // 0.13.0: last, so every page it searches exists
@@ -156,7 +159,11 @@ void buildMenus() {
                   "edit and attach them. By Kyuhl (PR #106).")
             .link("Sandbox", sandboxM, "24 toys for the world: Tornado, Black Hole, Vehicle Gun, Super Punch, "
                   "Telekinesis, Meteor Shower and more. By Gamen0ut (PR #174).")
-            .link("Mission", mission, "Force a mission fail.");
+            .link("Mission", mission, "Force a mission fail.")
+            .link("Workshop", workshopM, "Themes and addons from kerosene.gg: browse them, try a theme on, and install, "
+                  "update or remove them right here.")
+            .val([] { const int n = workshop::updateCount(); return n ? util::fmt(i18n::tr(n == 1 ? "%d update" : "%d updates").c_str(), n) : std::string(); })
+            .markNew("0.13.5");
         if (addons::known() > 0)
             m.link("Addons", addonsM, "Pages added by other plugins that use Kerosene's addon API.");
         m.link("Settings", settingsM, "Appearance, language, hotkeys, Remember Options, NEW tags, experimental "
@@ -173,6 +180,7 @@ void uiMain() {
     }
     started = true;
     instance::waitForTurn();  // another copy of Kerosene may already run this game: then nothing below runs
+    player::initIndoorSprint(g_module);
     srand(GetTickCount());
     settingsm::load();
     {
@@ -190,6 +198,7 @@ void uiMain() {
     keybinds::load();
     remember::load();
     speedometer::load();
+    drive::load();
     visuals::load();
     models::load();
     bookmarks::load();
@@ -230,6 +239,7 @@ void uiMain() {
                 recovered = true;
             }
             PERF("pads::tick", pads::tick());       // the pad reader's log lines; the game's GameInput filter (pads.cpp)
+            PERF("hud::draw", hud::draw(now));    // 0.13.5: addons' HUD widgets, first, so the menu is drawn over them
             PERF("ui::tick", ui::tick(now, dt));  // input first: features below read this frame's keys
             if (ui::hotkeyPressed(ui::Hotkey::CleanMode)) {
                 ui::settings.cleanMode = !ui::settings.cleanMode;
@@ -241,6 +251,7 @@ void uiMain() {
                 if (!ui::vhReload())
                     util::notify("This ViceHook.dll can't reload on a pad combo: install Kerosene 0.11.0's ViceHook.dll (update.bat)");
             }
+            PERF("input::tick", input::tick(now));        // 0.13.5: addons' input and hotkeys (addon API 1.3), after the menu
             PERF("keybinds::tick", keybinds::tick(now));  // Key Bindings (0.11.0): after the menu, which had this frame's keys first
             PERF("search::tick", search::tick(now));        // Search All and Favorites' hotkeys (0.13.0)
             PERF("favorites::tick", favorites::tick(now));
@@ -265,11 +276,13 @@ void uiMain() {
             PERF("more_props::tick", more_props::tick(now));
             PERF("remember::tick", remember::tick(now));
             PERF("updates::tick", updates::tick(now));
+            PERF("workshop::tick", workshop::tick(now));  // the Workshop (0.13.5): its downloads' results, its start check
             PERF("weapons::tick", weapons::tick(now));
             PERF("aimassist::tick", aimassist::tick(now));  // Aim Assist (0.12.1, selebate's #29): after the menu read this frame's keys
             PERF("vehicles::tick", vehicles::tick(now));
             PERF("wardrobe::tick", wardrobe::tick(now));
             PERF("teleport::tick", teleport::tick(now));
+            PERF("drive::tick", drive::tick(now));
             PERF("speedometer::tick", speedometer::tick(now));
             PERF("visuals::tick", visuals::tick(now));
             PERF("peds::tick", peds::tick(now));
@@ -279,6 +292,7 @@ void uiMain() {
             PERF("npc::tick", npc::tick(now));
             PERF("bodyguards::tick", bodyguards::tick(now));
             PERF("world::tick", world::tick(now));
+            PERF("restricted::tick", restricted::tick(now));  // No Restricted Areas
             PERF("sandbox::tick", sandbox::tick(now));  // Sandbox (0.12.0, Gamen0ut's #174)
             PERF("noclip::tick", noclip::tick(now, dt));
             PERF("animals::tick", animals::tick(now));
@@ -296,7 +310,9 @@ void uiMain() {
             PERF("spooner::drawHud", spooner::drawHud());
             PERF("visuals::draw", visuals::draw());
             PERF("aimassist::draw", aimassist::draw());
-            PERF("speedometer::draw", speedometer::draw());
+            bool tachometer = false;  // #211: Drivetrain & Sound's tachometer takes the speedometer's place while it shows
+            PERF("drive::draw", tachometer = drive::draw());
+            if (!tachometer) PERF("speedometer::draw", speedometer::draw());
             wine::frame(now, ui::takeDrew());  // Gamescope: the overlay's last picture cleared (#38)
             perf::frameEnd(now);
         }
@@ -320,8 +336,10 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         keyboardHandlerRegister(ui::onKeyboard);
         break;
     case DLL_PROCESS_DETACH:
+        if (!reserved) drive::detach();  // #211: the gearbox back to its own values, the exhaust hooks off (no natives)
         pads::shutdown();         // the game gets every pad button back; the HID reader ends (no natives)
         bodyshape::shutdown(reserved != nullptr);  // our pose callbacks off, once no game thread is inside them (no natives)
+        restricted::shutdown(reserved != nullptr);  // No Restricted Areas: its stubs straight through, the game's bytes back (no natives)
         spooner::shutdown();      // the game window's messages stop coming to this DLL (no natives)
         ui::shutdownInput();      // the same for the text boxes' key-message guard (0.13.0)
         weatherfix::shutdown();   // Fix Game Weather's three bytes back as the game has them (0.13.0)
@@ -329,6 +347,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         firstperson::shutdown();  // puts the game's camera call and view request back (no natives)
         wmods::shutdown();        // No Spread / No Recoil (Gamen0ut's #242): the game's values back (no natives)
         vpreview::shutdown();     // the vehicle pictures' thread stops (no natives)
+        workshop::shutdown();     // the Workshop's download thread is told to stop (no natives)
         keyboardHandlerUnregister(ui::onKeyboard);
         scriptUnregister(module);
         instance::release();      // a copy that waits can take the game over (no natives)

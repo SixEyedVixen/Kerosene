@@ -49,7 +49,7 @@ INSTALL BY HAND (1 minute)
 3. Copy EVERYTHING in this zip's "bin" and "mods" folders into larp's folder, so you end up with:
 
       larp\bin\xinput1_4.dll         the loader: starts ViceHook when larp starts
-      larp\mods\ViceHook.dll         the script hook Kerosene runs on (ViceHook 0.10.1, larp-support build)
+      larp\mods\ViceHook.dll         the script hook Kerosene runs on
       larp\mods\Kerosene.asi         the menu
       larp\mods\Kerosene\           its data folder (keep the name)
 

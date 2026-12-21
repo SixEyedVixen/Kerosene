@@ -170,6 +170,7 @@ void scan() {
     std::vector<uint64_t> present;  // every module loaded now, to tell which addons are gone
     MODULEENTRY32W me;
     me.dwSize = sizeof(me);
+    addons::scanBegin();  // (API 1.3) what it finds starts at the end, dependencies first
     for (BOOL ok = Module32FirstW(snap, &me); ok; ok = Module32NextW(snap, &me)) {
         const uint64_t base = reinterpret_cast<uint64_t>(me.modBaseAddr);
         HMODULE m = me.hModule;
@@ -199,6 +200,7 @@ void scan() {
     }
     CloseHandle(snap);
     addons::reap(present);
+    addons::scanEnd();
     if (hooks.size() > 1 && !g_warnedHooks) {
         g_warnedHooks = true;
         std::string all;

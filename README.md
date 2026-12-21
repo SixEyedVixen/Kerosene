@@ -1,4 +1,4 @@
-# Kerosene v0.13.1-alpha
+# Kerosene v0.14.1-alpha
 
 <p align="center">
   <img src="https://github.com/user-attachments/assets/eb4a60bf-39e7-4843-a749-6da4acd803c0" alt="Kerosene.gg" width="55%">
@@ -23,6 +23,7 @@
 </p>
 
 Which download: Kerosene runs on GTA VI 1.0.2.1, the Xbox Series build. Find your emulator below.
+
 | Your build | You download |
 |---|---|
 | **VIctory**, **foxhound**, **Ocean Drive**, **darner** | [`Kerosene-<version>-victory-darner.zip`](https://kerosene.gg/download/victory-darner) |
@@ -30,55 +31,76 @@ Which download: Kerosene runs on GTA VI 1.0.2.1, the Xbox Series build. Find you
 
 Not sure? Download either one and run `install.bat`: it finds your game and tells you if it's the wrong zip.
 
-## New in 0.13.1
+## New in 0.14.1
 
-- **Jason and Lucia stay themselves:** no more faceless or invisible leads after a restart. A broken load repairs
-  itself (**Repair Automatically**), Restore Original Character brings back every piece, and autosaves wait while
-  you're a model (**Hold Saves While a Model**, can be switched off).
-- **Wear Their Look holds and can be changed:** Lucia keeps the look's face and body, also when you switch looks.
-  Change a look in the Wardrobe, with the weapon wheel or in the game's wardrobe, clothes included, and it's kept
-  (#219, #238).
-- **Wear Their Clothes:** NPC Inspector > Clothing puts a ped's outfit on you, with no model change.
-- **Wearing Now** lists everything you have on and updates by itself.
-- **Become Jason or Lucia is the real character swap** (#177, #187), and Swap Character works from a model.
-- **Spawning works everywhere in the story:** vehicles, animals and model changes no longer fail in some chapters
-  (Settings > Advanced > Diagnostics > Spawning).
-- **Controllers and keyboards:** RB and d-pad Left work in the pause menu, map and photo mode again (#258), two-button
-  actions aren't held back (#251), and a key stuck in Windows no longer runs the menu (#260, #252).
-- **Fix Game Weather no longer lags** (#255).
-- **Take Off Everything stays off**, and **Vehicle Pictures** need no game folder.
-- **No stray spawns:** a slow spawn no longer leaves extra animals or people appearing later.
-- **Search All** no longer lands on About, which now lists only what powers Kerosene.
-- **Notifications in the menu's look:** they wrap instead of running off the screen, and warnings and errors are
-  off by default (Settings > Appearance > Warning & Error Notifications).
-- **Out of EXP:** Take Off Everything, Character Looks, Body Layers, Extra Pieces, NPC clothing, Remove All Ammo,
-  Unique Variants, Explosive Landing and more, all checked in game.
-- **Confirmed support for vodka-rdna, larp-more-better and SHADDER** (they most likely worked already; now it's
-  confirmed): the installer and updater find each by name, the menu is on F4, and Kerosene keeps off their own keys.
-  vodka-rdna is the AMD fork of Vodka; larp-more-better and SHADDER load Kerosene from their own `mods` folder, no
-  loader needed (under larp-more-better First Person is End).
+- **Wardrobe Anywhere** (Wardrobe, EXP, [#206](https://github.com/ACDevkit/Kerosene/pull/206) by
+  [Solilord](https://github.com/Solilord)): the game's own wardrobe, outfits and trunk storage included, wherever you
+  are.
+- **Freeze Time In Menu** (World > Time & Weather, [#336](https://github.com/ACDevkit/Kerosene/pull/336) by
+  [Holacarlely](https://github.com/Holacarlely)): the game slows almost to a stop while the menu is open.
+- **Italian** (Settings > Language, [#204](https://github.com/ACDevkit/Kerosene/pull/204) by
+  [MarcoDo](https://github.com/MarcoDo)), and 96 more texts in Chinese
+  ([#337](https://github.com/ACDevkit/Kerosene/pull/337) by [Holacarlely](https://github.com/Holacarlely)).
+- **Auto Repair no longer makes the car twitch** ([#256](https://github.com/ACDevkit/Kerosene/pull/256) by
+  [Maksim1235678901](https://github.com/Maksim1235678901)).
+- **Indestructible keeps bumpers on and really turns off** ([#318](https://github.com/ACDevkit/Kerosene/pull/318) by
+  [Daniel210191](https://github.com/Daniel210191)), and **Engine Power's Stock is stock again**
+  ([#320](https://github.com/ACDevkit/Kerosene/pull/320)).
+- **Traffic Density None keeps your ScooterBros delivery, and traffic comes back afterwards**
+  ([#292](https://github.com/ACDevkit/Kerosene/pull/292), [#321](https://github.com/ACDevkit/Kerosene/pull/321) by
+  [Daniel210191](https://github.com/Daniel210191)).
+- **Spooner works on Vodka, drops what you let go of, and shows its keys in a short guide**
+  ([#293](https://github.com/ACDevkit/Kerosene/pull/293), [#294](https://github.com/ACDevkit/Kerosene/pull/294) by
+  [Maksim1235678901](https://github.com/Maksim1235678901)); H hides it all for a clean view.
+- **Typing can't lock your controls, weapons give on Lucia again, and saved outfits keep their Extra Pieces** after a
+  restart.
+- **Notifications fit ultrawide screens** ([#334](https://github.com/ACDevkit/Kerosene/pull/334) by
+  [Paladin173](https://github.com/Paladin173)), and **bookmarks ask before each delete**
+  ([#205](https://github.com/ACDevkit/Kerosene/pull/205) by [Maksim1235678901](https://github.com/Maksim1235678901)); themes
+  can colour the selected row's arrow ([#228](https://github.com/ACDevkit/Kerosene/pull/228) by
+  [artinMirzay](https://github.com/artinMirzay)).
 
-## New in 0.13.0
+## New in 0.14.0
 
-<p align="center">
-  <img src="https://github.com/user-attachments/assets/f4b73b41-b11e-4e50-8d3f-709381cae1ff" alt="Kerosene 0.13.0: Vehicle Pictures and Customize Weapons" width="100%">
-</p>
+- **Drivetrain & Sound** (Vehicle > Drivetrain & Sound, [#211](https://github.com/ACDevkit/Kerosene/pull/211) by
+  [Daniel210191](https://github.com/Daniel210191)): a manual gearbox or a quicker automatic, launch control, traction
+  and stability control, exhaust pops and flames, and a tachometer. All off until you turn it on; the
+  [driving guide](docs/DRIVETRAIN.md) has the controls.
+- **No Restricted Areas** (World > Restricted Areas, EXP, [#290](https://github.com/ACDevkit/Kerosene/pull/290) by
+  [artinMirzay](https://github.com/artinMirzay)): weapons, fighting anyone and car theft around story houses, each on
+  its own switch.
+- **Sprint Indoors** (Player > Movement, [#296](https://github.com/ACDevkit/Kerosene/pull/296) by
+  [Daniel210191](https://github.com/Daniel210191)): run and sprint in shops, rooms and walk-only areas.
+- **Wear Their Look holds after the prison chapter**: no more flickering back to Jason's or Lucia's own face and body,
+  and Revert brings them back as themselves.
+- **Bodyguards** ([#90](https://github.com/ACDevkit/Kerosene/pull/90) by [atatotata](https://github.com/atatotata)):
+  they carry the loadout you pick, follow you again after a fight, work with aim assist, and can go after hostiles,
+  wait at the door while you're inside and climb when stuck.
+- **Auto Drive follows the GPS route** ([#229](https://github.com/ACDevkit/Kerosene/pull/229) by
+  [D-E-N-U](https://github.com/D-E-N-U), [#181](https://github.com/ACDevkit/Kerosene/pull/181) by
+  [chendaleiQ](https://github.com/chendaleiQ)).
+- **Locations land on the street, not the roof**, and walk-in hotels at their door
+  ([#84](https://github.com/ACDevkit/Kerosene/pull/84) by [MaximiliumM](https://github.com/MaximiliumM)).
+- **Super Punch throws on contact** ([#227](https://github.com/ACDevkit/Kerosene/pull/227) by
+  [codeApe-7](https://github.com/codeApe-7)).
+- **Put Clothes Back puts back every piece**, and Wearing Now keeps what you take off to put back
+  ([#83](https://github.com/ACDevkit/Kerosene/pull/83) by [MaximiliumM](https://github.com/MaximiliumM)).
+- **Aim Assist works with the menu open**, and **theme pictures stay still** while you scroll.
 
-- **Customize Weapons:** every part, finish, color and camo the game has, on 85 guns, with what each does to Handling,
-  Accuracy and Range, and the 639 Game Builds the game gives its own guns. **Saved Weapons** and **Saved Loadouts**,
-  200 each, 1:1. **No Spread** and **No Recoil** with spread and bloom sliders (Gamen0ut, #242).
-- **Every weapon in the game:** 130 from its own item catalog, by category or maker, and all 130 **Unique Variants**
-  (The Silver 1922, Raul's 1922, FIB SM-69...).
-- **Item Spawner:** any of 1,627 items (every STAKS card, treasure, magazine and story item), with **Missing Only** for
-  what you missed (king-linxi, #17).
-- **Search All** (**/** on any page) and **Favorites** (**=** on any row): the whole menu by name as you type, and your
-  own shortlist of options, pages and things.
-- **Vehicle Pictures:** each vehicle's own picture from the game beside the menu, read from your game's files.
-- **Fix Game Weather** (EXP): the season follows your story out of winter on 1.0.2.1, and weather a mission left behind
-  lets go.
-- RB + Left no longer puts you in cover, text boxes type like text boxes, and ViceHook 0.10.1 is in both zips.
+## New in 0.13.5
 
-Every change, with credits, is in the [changelog](CHANGELOG.md).
+- **The Workshop (Main Menu > Workshop):** [kerosene.gg/workshop](https://kerosene.gg/workshop/) in the game. Try a
+  theme on, then install, update or remove any theme or addon with one press. Only checked releases are listed, and
+  nothing goes online until you turn it on.
+- **Theme Studio (Settings > Appearance > Theme Studio):** make your own theme in the menu, see every change at once,
+  and export it to share.
+- **Themes style every part of the menu:** corners, gradients, glows, pictures and GIFs, fonts, sounds and particles.
+  Every key, and a playground to try them: the [themes guide](https://kerosene.gg/docs/themes/).
+- **Addons draw on the screen** (speedometers, minimaps, HUDs) in widgets you move or hide in Settings > HUD Widgets,
+  with hotkeys you change in Settings > Hotkeys > Addon Hotkeys. Making one: the
+  [addons guide](https://kerosene.gg/docs/addons/).
+
+Older releases, and every change with credits: the [changelog](CHANGELOG.md).
 
 ## Install
 
@@ -106,7 +128,7 @@ folder.
 
 ## Features
 
-- **Player:** God Mode, health regeneration, armour, No Ragdoll, No Vehicle Ejection, Run Speed up to 5x, Super Jump (and Explosive Landing), Unlimited Focus,
+- **Player:** God Mode, health regeneration, armour, No Ragdoll, No Vehicle Ejection, Run Speed up to 5x, Sprint Indoors, Super Jump (and Explosive Landing), Unlimited Focus,
   invisibility, wanted level (6 stars, lock), Heat, Criminal Profile, Training Levels and Relationship, Swap Character,
   Noclip, First Person, cash and BuckMe (with locks)
 - **Model Changer:** become any of 2,540 peds in 27 categories (304 animals, with controls to attack, jump, call and fly), Wear Their
@@ -117,12 +139,13 @@ folder.
 - **Weapons:** every weapon in the game (130, from its own item catalog, by category or maker, with the 130 unique variants), Customize Weapons (every part, finish, color and camo, with stats, setups and the game's own builds), Saved Weapons (200, 1:1), No Spread and No Recoil with spread and bloom sliders, infinite ammo, Remove All Ammo, Aim Assist (silent aim), explosive / incendiary rounds, one-hit kills, Loadouts (200 saved, 1:1)
 - **Vehicles:** all 327 models by their real names with each one's own picture from the game, every version and preset (police, taxi, lifeguard, special kits),
   a Mod Shop with every slot and part, Wheels & Tires, Saved Vehicles (1:1, up to 200), Brake Power, repair and
-  performance, custom paint, nitrous, Police Siren, Auto Drive, Grip, Vehicle Jump, fuel and keys, no trackers
+  performance, custom paint, nitrous, Police Siren, Auto Drive, Grip, Vehicle Jump, fuel and keys, no trackers;
+  Drivetrain & Sound: manual gearbox and clutch, launch control, TCS and ESC, exhaust pops and burble, a tachometer
 - **Spawner:** vehicles, peds and bodyguards that follow you and fight for you; Spawn by Hash: any vehicle, ped, object,
   clothing piece, vehicle part, weapon, preset or inventory item by its hash or name (Ctrl+V pastes); Item Spawner: 1,627
   items (every STAKS card, treasure, magazine, book, membership, valuable and story item) into your inventory, Missing Only
 - **Teleport:** waypoint, undo, saved spots, 1,414 named places, coordinates; always lands on the ground
-- **World:** time and every weather type, falling snow (EXP), Fix Game Weather (the game's stuck weather on 1.0.2.1), Clear Area, Reveal Map, traffic and ped density, riots, gravity
+- **World:** time and every weather type, falling snow (EXP), Fix Game Weather (the game's stuck weather on 1.0.2.1), No Restricted Areas (EXP: weapons, shooting or fighting anyone, throwing and car theft where the game won't let you, each on its own switch), Clear Area, Reveal Map, traffic and ped density, riots, gravity
 - **Director tools:** freecam, Ghost Observer, Clean Recording Mode, slow motion, speedometer, ESP and minimap blips,
   1,424 animations, NPC Inspector
 - **Spooner:** place, drag, rotate, freeze and attach objects, vehicles and peds from a free camera (Spooner Mode has
@@ -136,7 +159,8 @@ folder.
   give). Save and reload after a strength change to see the new body.
 - **Menu:** Search All (the whole menu, vehicles, peds, weapons, places and animations by name, as you type), Favorites
   (50 options and pages of your own, and lists of your favorite vehicles, peds, weapons, items, places and animations), Remember Options, Key Bindings, hotkeys on keyboard or pad, 9 languages,
-  custom themes, addons, Reset Kerosene (settings and characters back to how they were)
+  custom themes, addons, the Workshop (themes and addons from kerosene.gg, installed and updated in the menu), Reset
+  Kerosene (settings and characters back to how they were)
 
 Every feature, with its status, is in [docs/FEATURES.md](docs/FEATURES.md) and on [kerosene.gg](https://kerosene.gg/#status).
 
@@ -148,7 +172,7 @@ Experimental Options locks them); **N/A** = no native for it in 1.0.2.1 yet (the
 
 English, 简体中文, Français, Deutsch, Polski, Español (Latinoamérica), Português (Brasil), Русский and Türkçe:
 **Settings > Language**, then reload the plugins. Clothing, vehicle, weapon and item names are the game's own in each
-language; anything not translated yet (0.13.0's and 0.13.1's new rows, for now) shows in English. To translate:
+language; anything not translated yet (0.13.0's, 0.13.1's and 0.13.5's new rows, for now) shows in English. To translate:
 [docs/TRANSLATING.md](docs/TRANSLATING.md).
 
 ## Controls
@@ -162,16 +186,22 @@ language; anything not translated yet (0.13.0's and 0.13.1's new rows, for now) 
 | Noclip, freecam | WASD, Space/E up, Ctrl/Q down, Shift fast, Alt slow | sticks, triggers |
 | Hotkeys and Key Bindings | keys you pick* | two buttons you pick* |
 
-\* Change them in **Settings > Hotkeys**. The automatic keys avoid each emulator's own; the full list, and the
+\* Change them in **Settings > Hotkeys** (your addons' own: **Settings > Hotkeys > Addon Hotkeys**). The automatic keys avoid each emulator's own; the full list, and the
 Spooner's controls, are in the [docs](https://kerosene.gg/docs/#hotkeys). Xbox, PlayStation and Switch Pro pads work
 over USB or Bluetooth with nothing to install, and WASD still drives while the menu is open.
 
-## Addons
+## Workshop, themes and addons
 
-Other plugins can add pages under **Addons**, and since addon API 1.2 spawn vehicles, peds and props through Kerosene:
-drop the addon's `.asi` next to `Kerosene.asi`. Only install addons you trust. Making one takes a single C header and
-two functions: [docs/ADDONS.md](docs/ADDONS.md) and `examples\` (addon API by [NaVAWU](https://github.com/NaVAWU), #30;
-spawning by [Kyuhl](https://github.com/Kyuhl), #102).
+- **Workshop:** Main Menu > Workshop installs and updates themes and addons from
+  [kerosene.gg/workshop](https://kerosene.gg/workshop/). Every file is checked against a list kerosene.gg signs, and
+  your changes to an addon's settings are kept through updates. Putting something on it:
+  [docs/WORKSHOP.md](docs/WORKSHOP.md).
+- **Themes:** pick one in Settings > Appearance > Theme, make one in the Theme Studio, or write a `.ini` by hand:
+  the [themes guide](https://kerosene.gg/docs/themes/) (also `Kerosene\themes\README.txt`).
+- **Addons:** other plugins that add pages, spawn things, draw on the screen and have hotkeys. Drop the addon's `.asi`
+  next to `Kerosene.asi`, or install it from the Workshop, and only install addons you trust. Making one takes a single
+  C header and two functions: the [addons guide](https://kerosene.gg/docs/addons/), [docs/ADDONS.md](docs/ADDONS.md)
+  and `examples\` (addon API by [NaVAWU](https://github.com/NaVAWU), #30; spawning by [Kyuhl](https://github.com/Kyuhl), #102).
 
 ## Known limits (alpha)
 
@@ -184,18 +214,23 @@ reasons: [docs/KNOWN-LIMITS.md](docs/KNOWN-LIMITS.md).
 Install Visual Studio 2022+ (or the Build Tools) with **Desktop development with C++** and double-click `build.bat`: it
 writes `build\Kerosene.asi` (the ViceHook SDK ships in `sdk\vicehook`). `release.bat` makes the two zips and their
 SHA-256 list in `dist\`. On Linux or macOS, `make` builds the same `Kerosene.asi` with clang-cl and
-[xwin](https://github.com/Jake-Shadle/xwin) (saucecode's #118). Details, the code layout and the research notes:
-[docs/DEVELOPING.md](docs/DEVELOPING.md).
+[xwin](https://github.com/Jake-Shadle/xwin) (saucecode's #118). The first build downloads the pinned SafetyHook 0.7.0
+source zip that Drivetrain & Sound's game callbacks use (hash-checked; put it in `build\` to build offline). Details,
+the code layout and the research notes: [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
 ## Credits
 
-- [ViceHook](https://github.com/0x000NULL/vicehook) (MIT): the script hook Kerosene runs on (the zip's build is the
-  [`larp-support`](https://github.com/ACDevkit/vicehook/tree/larp-support) branch). ScriptHook VI's GTA VI NativeDB
+- [ViceHook](https://github.com/0x000NULL/vicehook) (MIT): the script hook Kerosene runs on (the zips carry it).
+  ScriptHook VI's GTA VI NativeDB
   (CC BY 4.0): native names. ViceViewerVI / OpenVI-CE name list (MIT): model names. vicerpf: the data scripts' archive
   tool. [bcpack-rs](https://github.com/Ahmet-Dedeler/bcpack-rs) by Ahmet Dedeler (MIT OR Apache-2.0): Vehicle
   Pictures' reader of the game's texture store (`src/ttpf.cpp` is a C++ port), with Microsoft's
   [silicon-rans](https://github.com/microsoft/silicon-rans) (MIT) rANS tables. [GTA VI Landmarks Data](https://map.gtadb.org) (CC BY 4.0) by gtadb.org and contributors: the positions in
-  `locations.txt` (reformatted, regions and categories added).
+  `locations.txt` (reformatted, regions and categories added). [SafetyHook](https://github.com/cursey/safetyhook) by
+  cursey (BSL-1.0), with [Zydis](https://github.com/zyantific/zydis) and [Zycore](https://github.com/zyantific/zycore-c)
+  (MIT): Drivetrain & Sound's game callbacks. [VIper Manual Transmission](https://github.com/viper-mods/mod-manual-transmission)
+  by viper-community (GPL-3.0-or-later): the research Drivetrain & Sound's gearbox, clutch, truck equipment and exhaust
+  build on (no code of it is in Kerosene); it credits bobinson for the request, tuning and playtesting.
 - Everyone who sent code, research, translations and reports, and the research Kerosene builds on:
   **[docs/CREDITS.md](docs/CREDITS.md)**. Thank you.
 

@@ -161,6 +161,9 @@ void onTick(void*, double dt) {
 }
 }  // namespace
 
+// (API 1.3) The id and version tools read without running the addon (kws inspect), checked against kerosene_addon_info.
+KEROSENE_ADDON_MANIFEST("example.chaos-addon", "Chaos Addon", "1.0", 1);
+
 extern "C" {
 KEROSENE_EXPORT int32_t KEROSENE_CALL kerosene_addon_info(KeroseneAddonInfoV1* out) {
     out->abi_major = KEROSENE_ADDON_ABI_MAJOR;

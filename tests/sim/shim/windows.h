@@ -9,6 +9,9 @@
 #include <map>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <dirent.h>
+#include <algorithm>
+#include <vector>
 #define __declspec(x)
 #define APIENTRY
 #define WINAPI
@@ -27,6 +30,7 @@ typedef union { struct { uint32_t LowPart; int32_t HighPart; }; long long QuadPa
 #define MOVEFILE_COPY_ALLOWED 2
 #define DLL_PROCESS_ATTACH 1
 #define DLL_PROCESS_DETACH 0
+#define VK_XBUTTON2 0x06
 #define VK_BACK 0x08
 #define VK_RETURN 0x0D
 #define VK_SHIFT 0x10
@@ -39,6 +43,8 @@ typedef union { struct { uint32_t LowPart; int32_t HighPart; }; long long QuadPa
 #define VK_RIGHT 0x27
 #define VK_DOWN 0x28
 #define VK_NUMPAD0 0x60
+#define VK_PROCESSKEY 0xE5
+#define VK_PACKET 0xE7
 #define VK_NUMPAD2 0x62
 #define VK_NUMPAD4 0x64
 #define VK_NUMPAD5 0x65
@@ -222,9 +228,46 @@ inline LONG CompareFileTime(const FILETIME* a, const FILETIME* b) { return a->dw
 typedef void* HANDLE;
 #define INVALID_HANDLE_VALUE ((HANDLE)(intptr_t)-1)
 struct WIN32_FIND_DATAW { DWORD dwFileAttributes; wchar_t cFileName[260]; };
-inline HANDLE FindFirstFileW(const wchar_t*, WIN32_FIND_DATAW*) { return INVALID_HANDLE_VALUE; }
-inline BOOL FindNextFileW(HANDLE, WIN32_FIND_DATAW*) { return 0; }
-inline BOOL FindClose(HANDLE) { return 1; }
+// 0.13.5: a real search ("dir\\*.ini", "dir\\*"), so theme files (Kerosene\\themes, an addon's, the Workshop's) are found.
+struct SimFind { std::vector<std::string> names; std::string dir; size_t next = 0; };
+inline bool simFindNext(SimFind* f, WIN32_FIND_DATAW* d) {
+    if (f->next >= f->names.size()) return false;
+    const std::string& n = f->names[f->next++];
+    size_t i = 0;
+    for (; i < n.size() && i < 259; ++i) d->cFileName[i] = (unsigned char)n[i];
+    d->cFileName[i] = 0;
+    struct stat st;
+    d->dwFileAttributes = stat((f->dir + n).c_str(), &st) == 0 && S_ISDIR(st.st_mode) ? FILE_ATTRIBUTE_DIRECTORY : 0;
+    return true;
+}
+inline HANDLE FindFirstFileW(const wchar_t* pattern, WIN32_FIND_DATAW* d) {
+    const std::string p = simPath(pattern);
+    const size_t slash = p.find_last_of('/');
+    const std::string dir = slash == std::string::npos ? "./" : p.substr(0, slash + 1), mask = p.substr(slash + 1);
+    const std::string ext = mask.rfind("*.", 0) == 0 ? mask.substr(1) : std::string();
+    if (mask != "*" && ext.empty()) return INVALID_HANDLE_VALUE;
+    DIR* dh = opendir(dir.c_str());
+    if (!dh) return INVALID_HANDLE_VALUE;
+    SimFind* f = new SimFind;
+    f->dir = dir;
+    for (dirent* e; (e = readdir(dh));) {
+        const std::string n = e->d_name;
+        if (n == "." || n == "..") continue;
+        if (!ext.empty()) {
+            if (n.size() < ext.size()) continue;
+            std::string tail = n.substr(n.size() - ext.size());
+            for (char& c : tail) c = (char)tolower((unsigned char)c);
+            if (tail != ext) continue;
+        }
+        f->names.push_back(n);
+    }
+    closedir(dh);
+    std::sort(f->names.begin(), f->names.end());
+    if (!simFindNext(f, d)) { delete f; return INVALID_HANDLE_VALUE; }
+    return (HANDLE)f;
+}
+inline BOOL FindNextFileW(HANDLE h, WIN32_FIND_DATAW* d) { return simFindNext((SimFind*)h, d) ? 1 : 0; }
+inline BOOL FindClose(HANDLE h) { delete (SimFind*)h; return 1; }
 
 // The environment and Wine's registry (0.12.1, wine.cpp): the real environment; a registry kept in memory, which a test
 // reads back with simRegistry() ("<key>\\<value>" -> data).

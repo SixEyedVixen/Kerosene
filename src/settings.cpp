@@ -2,6 +2,7 @@
 //
 // Translations (0.10.0): Settings > Language, by xuanwoa (github.com/xuanwoa, pull request #15).
 #include "kerosene.h"
+#include "drivetrain.h"
 
 extern bool g_unloaded;  // main.cpp
 
@@ -69,6 +70,10 @@ static void bindPad(ui::Hotkey h, int combo) {
         util::notify("%s: change that key binding first", who.c_str());
         return ui::refresh();
     }
+    if (input::padUsed(combo, &who)) {  // an addon's hotkey (0.13.5)
+        util::notify("%s: change that one first (Addon Hotkeys)", who.c_str());
+        return ui::refresh();
+    }
     ui::settings.pads[int(h)] = combo;
     save();
     if (combo & (0x0001 | 0x0002 | 0x0004 | 0x0008 | 0x1000 | 0x2000)) {
@@ -111,6 +116,10 @@ static void rebindReload(int vk) {
         }
         if (keybinds::keyUsed(vk, -1, &who)) {
             util::notify("%s: change that key binding first", who.c_str());
+            return ui::refresh();
+        }
+        if (input::keyUsed(vk, -1, &who)) {  // an addon's hotkey (0.13.5)
+            util::notify("%s: change that one first (Addon Hotkeys)", who.c_str());
             return ui::refresh();
         }
     }
@@ -160,6 +169,10 @@ void rebindHotkey(ui::Hotkey h) {
             util::notify("%s: change that key binding first", who.c_str());
             return ui::refresh();
         }
+        if (input::keyUsed(vk, -1, &who)) {  // an addon's hotkey, with any modifiers (0.13.5)
+            util::notify("%s: change that one first (Addon Hotkeys)", who.c_str());
+            return ui::refresh();
+        }
         // A key you picked for another hotkey: change that one first. One an automatic hotkey has: that one moves to a
         // spare key.
         int moved = -1;
@@ -204,7 +217,7 @@ void clearHotkey(ui::Hotkey h) {
     if (h == ui::Hotkey::ReloadPlugins && ui::vhKeysChangeable() && ui::vhKey(1) != VK_INSERT) {
         // ViceHook's key back to Insert, unless a hotkey or a key binding has Insert now.
         std::string who;
-        bool taken = keybinds::keyUsed(VK_INSERT, -1, &who);
+        bool taken = keybinds::keyUsed(VK_INSERT, -1, &who) || input::keyUsed(VK_INSERT, -1, &who);
         for (int j = 0; j < int(ui::Hotkey::Count) && !taken; ++j)
             if (j != int(h) && ui::hotkey(ui::Hotkey(j)) == VK_INSERT)
                 taken = true, who = util::fmt("Insert is the %s hotkey", i18n::tr(ui::hotkeyLabel(ui::Hotkey(j))).c_str());
@@ -274,7 +287,10 @@ void load() {
     // Kept as snow2, so a settings.ini that saved snow=1 under the old default doesn't turn it back on; switching it on
     // in Settings > Appearance keeps it on.
     s.snow = ini.geti("snow2", s.snow) != 0;
+    s.themeAnimations = ini.geti("theme_animations", s.themeAnimations ? 1 : 0) != 0;  // 0.13.5
     s.showHints = ini.geti("show_hints", s.showHints) != 0;
+    s.menuSounds = ini.geti("menu_sounds", s.menuSounds) != 0;
+    s.menuSoundVolume = std::max(0, std::min(100, ini.geti("menu_sound_volume", s.menuSoundVolume)));
     s.warnings = ini.geti("warning_notifications", s.warnings) != 0;  // 0.13.1
     s.pictures = ini.geti("picture_previews", s.pictures) != 0;
     s.padWindow = std::clamp(ini.geti("pad_combo_window", s.padWindow), 0, 400);
@@ -325,6 +341,9 @@ void load() {
         util::toast("%s: %s is %s, so it's %s now", i18n::tr(ui::hotkeyLabel(h)).c_str(), was.c_str(), i18n::tr(who).c_str(), ui::keyName(ui::hotkey(h)).c_str());
     }
     addons::readSettings(ini);
+    workshop::readSettings(ini);  // 0.13.5
+    hud::readSettings(ini);       // 0.13.5: HUD widgets
+    input::readSettings(ini);     // 0.13.5: addons' hotkeys
     // Clean recording mode always starts off, so a fresh game never hides the menu's notifications.
 }
 
@@ -340,7 +359,10 @@ void save() {
     ini.seti("holiday_2026", 1);
     ini.seti("show_logo", s.showLogo);
     ini.seti("snow2", s.snow);
+    ini.seti("theme_animations", s.themeAnimations);
     ini.seti("show_hints", s.showHints);
+    ini.seti("menu_sounds", s.menuSounds);
+    ini.seti("menu_sound_volume", s.menuSoundVolume);
     ini.seti("warning_notifications", s.warnings);
     ini.seti("picture_previews", s.pictures);
     ini.seti("pad_combo_window", s.padWindow);
@@ -357,6 +379,9 @@ void save() {
         ini.set(padIniKey(ui::Hotkey(i)).c_str(), s.pads[i] ? ui::padComboName(s.pads[i], true) : std::string(i ? "none" : "auto"));
     }
     addons::writeSettings(ini);
+    workshop::writeSettings(ini);  // 0.13.5
+    hud::writeSettings(ini);       // 0.13.5
+    input::writeSettings(ini);     // 0.13.5: addons' hotkeys
     ini.saveSoon(path(), "# Kerosene settings (written by the menu; safe to edit while the game is closed)\n"
                          "# Hotkeys (menu_key, clean_key, ghost_key, noclip_key, first_person_key, waypoint_key, undo_teleport_key,\n"
                          "# auto_drive_key, vehicle_jump_key, restore_character_key, spooner_key, search_key, favorites_key,\n"
@@ -401,8 +426,13 @@ int buildMenu() {
     // 0.13.0: in the order people reach for them: the theme, where the menu sits and how big, what it shows, then the
     // fine adjustment and the reset.
     ui::get(appearanceM)
-        .list("Accent Color", &s.accent, accents, "The accent color for the selection bar and sliders. Christmas "
-              "adds a holiday banner. Custom themes: put a .ini file in Kerosene\\themes (see its README).", persist)
+        .list("Theme", &s.accent, accents, "How the menu looks: Kerosene's own themes (Christmas adds a holiday banner), "
+              "then yours, the Workshop's and your addons'. Your own: Theme Studio, just below, or a .ini file in "
+              "Kerosene\\themes (see its README).", persist)
+        .saveAs("Accent Color")  // 0.13.5: renamed; Key Bindings and Favorites made before still find it
+        .link("Theme Studio", studio::buildMenu(), "Make your own theme, right here: copy the one you're wearing, then "
+              "change any color, font, picture, sound, corner or size, and see it at once. Saved as you go, with Undo.")
+        .markNew("0.13.5")
         .action("Reload Themes", "Re-scan Kerosene\\themes for theme files (also done every time the menu opens).", [] {
             int n = ui::reloadThemes();
             util::notify("%d custom theme%s found", n, i18n::plural(n));
@@ -417,6 +447,9 @@ int buildMenu() {
         .toggle("Pricedown Headings", &s.pricedown, "Page titles in the GTA Pricedown font. Off: the overlay's Segoe UI.", persist)
         .toggle("Snow", &s.snow, "The Christmas banner's snow, twinkling lights and stars. Off: nothing moves, so "
                                  "the menu stays completely still.", persist)
+        .toggle("Theme Animations", &s.themeAnimations, "A theme's particles (snow, rain, sparks, bubbles, stars, confetti) "
+                "and its animated pictures (GIFs). Off: none of them move, so the menu stays still.", persist)
+        .markNew("0.13.5")
         .toggle("Footer Key Hints", &s.showHints, "Show the controls under the menu.", persist)
         .toggle("Warning & Error Notifications", &s.warnings, "Notifications that say why something didn't work or what to "
                 "watch out for. Off: only confirmations show, and ViceHook.log keeps every message.", persist)
@@ -430,6 +463,11 @@ int buildMenu() {
         })
         .val([] { const int n = ui::unseenNewCount(); return n ? util::fmt("%d", n) : std::string(); })
         .real("Text Vertical Nudge", &s.textNudge, -0.30f, 0.30f, 0.02f, "%+.2f", "Raise or lower text inside its rows if it sits off-centre on your setup.", persist)
+        .toggle("Menu Sounds", &s.menuSounds, "The sounds of a theme that has them, as you move, select, go back, switch "
+                "and open or close the menu. Kerosene's own themes have none.", persist)
+        .markNew("0.13.5")
+        .integer("Menu Sounds Volume", &s.menuSoundVolume, 0, 100, 5, "%d%%", "How loud a theme's sounds play.", persist)
+        .markNew("0.13.5")
         .action("Reset UI", "Default position, size and colours.", [] {
             ui::Settings keep = ui::settings;
             ui::settings = ui::Settings{};
@@ -457,6 +495,9 @@ int buildMenu() {
         })
         .val([] { return updates::status(); })
         .link("Addon Settings", addons::settingsMenu(), "Switch addons on and off, rescan for new ones, their limits.")
+        .link("Workshop", workshop::settingsMenu(), "Themes and addons from kerosene.gg: on or off, automatic updates, "
+              "the picture cache.")
+        .markNew("0.13.5")
         .link("Diagnostics", diag, "What this game build supports, checked live.")
         .action("Reload Data Files", "Re-read vehicles.txt, peds.txt, bookmarks.txt and locations.txt from the Kerosene folder.", [] {
             models::load();
@@ -476,6 +517,7 @@ int buildMenu() {
             sandbox::reset();
             visuals::reset();
             npc::reset();
+            drive::off();
             vautodrive::reset();
             extras::reset();
             more_player::reset();
@@ -487,9 +529,11 @@ int buildMenu() {
             more_guns::reset();
             more_style::reset();
             more_props::reset();
+            vehicles::reset();  // 0.14.1: nothing left indestructible or boosted (#275, #320)
             aimassist::off();
             bodyshape::off();
             addons::shutdown();
+            studio::flush();
             ui::close();
             g_unloaded = true;
             util::notify("Kerosene unloaded");
@@ -498,8 +542,11 @@ int buildMenu() {
     // sessions and Experimental Options, then the ways out (Turn Everything Off, Reset Kerosene), and what's rarely
     // needed (Advanced, About). NEW Tags moved to Appearance, with the rest of what the menu shows.
     ui::get(id)
-        .link("Appearance", appearanceM, "Theme, menu position and width, picture previews, banner, heading font, "
-              "snow, key hints and NEW tags.")
+        .link("Appearance", appearanceM, "Theme and Theme Studio, menu position and width, picture previews, banner, "
+              "heading font, snow, key hints, NEW tags and menu sounds.")
+        .link("HUD Widgets", hud::menu(), "What addons draw on the screen (speedometers, minimaps, custom HUDs): show or "
+              "hide each one, move it, resize it, fade it, or hide them all.")
+        .markNew("0.13.5")
         .link("Hotkeys", keysM, "Keys and pad combos for the menu, clean recording, Ghost Observer, Noclip, First "
               "Person, teleports, Auto Drive and more. Press one, then the new key or buttons.")
         .link("Key Bindings", bindM, "Run any menu row with the menu closed, from a key, a combo like Alt+E, or two "
@@ -539,6 +586,7 @@ int buildMenu() {
             sandbox::reset();
             visuals::reset();
             npc::reset();
+            drive::off();
             vautodrive::reset();
             extras::reset();
             more_player::reset();
@@ -550,6 +598,7 @@ int buildMenu() {
             more_guns::reset();
             more_style::reset();
             more_props::reset();
+            vehicles::reset();  // 0.14.1: Indestructible, Auto Repair (#266, #275), Engine Power and Top Speed Boost (#320)
             aimassist::off();
             util::notify("All Kerosene effects off");
             addons::event(KEROSENE_EVENT_EFFECTS_OFF);
@@ -611,6 +660,12 @@ int buildMenu() {
             if (h == ui::Hotkey::Spooner) m.markNew("0.12.0");  // Kyuhl's #106
             if (h == ui::Hotkey::Search || h == ui::Hotkey::Favorites || h == ui::Hotkey::FavoriteRow) m.markNew("0.13.0");
         }
+        // 0.13.5: addons' own hotkeys (addon API 1.3, register_hotkey), on a page of their own: they come and go with
+        // their addons
+        m.link("Addon Hotkeys", input::menu(), "Hotkeys your addons add: change, clear or reset each one here (or on "
+               "the addon's own page, if it shows one). Two can't share a key or a pad combo, nor one with Kerosene's "
+               "hotkeys or Key Bindings.")
+            .markNew("0.13.5");
         m.integer("Pad Combo Window", &ui::settings.padWindow, 0, 400, 10, "%d ms",
                   "How close together a pad combo's two buttons must be pressed. Until then neither reaches the "
                   "game, so RB + Left won't take cover. 0: the game gets every button at once.", [] { save(); })

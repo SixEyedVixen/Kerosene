@@ -138,6 +138,7 @@ bool keyTaken(int vk, int mods, int except, std::string* why) {
         return true;
     }
     if (settingsm::hotkeyUses(vk, why)) return true;
+    if (input::keyUsed(vk, mods, why)) return true;  // an addon's hotkey (0.13.5)
     for (size_t i = 0; i < g_binds.size(); ++i)
         if (int(i) != except && g_binds[i].vk == vk && g_binds[i].mods == mods) {
             *why = util::fmt(i18n::tr("%s already runs %s").c_str(), keyText(g_binds[i]).c_str(), describe(g_binds[i]).c_str());
@@ -151,6 +152,7 @@ bool keyTaken(int vk, int mods, int except, std::string* why) {
 }
 bool padTaken(int combo, int except, std::string* why) {
     if (settingsm::hotkeyUsesPad(combo, why)) return true;
+    if (input::padUsed(combo, why)) return true;  // an addon's hotkey (0.13.5)
     for (size_t i = 0; i < g_binds.size(); ++i)
         if (int(i) != except && g_binds[i].pad == combo) {
             *why = util::fmt(i18n::tr("%s already runs %s").c_str(), padText(g_binds[i]).c_str(), describe(g_binds[i]).c_str());
@@ -446,6 +448,8 @@ void tick(double) {
     // Spooner Mode (0.12.0, Kyuhl's #106) has the keyboard: G, F, C, V, T and the rest are its own there, so a binding on
     // one of them (G for God Mode) would fire as well
     if (spooner::active()) return;
+    // 0.13.5: an addon's own screen has the keyboard (input_capture): its keys are that screen's
+    if (input::keyboardCaptured()) return;
     bool anyWhen = false;
     for (const Binding& b : g_binds) anyWhen = anyWhen || b.when != Always;
     const bool vehicle = anyWhen && inVehicle();
