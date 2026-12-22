@@ -76,7 +76,6 @@ void effectsOff() {
     vehicles::reset();  // 0.14.1: Indestructible, Auto Repair (#266, #275), Engine Power and Top Speed Boost (#320)
     aimassist::off();
     addons::event(KEROSENE_EVENT_EFFECTS_OFF);
-    remember::afterOff();
 }
 
 // UI fiber: the settings files moved aside and Kerosene reloaded. False when nothing could be moved.

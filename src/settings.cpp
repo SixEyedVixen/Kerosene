@@ -610,7 +610,6 @@ int buildMenu() {
             aimassist::off();
             util::notify("All Kerosene effects off");
             addons::event(KEROSENE_EVENT_EFFECTS_OFF);
-            remember::afterOff();
         })
         .link("Reset Kerosene", resetkero::buildMenu(), "Every setting back to default, and Jason and Lucia back to "
               "how they were before Kerosene, together or separately. Your saves stay.")

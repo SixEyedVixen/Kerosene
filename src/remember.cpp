@@ -28,8 +28,6 @@
 //   - Menu::quietRestore(): the value comes back but its change code doesn't run (the Vehicle Mods colours, which
 //     would otherwise repaint whatever you're sitting in; the Weather pick, which Keep This Weather puts on).
 //   - An EXP row isn't restored while Experimental Options is off (its stored value is kept for when it's on again).
-// Turn Everything Off and Reset Kerosene call beforeOff() and afterOff() around what they switch off: pressed before the
-// options are back, they had nothing to switch off yet, and the options came back on a few seconds later.
 // UI fiber only (main loop, the menu's change hook).
 #include "kerosene.h"
 #include <cmath>
@@ -212,15 +210,9 @@ ui::Item* findRow(int id, const std::string& key) {
     return found;
 }
 
-void set(ui::Item& it, int i, float f, bool b) {
-    if (it.type == ui::Type::Toggle) *it.b = b;
-    else if (it.type == ui::Type::Float) *it.f = f;
-    else *it.i = i;
-}
-
-// Every row with a remembered value, its page built first if it's a dynamic one: fn(page id, row, key).
-template <class F> void eachKept(F&& fn) {
+void restore(bool quiet = false) {  // quiet: no notification
     noteNewPages();
+    int restored = 0;
     for (int id = 0; id < ui::menuCount(); ++id) {
         if (!ui::get(id).remember) continue;
         if (ui::get(id).rebuild) {  // a dynamic page: build its rows now, if anything is kept under its name
@@ -236,84 +228,27 @@ template <class F> void eachKept(F&& fn) {
             // Found again for each row: a row's change code may rebuild the page, which replaces its items.
             ui::Item* it = findRow(id, k);
             if (!it || expHidden(*it)) continue;
-            fn(id, *it, k);
+            auto d = g_defaults.find(k);
+            if (d != g_defaults.end() && d->second != valueOf(*it)) continue;  // changed this session already: theirs wins
+            int vi = 0; float vf = 0; bool vb = false;
+            if (!parse(*it, g_values[k], &vi, &vf, &vb)) continue;
+            if (it->type == ui::Type::Toggle) *it->b = vb;
+            else if (it->type == ui::Type::Float) *it->f = vf;
+            else *it->i = vi;
+            ++restored;
+            util::log("remember: %s = %s", k.c_str(), g_values[k].c_str());  // what came back, for a report
+            if (it->quiet || !it->fn) continue;
+            auto action = it->fn;  // a copy, as in ui::adjust
+            action();
         }
     }
-}
-
-void restore() {
-    int restored = 0;
-    eachKept([&](int, ui::Item& it, const std::string& k) {
-        auto d = g_defaults.find(k);
-        if (d != g_defaults.end() && d->second != valueOf(it)) return;  // changed this session already: theirs wins
-        int vi = 0; float vf = 0; bool vb = false;
-        if (!parse(it, g_values[k], &vi, &vf, &vb)) return;
-        set(it, vi, vf, vb);
-        ++restored;
-        util::log("remember: %s = %s", k.c_str(), g_values[k].c_str());  // what came back, for a report
-        if (it.quiet || !it.fn) return;
-        auto action = it.fn;  // a copy, as in ui::adjust
-        action();
-    });
     util::log("remember: %d option(s) restored", restored);
     // Says where to switch it off or forget it, for whoever didn't expect their options back.
-    if (restored)
+    if (restored && !quiet)
         util::notify(restored == 1 ? "Restored %d option from last time (Settings > Remember Options)"
                                    : "Restored %d options from last time (Settings > Remember Options)", restored);
 }
-
-// A row holding its remembered value between beforeOff() and afterOff().
-struct Held {
-    int id;
-    std::string key, value;  // the value it was given, as valueOf writes it
-    int i, wasI;
-    float f, wasF;
-    bool b, wasB;
-};
-std::vector<Held> g_held;
-bool g_dropped = false;  // values dropped before the restore: settings.ini is written without them
 }  // namespace
-
-// Before the options are back, which of them does Turn Everything Off switch off? Each waiting row is given its value
-// (its change code doesn't run), everything is switched off, and a row that no longer has the value is one of them: it's
-// forgotten, as when the button is pressed later. The others go back to what they were, and are restored as usual.
-void beforeOff() {
-    g_held.clear();
-    if (!g_loaded || !g_snapped || !g_enabled || g_restored) return;
-    eachKept([](int id, ui::Item& it, const std::string& k) {
-        Held h{id, k, std::string(), 0, 0, 0.f, 0.f, false, false};
-        if (it.type == ui::Type::Toggle) h.wasB = *it.b;
-        else if (it.type == ui::Type::Float) h.wasF = *it.f;
-        else h.wasI = *it.i;
-        if (!parse(it, g_values[k], &h.i, &h.f, &h.b)) { h.i = h.wasI; h.f = h.wasF; h.b = h.wasB; }  // it has it already
-        g_held.push_back(std::move(h));
-    });
-    // Set once all are found: two rows can share one value (a Sandbox toy's own page and the list).
-    for (Held& h : g_held)
-        if (ui::Item* it = findRow(h.id, h.key)) {
-            set(*it, h.i, h.f, h.b);
-            h.value = valueOf(*it);
-        }
-}
-
-void afterOff() {
-    // Which were switched off first, then the others put back: a shared value mustn't look switched off by the first.
-    std::vector<const Held*> keep;
-    int dropped = 0;
-    for (const Held& h : g_held) {
-        ui::Item* it = findRow(h.id, h.key);
-        if (!it) continue;
-        if (valueOf(*it) == h.value) { keep.push_back(&h); continue; }
-        g_values.erase(h.key);
-        ++dropped;
-    }
-    for (const Held* h : keep)
-        if (ui::Item* it = findRow(h->id, h->key)) set(*it, h->wasI, h->wasF, h->wasB);
-    if (!g_held.empty())
-        util::log("remember: everything switched off before the restore: %d option(s) forgotten, %d still to come back", dropped, int(keep.size()));
-    if (dropped) g_dropped = true;
-    g_held.clear();
-}
 
 bool& enabled() { return g_enabled; }
 int count() { return int(g_values.size()); }
@@ -357,6 +292,20 @@ void setEnabled(bool on) {
     flush(true);
 }
 
+// Turn Everything Off and Reset Kerosene, just before they switch everything off. Pressed while the options were still
+// waiting to come back, they had nothing to switch off yet, and the options came on a few seconds later. So the options
+// come back now, and are switched off as if the button had been pressed after the restore: what's switched off is
+// forgotten, the rest stays. Not without a player yet: many options need one, so those still come back later.
+void beforeOff() {
+    if (!g_loaded || !g_snapped || !g_enabled || g_restored) return;
+    const Ped p = game::me();
+    if (!p.valid() || !game::exists(p)) return;
+    util::log("remember: everything is being switched off before the restore: restoring first");
+    g_restored = true;
+    restore(true);
+    g_nextPoll = 0;  // written on the next tick, without what was switched off
+}
+
 void forget() {
     g_values.clear();
     // What's on now stays on until the game closes, but isn't remembered: only what changes from here is.
@@ -369,12 +318,8 @@ void forget() {
 void tick(double now) {
     if (!g_loaded || !g_snapped || !g_enabled) return;
     if (!g_restored) {
-        if (g_dropped) {  // now: the game may be closed before the restore
-            g_dropped = false;
-            write();
-        }
         // Wait until the player has been in control for a few seconds: many options need the player ped (or a vehicle).
-        // Nothing is merged before that: every row is still at its default, which would drop what's remembered.
+        // Nothing is written before that: every row is still at its default, which would drop what's remembered.
         const Ped p = game::me();
         if (!p.valid() || !game::exists(p)) { g_inControlSince = -1; return; }
         if (g_inControlSince < 0) g_inControlSince = now;
