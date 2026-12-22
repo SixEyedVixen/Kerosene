@@ -365,6 +365,7 @@ void neverWantedChanged() {
         g_sixCap = false;
         g_savedMaxWanted = PLAYER::GET_MAX_WANTED_LEVEL();
         PLAYER::SET_MAX_WANTED_LEVEL(0);
+        heat::clearListed();    // first, while the crime it belongs to is still there
         records::clearAll();
         heat::clearHeat(true);  // the police search (red stars, partner and other icons) ends too
         heat::clearCctv(true);  // and the CCTV icon
@@ -492,6 +493,7 @@ void releaseWantedLock();  // below, with Lock Wanted Level
 void clearWanted() {
     sixCapOff();
     if (g_lockWanted) g_lockedWanted = 0;
+    heat::clearListed();     // first, while the crime it belongs to is still there: the game ends the heat itself
     records::clearAll();     // what the police remember: crime records, law standing, outfit / appearance heat, reports
     heat::clearCctv(true);   // the CCTV icon (the heat clear after the stars ends the red stars and their icons, partner included)
     releaseWantedLock();  // 0.14.2 (#348): a held chase let go at once, so the police can drop the crime during the hold

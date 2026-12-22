@@ -380,6 +380,7 @@ void clearHeat(bool quiet = false);  // the red stars: every record's heat level
 // UI fiber (0.14.2, #368): the same without waiting: done(cleared, top, final) when the search (a thread) ends. Not final:
 // none found yet, and another search follows (retries of them, kRetry apart). cleared -1: not 1.0.2.1 (done at once).
 void clearAsync(std::function<void(int cleared, int top, bool final)> done, int retries);
+int clearListed();           // the player's heat records in the game's own list, cleared at once the game's way; how many
 void clearIdentification();  // the clothing, appearance and vehicle icons off
 std::string levelText();     // the highest heat level in the records found ("-" none, "..." while looking)
 bool* outfitIcon();          // the icon switches: off erases that part of the description (saved), on writes it back
