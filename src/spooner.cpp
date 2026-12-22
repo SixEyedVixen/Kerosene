@@ -2559,7 +2559,8 @@ void buildCat(ui::Menu& m) {
         const uint64_t key = it.key;
         const std::string name = it.name;
         m.action(name, util::fmt("0x%016llX. Spawns at the crosshair in Spooner Mode, else in front of you.", (unsigned long long)key),
-                 [key, name] { spawnModel(key, name); });
+                 [key, name] { spawnModel(key, name); })
+            .thing("spooner", util::fmt("%016llX", (unsigned long long)key));  // 0.14.2 (#151): its picture card only
     }
 }
 

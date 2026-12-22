@@ -193,10 +193,13 @@ See [Drivetrain & Sound](DRIVETRAIN.md) for vehicle support, settings and a test
   the second way (0.13.1: the description, publisher, copyright and file name too, not only the product and version).
   To have Explorer show it for `.asi` on your own PC, double-click `tools/show_asi_version_info.reg` (admin; it points
   `.asi` at Windows' own version reader, as Microsoft documents for other extensions). It's never shipped or run by the installer.
-- ViceHook (0.13.5): Kerosene builds against ViceHook's official release and ships it as built from
-  `ACDevkit/vicehook` `larp-support`, which is upstream's release tag merged and nothing else in its code (0.14.0: ViceHook 0.20.0
-  at 9e98fa5, tagged `kerosene-vicehook-0.20.0` by the release script; `release_0.14.0_vicehook.cmd` moved the fork and built it,
-  and `build_and_publish_vicehook.cmd` in the ViceHook folder builds it into `build\` after that). `update_vicehook.cmd`
+- ViceHook (0.14.2): Kerosene builds against and ships ViceHook's official release, as it is
+  ([0x000NULL/vicehook](https://github.com/0x000NULL/vicehook/releases)). Up to 0.14.1 the zips shipped a build of
+  `ACDevkit/vicehook` `larp-support` (upstream's release tag merged and, for 0.14.1, upstream's startup crash fix
+  picked); that fix is in the official releases since 0.27.1, and the fork has nothing of its own in the code, so
+  it's no longer built or tagged. `release.bat` runs `tools/check_vicehook_latest.ps1` before zipping: it stops when
+  GitHub has a newer release than `build\ViceHook.dll`, or when the DLL, its loader and `sdk\vicehook\VERSION`
+  disagree (offline it only says so; `KEROSENE_VICEHOOK_PIN=1` ships an older one on purpose). `update_vicehook.cmd`
   takes the newest (or `tag vX.Y.Z`): ViceHook.dll and the loader into `build\` (where `test_build.cmd` and
   `release.bat` take them from, the old ones in `build\backup`), each zip checked against the release's SHA-256 and
   ViceHook.dll against its `vicehook-bundle.json`; the SDK's headers, LICENSE and NOTICE.md into `sdk\vicehook`, with

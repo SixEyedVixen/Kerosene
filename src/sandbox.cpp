@@ -1784,6 +1784,10 @@ void punchTick(double now) {
         punch::Vitals v;
         v.player = ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(e, by, TRUE, FALSE) != FALSE;
         if (riding) v.mount = ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(e, mine, TRUE, FALSE) != FALSE;
+        if (!vehicle && v.player) {
+            v.downed = PED::IS_PED_RAGDOLL(e) ||
+                       (game::nativeOk(0x0D0FF113D58B1E2Aull) && TASK::IS_PED_GETTING_UP(e));
+        }
         if (vehicle) {
             v.body = VEHICLE::GET_VEHICLE_BODY_HEALTH(e);
             v.engine = VEHICLE::GET_VEHICLE_ENGINE_HEALTH(e);

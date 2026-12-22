@@ -1,3 +1,4 @@
+#include <fstream>
 #include <thread>
 #include <mutex>
 #include <sstream>
@@ -568,8 +569,9 @@ static void simMove() {
 // The wanted level (0.12.1, Clear Wanted Level, #85), only when a test turns it on (g_simWanted): a chase keeps the crime
 // (g_wCrime), so a level cleared comes back while the cap is above 0, as in game mid-chase (research/wanted/NOTES.md);
 // the police drop it once the cap has been 0 for half a second (Never Wanted on and off got to 0), unless g_wStubborn.
-static bool g_simWanted = false, g_wDisabled = false, g_wStubborn = false;
-static int g_wLevel = 0, g_wCrime = 0, g_wMax = 5;
+// The police pursuit behind the stars (Lock Wanted Level, #348): its id while there are stars, and whether its evasion is off.
+static bool g_simWanted = false, g_wDisabled = false, g_wStubborn = false, g_wEvasionOff = false;
+static int g_wLevel = 0, g_wCrime = 0, g_wMax = 5, g_wPursuit = 7;
 static double g_wZeroSince = -1;
 static bool simWantedNative(const std::string& n, const std::vector<uint64_t>& c) {
     auto E = [&](size_t i) { return c.size() > i ? c[i] : 0; };
@@ -586,6 +588,8 @@ static bool simWantedNative(const std::string& n, const std::vector<uint64_t>& c
         if (g_wMax == 0 && g_wZeroSince >= 0 && g_simTime - g_wZeroSince >= 0.5 && !g_wStubborn) g_wCrime = 0;
     } else if (n == "_SET_DISABLE_PLAYER_WANTED_LEVEL") g_wDisabled = E(2) != 0;  // a ped is two cells
     else if (n == "VI_RAISE_PLAYER_WANTED_LEVEL") g_wLevel = std::max(g_wLevel, std::min(int(E(2)), g_wMax));
+    else if (n == "_0xC6083B9EAAA46238") g_ret[0] = uint64_t(int64_t(g_wLevel > 0 ? g_wPursuit : -1));  // (ped, law group, bool)
+    else if (n == "_0xA60F156AFF14261A") { if (int(E(0)) == g_wPursuit) g_wEvasionOff = E(1) == 0; }  // (pursuit, allowed)
     else return false;
     return true;
 }
@@ -1673,6 +1677,7 @@ static int rememberRun(int phase) {
 // through the test memory it's handed. Clear Identification, the icon switches (at once, no new search), a record whose
 // heat ended (never written again), Clear Heat, no heat, and the page left out of Remember Options.
 namespace heat { void setTestMemory(const void* p, size_t n); bool* outfitIcon(); bool* faceIcon(); bool* carIcon(); std::string levelText(); }
+namespace jobs { bool busy(); }
 static uint32_t& simAt(uint8_t* rec, size_t off) { return *reinterpret_cast<uint32_t*>(rec + off); }
 static void simRecord(uint8_t* r, bool car) {
     memset(r, 0, 0xE0);
@@ -1782,6 +1787,18 @@ static int heatRun() {
     n0 = g_notes.size();
     press(); frames(360);
     CHECK(notedSince("No wanted level or heat to clear", n0), "nothing to clear: says so");
+    // 0.14.2 (#368): the press isn't a job, so nothing waits behind it; and a heat that starts after the first search is
+    // still found by the next one: "Wanted level cleared" at once, then the heat on its own.
+    g_wLevel = 2; g_wCrime = 0;
+    n0 = g_notes.size();
+    press();
+    CHECK(!jobs::busy(), "Clear Wanted Level leaves the jobs queue free (#368)");
+    frames(200);
+    CHECK(g_wLevel == 0 && notedSince("Wanted level cleared", n0) && !notedSince("eat cleared", n0), "no heat at the first search: the stars said at once");
+    simRecord(a, false);
+    frames(200);
+    CHECK(simAt(a, 0xD0) == 0 && notedSince("Heat cleared (1 police record, heat level 3)", n0),
+          "the heat that came after the stars: found by the next search, said on its own");
     // heat only (the stars already gone): the heat is cleared
     simRecord(a, false);
     n0 = g_notes.size();
@@ -1806,6 +1823,48 @@ static int heatRun() {
     CHECK(g_wMax == 5 && !g_wDisabled, "Turn Everything Off mid-hold: the cap is 5 again at once (cap %d)", g_wMax);
     frames(420);
     CHECK(g_wMax == 5, "and the press finishing afterwards leaves it at 5");
+
+    // Lock Wanted Level holds the chase the way the game's missions do: the pursuit's evasion off, the cap at the level.
+    printf("== Lock Wanted Level: the chase can't be lost or raised\n");
+    // the game's own moves: losing the police ends the pursuit unless its evasion is off; a crime raises up to the cap
+    auto loseThePolice = [] { if (!g_wEvasionOff) g_wLevel = g_wCrime = 0, ++g_wPursuit; };
+    auto commitCrime = [](int level) { g_wCrime = level; g_wLevel = std::max(g_wLevel, std::min(level, g_wMax)); };
+    auto toggleLock = [] { selectRow("Lock Wanted Level", 40); tap(VK_RETURN); frames(90); };
+    g_wLevel = g_wCrime = 3; g_wMax = 5;
+    const int pursuit = g_wPursuit;
+    const double t0 = g_simTime;
+    n0 = g_notes.size();
+    toggleLock();
+    CHECK(notedSince("Wanted level locked on 3", n0) && g_wEvasionOff && g_wMax == 3,
+          "locked at 3 stars: the pursuit's evasion off and the cap at 3 (cap %d)", g_wMax);
+    loseThePolice(); frames(90);
+    CHECK(g_wLevel == 3 && g_wPursuit == pursuit, "hiding from the police doesn't lose the stars (level %d)", g_wLevel);
+    commitCrime(5); frames(90);
+    CHECK(g_wLevel == 3, "a 5-star crime doesn't raise them (level %d)", g_wLevel);
+    CHECK(countCalls("CLEAR_PLAYER_WANTED_LEVEL", t0) == 0, "the stars are never cleared and raised again to hold them");
+    player::reset(); frames(1);
+    CHECK(!g_wEvasionOff && g_wMax == 5, "Turn Everything Off: evasion and the 5-star cap back at once (cap %d)", g_wMax);
+    frames(90);
+    CHECK(g_wEvasionOff && g_wMax == 3, "and held again while the switch stays on (cap %d)", g_wMax);
+    toggleLock();
+    CHECK(!g_wEvasionOff && g_wMax == 5, "unlocked: evasion and the 5-star cap back (cap %d)", g_wMax);
+    loseThePolice(); frames(90);
+    CHECK(g_wLevel == 0, "and the police can be lost again (level %d)", g_wLevel);
+    // 0.14.2: Clear Wanted Level with the lock on: the lock goes to 0 stars and lets the chase go at once (evasion back
+    // on), so the press isn't fought by it; afterwards the lock holds no chase and no stars.
+    g_wLevel = g_wCrime = 3; g_wMax = 5; frames(5);
+    toggleLock();
+    CHECK(g_wEvasionOff && g_wMax == 3, "locked again at 3 stars (cap %d)", g_wMax);
+    n0 = g_notes.size();
+    press(); frames(3);
+    CHECK(!g_wEvasionOff, "Clear Wanted Level: the chase's evasion is back on at once");
+    frames(420);
+    CHECK(g_wLevel == 0 && !g_wEvasionOff && notedSince("Wanted level cleared", n0) && !notedSince("came back", n0),
+          "the stars cleared and not back, with the lock still on (level %d)", g_wLevel);
+    frames(120);
+    CHECK(g_wLevel == 0 && !g_wEvasionOff && g_wMax == 0, "the lock holds 0 stars, no chase (level %d, cap %d)", g_wLevel, g_wMax);
+    toggleLock();
+    CHECK(g_wMax == 5, "unlocked: the 5-star cap back (cap %d)", g_wMax);
     g_simWanted = false;
     printf("\n%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
@@ -2701,16 +2760,78 @@ static int simCreatePx(const uint32_t* px, int w, int h) {
     return int(g_texPaths.size() - 1);
 }
 static BOOL simSetPx(int, const uint32_t*, int, int) { return TRUE; }
+namespace vpreview { void drawPhoneVehicle(uint64_t); bool* enabled(); }  // 0.14.2: ScooterBros (Daniel210191's #257)
+namespace settingsm { void load(); }
 static int vpicRun() {
     const char* store = getenv("KEROSENE_SIM_TTPF");
     if (!store || !fopen(store, "rb")) { printf("vehicle pictures: no store (KEROSENE_SIM_TTPF): skipped\n0 passed, 0 failed\n"); return 0; }
     Ent pl; pl.model = PLAYER_KEY; pl.x = 100; pl.y = 200; pl.z = 30; pl.h = 0.f; W[PLAYER] = pl;
     g_pedOk.insert(PLAYER_KEY);
-    for (const char* m : {"banshee", "lazer", "baletrailer", "comet7"}) g_vehKeys.insert(mkey(m));
+    for (const char* m : {"banshee", "lazer", "baletrailer", "comet7", "tempesta", "emerus", "elegy", "growler", "thrax", "schafters"}) g_vehKeys.insert(mkey(m));
     simVhExports()["createTextureFromPixels"] = reinterpret_cast<FARPROC>(&simCreatePx);
     simVhExports()["setTexturePixels"] = reinterpret_cast<FARPROC>(&simSetPx);
     DllMain((HMODULE)0x5000, DLL_PROCESS_ATTACH, nullptr);
     frames(60);
+    // 0.14.2 (Daniel210191's #257, KEROSENE_SIM_SCOOTER=1): the ScooterBros card on the left, and its two settings just
+    // under Picture Previews, each on its own.
+    if (getenv("KEROSENE_SIM_SCOOTER")) {
+        CHECK(!ui::isOpen(), "phone card with the trainer closed");
+        CHECK(mkey("tempesta") == 0xc5dfeb180225a12aULL, "focus key matches Tempesta");
+        auto phoneImage = [](uint64_t id) {
+            g_drawOut = tmpfile();
+            vpreview::drawPhoneVehicle(id);
+            rewind(g_drawOut);
+            char line[512]; bool left = false;
+            while (fgets(line, sizeof line, g_drawOut)) {
+                float x, y, w, h, opacity;
+                if (sscanf(line, "I mem:512x256 %f %f %f %f %f", &x, &y, &w, &h, &opacity) == 5)
+                    left = std::fabs(x - 31.f / 1920.f) < .001f && x + w < .31f &&
+                           std::fabs(w - .25875f) < .001f && std::fabs(h - .23f) < .001f &&
+                           std::fabs(y + h * .5f - .43f) < .001f && opacity > .95f;
+            }
+            fclose(g_drawOut);
+            g_drawOut = nullptr;
+            return left;
+        };
+        for (auto name : {"tempesta", "emerus", "growler", "elegy", "thrax", "schafters"}) {
+            const size_t before = g_pxSizes.size();
+            bool visible = false;
+            for (int i = 0; i < 250 && !visible; ++i) {
+                visible = phoneImage(mkey(name));
+                if (!visible) { frames(1); std::this_thread::sleep_for(std::chrono::milliseconds(2)); }
+            }
+            CHECK(visible && g_pxSizes.size() > before, "phone: new 512x256 picture on left for %s", name);
+        }
+        CHECK(!phoneImage(0) && !phoneImage(0xFFFFFFull), "no stale image for a closed app or unknown model");
+        CHECK(phoneImage(mkey("tempesta")), "Tempesta instantly available when scrolling back");
+        CHECK(!phoneImage(mkey("baletrailer")), "no stale image for a trailer");
+        const auto tempesta = mkey("tempesta");
+        CHECK(phoneImage(tempesta), "ScooterBros defaults to on without a settings entry");
+        tap(VK_F7); frames(12);
+        CHECK(open("Settings") && open("Appearance") && selectRow("Picture Previews", 40), "find spawner pictures");
+        tap(VK_DOWN); frames(3);
+        CHECK(ui::testSelectedLabel()=="ScooterBros Preview", "phone toggle immediately below Picture Previews");
+        tap(VK_RETURN); frames(3);
+        tap(VK_F7); frames(16);
+        CHECK(!ui::isOpen() && !phoneImage(tempesta) && *vpreview::enabled(), "phone off leaves spawner pictures enabled");
+        auto written = [](const char* entry) {
+            std::ifstream f(g_root + "mods/Kerosene/settings.ini");
+            std::string line;
+            while (std::getline(f,line)) if (line==entry || line==std::string(entry)+"\r") return true;
+            return false;
+        };
+        CHECK(written("scooterbros_preview=0"), "disabled state saved");
+        tap(VK_F7); frames(12);
+        for (int i=0; i<10 && ui::testCurrentTitle()!="Main Menu"; ++i) { tap(VK_BACK); frames(3); }
+        CHECK(open("Settings") && open("Appearance") && selectRow("ScooterBros Preview", 40), "find phone toggle again");
+        tap(VK_RETURN); frames(3);
+        tap(VK_F7); frames(16);
+        CHECK(written("scooterbros_preview=1") && phoneImage(tempesta), "enabled state saved and picture restored");
+        *vpreview::enabled()=false;
+        CHECK(phoneImage(tempesta), "phone preview independent of spawner pictures");
+        settingsm::load();
+        CHECK(*vpreview::enabled() && phoneImage(tempesta), "reload saved choices");
+    }
     tap(VK_F7); frames(10);
     printf("== 0.13.0 Vehicle Pictures\n");
     auto pictureFor = [](const char* search, const char* row) {

@@ -368,14 +368,15 @@ VH_API BOOL vehiclePartValue(uint32_t part, uint32_t field, float* out);
 // %LOCALAPPDATA%\ViceHook\cache\thumbs, so each one is made once (a few seconds the first time). Returns a texture for
 // drawImage (0 or more); -2 while it's made (the first call starts it: call again on a later frame, as for createTexture's
 // game pictures); -1 for another kind, a key
-// that isn't 8 or 16 lower-case hex digits, or when making it failed: thumbGetError gives the last reason. Peds and
-// clothing come later. Any thread. Newer than 0.21.1.
+// that isn't 8 or 16 lower-case hex digits, or when making it failed: thumbGetError gives the last reason. "ped" takes
+// the animals so far (vicerpf newer than 0.8.0): for a person vicerpf says why it can't yet, and that's the reason.
+// Clothing comes later. Any thread. Newer than 0.21.1 ("ped": newer than 0.27.1).
 VH_API int thumbGet(const char* kind, const char* key, int size);
 VH_API int thumbGetError(char* out, int cap);
 // One vehicle's handling, not its model's (W21). VH_HANDLING_MASS is the car's mass in kg (1565 for a banshee), in the
 // car's own physics: a heavier car pulls away slower and is pushed less, and the others of its model keep theirs. The
-// game puts its own mass back while the car drives, so ViceHook writes the set mass again each frame until
-// vehicleHandlingReset or a plugin reload. The other fields are the values of the game's vehiclehandling.zmt by their
+// game sets a car's mass again every frame while someone drives it, so ViceHook hands the game the set mass there too,
+// until vehicleHandlingReset or a plugin reload. The other fields are the values of the game's vehiclehandling.zmt by their
 // hash there (the file names them by hash only): setting one gives the vehicle its own copy of its model's handling.
 // The game reads that copy for its speed estimate and its AI driving tasks only, not for how the car drives:
 // VH_HANDLING_TOP_SPEED, 74.35 m/s for a banshee, changes GET_VEHICLE_ESTIMATED_MAX_SPEED and the speed an AI task
@@ -402,6 +403,15 @@ VH_API void vehicleHandlingReset(Vehicle vehicle);
 // code in (getHookFeature). pedBoneRotationClear gives a bone back to its animation (BONETAG 0: all of that ped's).
 VH_API BOOL pedBoneRotationSet(Ped ped, int boneTag, float x, float y, float z);
 VH_API void pedBoneRotationClear(Ped ped, int boneTag);
+// A ped's bone moved and scaled on top of its animation, every frame until it is cleared or the plugins reload (newer than
+// 0.28.0). Script thread. (TX, TY, TZ) is added to the bone's own place in its parent's frame, in metres, and the bone's scale is
+// multiplied by (SX, SY, SZ); the bones under it follow, as they follow a turn. An offset is at most 1 m each way and a scale 0.1 to
+// 4, and FALSE for a value outside that, no such ped or bone, 64 bones changed already, or a build ViceHook can't find the pose code
+// in (getHookFeature "pedBoneTransformSet"). A bone's turn and its transform are separate: setting one leaves the other, and
+// pedBoneRotationClear gives back only the turn, pedBoneTransformClear only the transform (BONETAG 0: all of that ped's). The pose
+// code is hooked only when the first bone is set, so a plugin that never sets one leaves the game's own code as it is.
+VH_API BOOL pedBoneTransformSet(Ped ped, int boneTag, float tx, float ty, float tz, float sx, float sy, float sz);
+VH_API void pedBoneTransformClear(Ped ped, int boneTag);
 
 // ---- Spawning -------------------------------------------------------------
 // Creates an object, vehicle or ped and waits for it (a few frames): only from a script fiber, as it calls
@@ -476,7 +486,8 @@ VH_API void uiPictureRestore(uint64_t key);
 // Gives a ped one weapon, as the game's own weapon cheats do, and waits for it (a few frames): only from a script
 // fiber. weaponKey is the 32-bit joaat of the uppercase WEAPONSPEC_* name (WEAPONSPEC_PISTOL_SERVICE_DEFAULT,
 // 0x63701876, is the Duke 1922), the key HAS_PED_GOT_WEAPON and SET_CURRENT_PED_WEAPON take too. FALSE when the
-// game refused it or this build is unknown; ViceHook.log says why. Since ViceHook 0.6.0.
+// game refused it, the ped hasn't got it after the give (a key the game makes no item of; through 0.27.1 that was TRUE) or this build is unknown;
+// ViceHook.log says why. Since ViceHook 0.6.0.
 VH_API BOOL giveWeapon(Ped ped, uint32_t weaponKey);
 // Gives a ped COUNT (1 to 65535) of an inventory item, by the 32-bit joaat of its name, the same way: only from a
 // script fiber. TRUE only when the ped got it: a weapon by that key it hadn't had, or more of the item than before;
@@ -650,6 +661,22 @@ VH_API BOOL textLabelSet(uint32_t label, const char* text);
 VH_API void textLabelClear(uint32_t label);
 VH_API int textLabelGet(uint32_t label, char* out, int cap);
 
+// A row of the plugin's own in the game's pause menu, below Settings (up to 4 rows from all plugins). LABEL (UTF-8, 1 to
+// 127 bytes) is what the row says; when the player picks it, the game's own alert page opens with LABEL as its heading,
+// TEXT (up to 511 bytes, or null) as its body and a Back button, and FN(id, ctx) runs, on the game's UI thread: keep it
+// short. Both texts: no control characters. A row shows the next time the game reads the pause menu's layout, which it
+// does when the pause menu first opens in a run (not for every opening): add it from ViceHookOnLoad to have it from the
+// start. Its id, or 0 (ViceHook.log says why). pauseRowRemove takes it out; a plugin's rows go when it is unloaded.
+// pauseRowInfo: whether pause rows are ready, the row is in the list the game built last, has the focus, how often it was
+// picked, and whether its page is open. Newer than 0.28.0 (GetProcAddress).
+typedef void (*VhPauseRowFn)(int id, void* ctx);
+typedef struct VhPauseRowInfo {
+    int ready, inList, focused, opened, pageOpen;
+} VhPauseRowInfo;
+VH_API int pauseRowAdd(const char* label, const char* text, VhPauseRowFn fn, void* ctx);
+VH_API BOOL pauseRowRemove(int id);
+VH_API BOOL pauseRowInfo(int id, VhPauseRowInfo* out);
+
 // Texture swaps: the bytes the game reads for a piece of a texture store (data\ttdb\...\*.ttpf), swapped. A read the
 // game asks for from the store file STORE (its name, as "ttdb_vehicles.ttpf"; null for any) at file OFFSET of STOREDSIZE
 // bytes, that fills SIZE bytes, gets the SIZE bytes at BYTES instead (copied here). Those are the bytes as the game holds them once read: tiled and not compressed, as vicerpf's texture encode
@@ -691,6 +718,33 @@ VH_API void outfitRelease(uint32_t outfit);
 // so it gives 0 until the next frame; from then on ViceHook also raises ped_dressed ({"count":N}) each frame with
 // some. Script thread. Newer than 0.22.0.
 VH_API int pedsDressed(Ped* out, int cap);
+// What a ped wears, piece by piece (newer than 0.27.1). Script thread. pedWorn lists the pieces of PED's look into OUT (at
+// most CAP) and returns how many it wears (more than CAP when OUT is short), or -1 when it can't tell: not a ped, a ped with no
+// look, or a game build ViceHook doesn't know (ViceHook.log says which). A piece is its item (the joaat of its id, what
+// giveItem and itemCount take) and its category (the slot it is worn in: hair, top, trousers and so on). pedWornRemove takes
+// one piece off by its item, pedWornRemoveCategories every piece of up to 64 categories. They are TRUE when the pieces are gone
+// from the list within a second, FALSE when the ped doesn't wear them or the game didn't take them off. They go through the
+// game's own removal, so the ped's look is rebuilt as the game does it. outfitSave, outfitApply and outfitRelease are as before.
+typedef struct VhWornPiece {
+    uint32_t item;
+    uint32_t category;
+} VhWornPiece;
+VH_API int pedWorn(Ped ped, VhWornPiece* out, int cap);
+VH_API BOOL pedWornRemove(Ped ped, uint32_t item);
+VH_API BOOL pedWornRemoveCategories(Ped ped, const uint32_t* categories, int count);
+// A ped's body controls: the named values the game shapes a body with (fat and muscle of each part, breasts, hips and so on),
+// newer than 0.28.0. Script thread. pedBody lists PED's controls into OUT (at most CAP) as an id (the joaat of the control's name)
+// and its value now, and returns how many the ped has (more than CAP when OUT is short; with CAP 0 it only counts), or -1 when it
+// can't tell: not a ped, a ped with no controls, or a game build ViceHook doesn't know (ViceHook.log says which). pedBodySet sets
+// one by its id through the game's own setter and is TRUE when the control reads back as set; FALSE when the ped has no such
+// control, the value is not a number from -10 to 10 (ViceHook's own limit), or the game didn't keep it. The game puts back a
+// control that its animation drives, so a value may not last.
+typedef struct VhBodyControl {
+    uint32_t id;
+    float value;
+} VhBodyControl;
+VH_API int pedBody(Ped ped, VhBodyControl* out, int cap);
+VH_API BOOL pedBodySet(Ped ped, uint32_t id, float value);
 // The game's time-cycle modifier (the look of a place or an effect: joaat of its name, such as "EquipmentNightVision")
 // at STRENGTH (1 is full), over the weather, until timecycleClear. From a script fiber it waits until the game has taken
 // it on (a frame or two) and is FALSE when the game has no modifier of that name; off one it is TRUE at once.
@@ -928,6 +982,10 @@ VH_API int phoneHomeApps(uint32_t* out, int cap);
 // media notice); the other bits are not known. 0 and -1 as phoneHomeApps. Script thread for the first call. Newer than 0.26.0.
 #define VH_PHONE_TILE_BADGE 1
 VH_API int phoneHomeStatus(uint32_t* ids, uint32_t* flags, int cap);
+// A counter that changes each time the phone's home list is rebuilt (the phone was opened again) or one of its tiles changes (a badge came or
+// went), so a plugin can tell a new grid from the same one. 0 and up; -1 when this game build's phone isn't known or this isn't the script thread
+// for the first call (it starts the looking, as phoneHomeApps). Newer than 0.27.1.
+VH_API int phoneHomeGeneration();
 // The app id of the tile that last had focus on the phone's home screen, 0 when none has been seen (or the phone is not known).
 // It stays on that tile while the phone is in one of its apps. The first call starts the looking, as phoneHomeApps. ViceHook also
 // emits the event "phone_select" with {"focused":ID,"item":N,"home":BOOL} each time the player chooses an item of the phone
@@ -1055,6 +1113,7 @@ VH_API void* getGameImage(size_t* size);
 // and returns 1, or 0 with the reason when this build's code differs ("unavailable: ..."), or -1 for a name that isn't
 // a field. Any thread. gameFieldGet and gameFieldSet read and write it in entity E (a vehicle or a ped, as its name
 // says); FALSE when the field is unavailable or E isn't one. A write is the raw field: the game's own checks don't run.
+// A field of the world ("weather.snow_level") belongs to no entity: E is ignored, give Entity{}.
 // Script thread (they call the game's lookups).
 VH_API void* gameFn(const char* name);
 VH_API int gameFieldInfo(const char* name, char* out, int cap);

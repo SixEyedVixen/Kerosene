@@ -131,6 +131,13 @@ const CatVariant* findVariant(uint32_t mod) {
     return nullptr;
 }
 std::string giveVariant(const Ped& p, const CatVariant& v);  // below, with the Give Weapons pages
+}  // namespace
+// 0.14.2 (afkarxyz's #151): a unique variant has no inventory picture of its own; its card shows its gun's.
+uint32_t variantPictureBase(uint32_t mod) {
+    const CatVariant* v = findVariant(mod);
+    return v ? v->base : 0;
+}
+namespace {
 
 void fillAmmo(const Ped& p, uint32_t w) {
     ::ammo::topUp(p, w);  // 0.12.1: a gun Remove All Ammo emptied takes no SET_PED_AMMO_BY_TYPE: its record (ammo.cpp)
