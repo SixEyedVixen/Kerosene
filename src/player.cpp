@@ -289,6 +289,8 @@ void neverWantedChanged() {
         g_savedMaxWanted = PLAYER::GET_MAX_WANTED_LEVEL();
         PLAYER::SET_MAX_WANTED_LEVEL(0);
         PLAYER::CLEAR_PLAYER_WANTED_LEVEL(p);
+        heat::clearHeat(true);  // the police search (red stars and their icons) ends too
+        heat::clearCctv(true);  // and the CCTV icon
     } else {
         PLAYER::_SET_DISABLE_PLAYER_WANTED_LEVEL(p, FALSE);
         PLAYER::SET_MAX_WANTED_LEVEL(g_savedMaxWanted > 0 ? std::min(g_savedMaxWanted, 5) : 5);  // a 6 left by a 6-star chase: back to 5
@@ -413,6 +415,7 @@ void releaseWantedLock();  // below, with Lock Wanted Level
 void clearWanted() {
     sixCapOff();
     if (g_lockWanted) g_lockedWanted = 0;
+    heat::clearCctv(true);  // the CCTV icon isn't kept with the heat the stars leave behind
     releaseWantedLock();  // 0.14.2 (#348): a held chase let go at once, so the police can drop the crime during the hold
     const Ped p = game::me();
     if (!game::exists(p)) return;
@@ -1428,12 +1431,13 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
     // ---- Wanted Level page (0.10.1, Gamen0ut, pull request #58) ----
     ui::get(wantedM)
         .info("Wanted Level", "Your wanted level now.", wantedText)
-        .toggle("Never Wanted", &S.neverWanted, "Keeps your wanted level at zero and the cap at 0 stars. Wins over Lock Wanted Level.",
+        .toggle("Never Wanted", &S.neverWanted, "Keeps your wanted level at zero and the cap at 0 stars, and ends the "
+                "heat when it's switched on. Wins over Lock Wanted Level.",
                 changed(&State::neverWanted))
         .toggle("Police Ignore You", &S.policeIgnore, "Police won't react to you.", changed(&State::policeIgnore))
         .rememberUnder("player")  // on the Player page before 0.11.0: its remembered value comes back here
-        .action("Clear Wanted Level", "Clears your wanted level and the heat after it, so the police don't come "
-                "back. Also puts the 5-star cap back after 6 stars.", clearWanted)
+        .action("Clear Wanted Level", "Clears your wanted level, the heat after it and the CCTV icon, so the "
+                "police don't come back. Also puts the 5-star cap back after 6 stars.", clearWanted)
         .integer("Stars", &S.wanted, 0, 6, 1, "%d", "Pick a level, then Set Wanted Level. 6 is the sixth star, above "
                  "the game's usual cap.")
         .action("Set Wanted Level", "Clears, then raises your wanted level to the stars above.", [] {
@@ -1451,7 +1455,7 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
             util::notify("Wanted level locked on %d", g_lockedWanted);
         })
         .link("Heat", heatM, "The police search after a chase and what they know about you: clear it, or turn off "
-              "the clothing, appearance and vehicle icons.")
+              "the clothing, appearance, vehicle, partner and CCTV icons.")
         .val(heat::levelText);
     // ---- Heat page: the police records in memory (heat.cpp, 0.11.0, from Gamen0ut's #62) ----
     ui::get(heatM)
@@ -1460,13 +1464,20 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
         .action("Clear Heat", "Ends the police search after a chase at once. The first time takes a few seconds "
                 "while Kerosene finds the police records.",
                 [] { heat::clearHeat(); })
-        .action("Clear Identification", "The police forget your clothing, appearance and vehicle while the search "
-                "goes on. The weapon icon still shows while you're armed.", [] { heat::clearIdentification(); })
+        .action("Clear Identification", "The police forget your clothing, appearance, vehicle and partner, and the "
+                "CCTV icon goes, while the search goes on. The weapon icon still shows while you're armed.",
+                [] { heat::clearIdentification(); })
+        .info("Seen by CCTV", "Whether a security camera has you on record right now (the CCTV icon under the "
+              "minimap). \"?\" on another game build.", heat::cctvText).exp()
+        .action("Clear CCTV", "The security cameras forget you and the CCTV icon goes, the way the game does it when a "
+                "crime ends. A camera that sees you again starts a new recording.", [] { heat::clearCctv(); }).exp()
         .toggle("Clothing Icon", heat::outfitIcon(), "Off: the police forget your clothes and the icon goes. On: "
                 "they remember again. This heat only.", [] { heat::iconsChanged(); })
         .toggle("Appearance Icon", heat::faceIcon(), "Off: the police forget your hair, face, hat and glasses and "
                 "the icon goes. On: they remember again. This heat only.", [] { heat::iconsChanged(); })
         .toggle("Vehicle Icon", heat::carIcon(), "Off: the police forget the vehicle they saw you in and the icon "
+                "goes. On: they remember again. This heat only.", [] { heat::iconsChanged(); })
+        .toggle("Partner Icon", heat::partnerIcon(), "Off: the police forget you were seen as a couple and the icon "
                 "goes. On: they remember again. This heat only.", [] { heat::iconsChanged(); });
     ui::get(cashM)
         .info("Cash", "Your character's cash as the game reports it, updated twice a second. Add Cash and Set Cash "

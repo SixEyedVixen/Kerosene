@@ -214,6 +214,11 @@ Training Levels: muscle and weight - worldsmith by worldsmithh (core/src/body.rs
   (src/training_data.cpp, src/training_menu.cpp, from Daniel210191's pull request #134) is its own.
   https://github.com/worldsmithh/WorldSmithTrainerVI
 
+CCTV icon (MIT) - KillianG/gta6-mod-sdk
+  Seen by CCTV and Clear CCTV reach the player's crime state through the lookup gta6-mod-sdk documents (0x04F68B80 on
+  1.0.2.1) and follow its notes on the routine that publishes it to the HUD (0x03BB4E00). Kerosene's code
+  (src/heat.cpp) is its own. https://github.com/KillianG/gta6-mod-sdk
+
 Heat tier hashes - worldsmith by worldsmithh (core/src/wanted.rs, GPL-3.0-or-later)
   Clear Heat recognizes a police record by its heat tier, one of the six criminal-status hashes worldsmith lists
   (0xDCE6E966, 0xB846A9F9, 0x79899614, 0x622EEB4E, 0x5D81EFFB, 0x9326A70C). Only those values are used; no worldsmith

@@ -364,7 +364,7 @@ void topUp(const Ped& p, uint32_t weapon);  // that one, if Remove All Ammo empt
 // first option looks for the records on the worker fiber (a few seconds); the ones found are kept while they hold a
 // heat, so the icon switches after it act at once. Game build 1.0.2.1 only. UI fiber.
 namespace heat {
-void clearHeat();            // the red stars: every record's heat level to 0 ("Heat cleared")
+void clearHeat(bool quiet = false);  // the red stars: every record's heat level to 0 ("Heat cleared"); quiet: no notifications
 // UI fiber (0.14.2, #368): the same without waiting: done(cleared, top, final) when the search (a thread) ends. Not final:
 // none found yet, and another search follows (retries of them, kRetry apart). cleared -1: not 1.0.2.1 (done at once).
 void clearAsync(std::function<void(int cleared, int top, bool final)> done, int retries);
@@ -373,6 +373,10 @@ std::string levelText();     // the highest heat level in the records found ("-"
 bool* outfitIcon();          // the icon switches: off erases that part of the description (saved), on writes it back
 bool* faceIcon();
 bool* carIcon();
+bool* partnerIcon();         // the partner (couple) flag, record +0x127
+int cctvSeen();              // EXP: 1 while a security camera has the player (the CCTV icon), 0 not, -1 can't tell
+bool clearCctv(bool quiet = false);  // EXP: empties the player's camera tracker the way the game's crime clear does (CCTV icon off)
+std::string cctvText();      // "Seen", "No", "?"
 void iconsChanged();
 void tick(double now);
 #if !(defined(_WIN32) && defined(_MSC_VER))
