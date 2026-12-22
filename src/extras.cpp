@@ -43,18 +43,20 @@ void setTier(const Ped& p, int n) {
 bool g_autoSkip = false;
 double g_failAt = 0;
 bool g_faded = false;
+bool g_failSpent = false;  // this time down had its window: not armed again until you're up and free
 void failTick(const Ped& p) {
     const double now = util::now();
     const bool failing = b8(call(0x7736AFC7CCE82124ull, p, uint64_t(1))) || b8(call(0x9C3A7C8B37E7C516ull, p, uint64_t(1)));
-    if (g_failAt != 0 && now - g_failAt > 30.0) { g_failAt = 0; g_faded = false; }
+    if (g_failAt != 0 && now - g_failAt > 30.0) { g_failAt = 0; g_faded = false; g_failSpent = true; }
     if (g_failAt == 0) {
-        if (failing) { g_failAt = now; util::log("extras: player down, auto-skip armed"); }
+        if (!failing) g_failSpent = false;
+        else if (!g_failSpent) { g_failAt = now; util::log("extras: player down, auto-skip armed"); }
         return;
     }
     const bool fadedOut = b8(call(0x20D007B80AB8D37Full));
     if (!g_faded && fadedOut) g_faded = true;
     if (!g_faded) return;
-    if (!fadedOut) { g_failAt = 0; g_faded = false; return; }  // the screen came back: the fail screen is gone
+    if (!fadedOut) { g_failAt = 0; g_faded = false; g_failSpent = true; return; }  // the screen came back: the fail screen is gone
     const int t = int((now - g_failAt) * 1000.0) % 1000;
     if (t % 500 < 200) run(0x045C4FA1175DA798ull, uint64_t(t < 500 ? 0 : 2), uint64_t(0xFBD7B3E6u), f(1.0f));
 }
@@ -94,7 +96,10 @@ void tick(double) {
     if (v.a != 0 && g_clean && slow) cleanCar(v);
 }
 
-void reset() { g_armed = g_autoSkip = g_crimeLock = g_clean = false; }
+void reset() {
+    g_armed = g_autoSkip = g_crimeLock = g_clean = g_faded = g_failSpent = false;
+    g_failAt = 0;
+}
 
 bool criminalStatusLocked() { return g_crimeLock && g_crimeIdx > 0; }
 
