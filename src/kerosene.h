@@ -729,6 +729,8 @@ void changed();           // a row changed in the menu (ui.cpp): write soon
 void eachKey(const std::function<void(const std::string&)>& fn);  // every saveable row's key (built pages): for checks
 void pageBuilt(int id);   // a dynamic page built its rows (ui.cpp): the first build gives their defaults
 void forget();            // Settings > Forget Remembered Options
+void beforeOff();         // around Turn Everything Off / Reset Kerosene: options still waiting to come back that it
+void afterOff();          // switches off are forgotten
 int count();              // remembered options in settings.ini
 void tick(double now);
 }  // namespace remember
