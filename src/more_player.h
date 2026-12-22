@@ -13,4 +13,5 @@ void reset();                    // every option off and what they changed given
 // Fly holds you in the air now (gravity off, velocity set every frame). For player.cpp: Super Jump and No Ragdoll's
 // stuck-fall recovery should leave you alone while it does.
 bool flying();
+bool wetHeld();  // Wet Skin, Hair or Clothes keeps you wet now: Heal leaves that alone
 }  // namespace more_player

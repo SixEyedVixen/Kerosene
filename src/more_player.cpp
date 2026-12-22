@@ -263,6 +263,7 @@ void applyWet() {
     util::log("more_player: wet skin %d hair %d clothes %d, level %.2f", g_wetSkin ? 1 : 0, g_wetHair ? 1 : 0,
               g_wetClothes ? 1 : 0, PED::_0x0D0B08D30A857C71(p));
 }
+bool wetHeldNow() { return g_wetLocked; }
 void dryAll() {
     g_wetSkin = g_wetHair = g_wetClothes = false;
     if (g_wetLocked && alive(g_wetPed)) wetPed(g_wetPed, false, false, false);
@@ -465,6 +466,7 @@ void sync(const Ped& p, bool slow) {
 }
 }  // namespace
 
+bool wetHeld() { return wetHeldNow(); }
 bool flying() { return g_flyHeld; }
 
 void tick(double now) {
