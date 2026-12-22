@@ -1,4 +1,4 @@
-# Kerosene v0.14.2-alpha
+# Kerosene v0.14.5-alpha
 
 <p align="center">
   <img src="https://github.com/user-attachments/assets/eb4a60bf-39e7-4843-a749-6da4acd803c0" alt="Kerosene.gg" width="55%">
@@ -33,48 +33,35 @@ Kerosene runs on GTA VI 1.0.2.1 (the Xbox Series build). Pick the zip for the em
 
 Not sure? Download either one and run `install.bat`: it finds your game and tells you if it's the wrong zip.
 
+## New in 0.14.5
+
+**New**
+- **Vehicle Armour:** the game's own bulletproof glass, tyres and body armour on any vehicle, in the Mod Shop
+  ([#262](https://github.com/ACDevkit/Kerosene/pull/262) by [D-E-N-U](https://github.com/D-E-N-U); [#240](https://github.com/ACDevkit/Kerosene/issues/240))
+- **Name your saved outfits:** Wardrobe > Outfits > Rename an Outfit... ([#372](https://github.com/ACDevkit/Kerosene/pull/372) by [mokkamokacaffe](https://github.com/mokkamokacaffe); [#319](https://github.com/ACDevkit/Kerosene/issues/319))
+- **Keyboard-only menu:** `pad_input=0` in `settings.ini` leaves the controller to the game
+  ([#341](https://github.com/ACDevkit/Kerosene/pull/341) by [arnaudaprahamian](https://github.com/arnaudaprahamian))
+
+**Fixed**
+- **Controller:** a press no longer counts twice, and the d-pad no longer runs to the bottom of a list ([#386](https://github.com/ACDevkit/Kerosene/issues/386))
+- **Auto Repair** works with Indestructible on, and keeps the car clean ([#384](https://github.com/ACDevkit/Kerosene/issues/384))
+- **Wardrobe:** saved outfits bring back a mesh top ([#364](https://github.com/ACDevkit/Kerosene/issues/364)); arm, leg and torso armour stay on together; hair on a
+  Wear Their Look look survives washing your face; Facial Hair goes on
+- **ViceHook 0.29.2** in both zips: mods that load as `version.dll`, such as MFG Unlocker, load again
+  ([#391](https://github.com/ACDevkit/Kerosene/issues/391))
+
 ## New in 0.14.2
 
-- **Every menu text in every language.** Korean is new
-  ([#360](https://github.com/ACDevkit/Kerosene/pull/360), [bscyn](https://github.com/bscyn)), and French
-  ([#370](https://github.com/ACDevkit/Kerosene/pull/370), [fraustiz](https://github.com/fraustiz)), Turkish
-  ([#352](https://github.com/ACDevkit/Kerosene/pull/352), [bugycugy](https://github.com/bugycugy);
-  [#199](https://github.com/ACDevkit/Kerosene/pull/199) and [#164](https://github.com/ACDevkit/Kerosene/pull/164),
-  [akarakalp](https://github.com/akarakalp)) and Chinese ([#259](https://github.com/ACDevkit/Kerosene/pull/259),
-  [codeApe-7](https://github.com/codeApe-7); asked for in [#309](https://github.com/ACDevkit/Kerosene/issues/309) by
-  [LexingtonCV2-hub](https://github.com/LexingtonCV2-hub)) are complete, as is every other language.
-- **Pictures beside the menu** for animals, weapons, items and props
-  ([#151](https://github.com/ACDevkit/Kerosene/pull/151), [afkarxyz](https://github.com/afkarxyz)), and for the car you
-  highlight in the phone's ScooterBros app ([#257](https://github.com/ACDevkit/Kerosene/pull/257),
-  [Daniel210191](https://github.com/Daniel210191)).
-- **Clothes stay on after you load a save** (Wardrobe > Keep Changes in Save;
-  [#364](https://github.com/ACDevkit/Kerosene/issues/364), reported by [EgoHeroic](https://github.com/EgoHeroic) and
-  [crimzind](https://github.com/crimzind)).
-- **No more pressing twice:** the menu catches every quick press, keyboard and pad
-  ([#335](https://github.com/ACDevkit/Kerosene/issues/335), reported by [xrnrvn](https://github.com/xrnrvn) and
-  [SanderH89](https://github.com/SanderH89)).
-- **Mod Shop:** Random Look keeps the wheels on and Back to Stock really undoes it
-  ([#363](https://github.com/ACDevkit/Kerosene/issues/363), reported by [Vektor010](https://github.com/Vektor010)),
-  and Rims lists the game's 475 rim styles ([#146](https://github.com/ACDevkit/Kerosene/issues/146), from
-  [Eisbrecher17](https://github.com/Eisbrecher17)'s list).
-- **New options:** Fill and Infinite Consumables ([#236](https://github.com/ACDevkit/Kerosene/pull/236),
-  [Gamen0ut](https://github.com/Gamen0ut); asked for in [#215](https://github.com/ACDevkit/Kerosene/issues/215)), Add All
-  to Wardrobe ([#223](https://github.com/ACDevkit/Kerosene/pull/223), [ReSerendipity](https://github.com/ReSerendipity))
-  and Lucia's chapter 2 hair ([#350](https://github.com/ACDevkit/Kerosene/pull/350),
-  [D-E-N-U](https://github.com/D-E-N-U); asked for in [#327](https://github.com/ACDevkit/Kerosene/issues/327) by
-  [TheCuteMargaret](https://github.com/TheCuteMargaret)).
-- **No more freezes** from Clear Wanted Level and Clear Heat
-  ([#368](https://github.com/ACDevkit/Kerosene/issues/368), [Vektor010](https://github.com/Vektor010)) or from loadouts
-  ([#345](https://github.com/ACDevkit/Kerosene/issues/345), [zw19881023-ops](https://github.com/zw19881023-ops)).
-- **Fixes:** Lock Wanted Level holds the chase ([#348](https://github.com/ACDevkit/Kerosene/pull/348),
-  [PhialsBasement](https://github.com/PhialsBasement)); Super Punch needs a real punch
-  ([#355](https://github.com/ACDevkit/Kerosene/pull/355), [codeApe-7](https://github.com/codeApe-7)); vehicle pictures
-  show on installs where they stayed empty ([#371](https://github.com/ACDevkit/Kerosene/pull/371),
-  [arnaudaprahamian](https://github.com/arnaudaprahamian); [#308](https://github.com/ACDevkit/Kerosene/issues/308),
-  [zw19881023-ops](https://github.com/zw19881023-ops)); and the installer warns that Kerosene doesn't load under the
-  Americas Launcher ([#359](https://github.com/ACDevkit/Kerosene/issues/359), [Runixzan](https://github.com/Runixzan);
-  [#286](https://github.com/ACDevkit/Kerosene/issues/286)).
-- **ViceHook 0.28.1** in both zips.
+- **Every menu text in all 11 languages:** Korean is new ([#360](https://github.com/ACDevkit/Kerosene/pull/360) by [bscyn](https://github.com/bscyn)); French ([#370](https://github.com/ACDevkit/Kerosene/pull/370) by [fraustiz](https://github.com/fraustiz)), Turkish
+  ([#352](https://github.com/ACDevkit/Kerosene/pull/352) by [bugycugy](https://github.com/bugycugy); [#199](https://github.com/ACDevkit/Kerosene/pull/199) and [#164](https://github.com/ACDevkit/Kerosene/pull/164) by [akarakalp](https://github.com/akarakalp)) and Chinese ([#259](https://github.com/ACDevkit/Kerosene/pull/259) by [codeApe-7](https://github.com/codeApe-7); [#309](https://github.com/ACDevkit/Kerosene/issues/309)) completed
+- **Pictures** of animals, weapons, items and props ([#151](https://github.com/ACDevkit/Kerosene/pull/151) by [afkarxyz](https://github.com/afkarxyz)), and of cars in the ScooterBros app
+  ([#257](https://github.com/ACDevkit/Kerosene/pull/257) by [Daniel210191](https://github.com/Daniel210191))
+- **New options:** Fill and Infinite Consumables ([#236](https://github.com/ACDevkit/Kerosene/pull/236) by [Gamen0ut](https://github.com/Gamen0ut); [#215](https://github.com/ACDevkit/Kerosene/issues/215)), Add All to Wardrobe
+  ([#223](https://github.com/ACDevkit/Kerosene/pull/223) by [ReSerendipity](https://github.com/ReSerendipity)), Lucia's chapter 2 hair ([#350](https://github.com/ACDevkit/Kerosene/pull/350) by [D-E-N-U](https://github.com/D-E-N-U); [#327](https://github.com/ACDevkit/Kerosene/issues/327)), 475 named rims ([#146](https://github.com/ACDevkit/Kerosene/issues/146))
+- **Fixed:** clothes stay after a load ([#364](https://github.com/ACDevkit/Kerosene/issues/364)), missed quick presses ([#335](https://github.com/ACDevkit/Kerosene/issues/335)), Random Look and Back to Stock ([#363](https://github.com/ACDevkit/Kerosene/issues/363)),
+  freezes ([#368](https://github.com/ACDevkit/Kerosene/issues/368), [#345](https://github.com/ACDevkit/Kerosene/issues/345)), Lock Wanted Level ([#348](https://github.com/ACDevkit/Kerosene/pull/348) by [PhialsBasement](https://github.com/PhialsBasement)), Super Punch ([#355](https://github.com/ACDevkit/Kerosene/pull/355) by [codeApe-7](https://github.com/codeApe-7)), empty
+  vehicle pictures ([#371](https://github.com/ACDevkit/Kerosene/pull/371) by [arnaudaprahamian](https://github.com/arnaudaprahamian); [#308](https://github.com/ACDevkit/Kerosene/issues/308)); the installer warns about the Americas Launcher
+  ([#359](https://github.com/ACDevkit/Kerosene/issues/359), [#286](https://github.com/ACDevkit/Kerosene/issues/286))
 
 Every change, with credits, and older releases: the [changelog](CHANGELOG.md).
 

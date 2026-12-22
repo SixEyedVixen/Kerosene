@@ -1,4 +1,4 @@
-{"version":"0.14.2-alpha","pages":{
+{"version":"0.14.5-alpha","pages":{
 "main":{"title":"Main Menu","items":[
 {"label":"Search All","desc":"Find anything as you type: every option and page, plus vehicles, peds, animations and places. Use a result there or press Right to go to it. / opens it anywhere.","type":"link","isNew":true,"to":"m269"},
 {"label":"Favorites","desc":"Your own shortlist of up to 50 rows and pages, plus favorite vehicles, peds, weapons, items, places and animations. = adds or removes a row; Shift+= the page.","type":"link","info":"0","isNew":true,"to":"m265"},
@@ -8795,6 +8795,7 @@
 {"label":"Original Outfit","desc":"What the character wore when you first opened the Wardrobe.","type":"action"},
 {"label":"No Saved Outfits","desc":"Save what the character wears with Save Current As... below: every piece, 1:1.","type":"info","info":"0 / 15"},
 {"label":"Save Current As...","desc":"Save what the character wears, every piece exact (a worn look too), in one of their outfit slots.","type":"link","to":"m7"},
+{"label":"Rename an Outfit...","desc":"Give a saved outfit a name.","type":"link","isNew":true,"to":"m276"},
 {"label":"Delete an Outfit...","desc":"Empty one of the character's outfit slots.","type":"link","to":"m8"},
 {"label":"Add More Slots","desc":"5 more outfit slots here (15 now, up to 200).","type":"action","info":"15"}]},
 "m7":{"title":"Save Current As","items":[
@@ -8815,6 +8816,8 @@
 {"label":"Save Current As Outfit 14","desc":"Remember everything the character is wearing now.","type":"action","info":"empty"},
 {"label":"Save Current As Outfit 15","desc":"Remember everything the character is wearing now.","type":"action","info":"empty"},
 {"label":"Add More Slots","desc":"5 more outfit slots here (15 now, up to 200).","type":"action","info":"15"}]},
+"m276":{"title":"Rename an Outfit","items":[
+{"label":"Outfits","desc":"No saved outfits.","type":"info","info":"0"}]},
 "m8":{"title":"Delete an Outfit","items":[
 {"label":"Wardrobe","desc":"this ped has no wardrobe (only the story characters do)","type":"info","info":"unavailable"},
 {"label":"Outfits","desc":"No saved outfits.","type":"info","info":"0"}]},
