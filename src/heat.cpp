@@ -286,6 +286,7 @@ int g_retries = 0;                      // searches left when none is found (Cle
 double g_retryAt = 0;                   // when the next of them starts (0: none waiting)
 bool g_snapReq = false;                 // a Heat Snapshot, written when the search ends
 void postSnapshot();                    // below, with Heat Snapshot
+struct Early { double first = 0; int count = 0, top = 0; } g_early;  // cleared by clearListed, for the clear that follows to report
 bool g_iconsReq = false;                // the switches, applied when the search ends
 std::vector<std::function<void(int, int, bool)>> g_waiting;  // clearAsync's callers
 
@@ -515,6 +516,11 @@ void clearAsync(std::function<void(int, int, bool)> done, int retries) {
         if (done) done(-1, 0, true);
         return;
     }
+    if (g_early.count && util::now() - g_early.first < 10.0) {  // Clear Wanted Level cleared these as it was pressed
+        g_cleared += g_early.count;
+        g_top = std::max(g_top, g_early.top);
+    }
+    g_early = Early{};
     g_clearing = true;
     g_retries = std::max(g_retries, retries);
     for (const Rec& r : g_recs) clear(r.at);
@@ -532,7 +538,13 @@ int clearListed() {
     std::vector<Listed> l;
     if (!gameList(&l)) return 0;
     int n = 0;
-    for (const Listed& e : l) n += gameClear(e.at) > 0;
+    for (const Listed& e : l)
+        if (const int was = gameClear(e.at)) {
+            ++n;
+            g_early.first = util::now();
+            ++g_early.count;
+            g_early.top = std::max(g_early.top, was);
+        }
     util::log("heat: %d of %d listed record(s) cleared the game's way", n, int(l.size()));
     return n;
 }
@@ -621,6 +633,39 @@ void hexRows(FILE* f, uintptr_t from, size_t n, uintptr_t mark) {
 
 bool pointerLike(uint64_t v) { return v >= 0x10000 && v < 0x7FFFFFFF0000ull && (v & 7) == 0; }
 
+// The security cameras active near you, for the snapshot: the CCTV icon stayed with no police record left and no camera
+// flag set, until the place was left (013 / 014, 2026-12-22). Every "cctv" component adds itself to a list at
+// 0x075A09E0 (room for 16, how many, then pointers to its +0x90) in 0x0244D3F0: +0x90 its position, +0xB0 how much it
+// notices, +0xB4 that as a state 0..3 (0x0244D170). Reads only.
+void writeCameras(FILE* f, const Vector3& me) {
+    constexpr uintptr_t kAddRva = 0x0244D3F0, kListRva = 0x075A09E0;
+    static const uint8_t kAddSig[24] = {0x56, 0x57, 0x48, 0x83, 0xEC, 0x38, 0x48, 0x89, 0xCE, 0x48, 0x8D, 0x0D, 0x68, 0x36, 0x15, 0x05, 0xE8, 0x3B, 0x77, 0xBB, 0xFD, 0xE8, 0x86, 0x00};
+    if (!gameFn(kAddRva, kAddSig, sizeof kAddSig)) {
+        fprintf(f, "\n== cameras: not found\n");
+        return;
+    }
+    const uintptr_t list = reinterpret_cast<uintptr_t>(getGameBase()) + kListRva;
+    const uint32_t n = std::min<uint32_t>(at<uint32_t>(list + 4), 16);
+    int cams = 0;
+    for (uint32_t i = 0; i < n; ++i) cams += at<uintptr_t>(list + 8 + i * 8) != 0;
+    fprintf(f, "\n== cameras active: %d\n", cams);
+    for (uint32_t i = 0; i < n; ++i) {
+        const uintptr_t slot = at<uintptr_t>(list + 8 + i * 8);
+        if (!slot) continue;
+        const uintptr_t c = slot - 0x90;
+        const float x = at<float>(c + 0x90), y = at<float>(c + 0x94), z = at<float>(c + 0x98);
+        fprintf(f, "\n== camera %u at (%.1f, %.1f, %.1f), %.1f m away, notices %.3f, state %d\n", i, x, y, z,
+                std::sqrt((x - me.x) * (x - me.x) + (y - me.y) * (y - me.y) + (z - me.z) * (z - me.z)), at<float>(c + 0xB0),
+                at<int>(c + 0xB4));
+        hexRows(f, c, 0xC0, c);
+        const uintptr_t data = at<uintptr_t>(c + 0x48), owner = at<uintptr_t>(c + 0x40);
+        fprintf(f, " its data\n");
+        hexRows(f, data, 0x40, data);
+        fprintf(f, " its object\n");
+        hexRows(f, owner, 0x100, owner);
+    }
+}
+
 void writeSnapshot(int label, const std::vector<uintptr_t>& recs) {  // worker fiber; recs: what the search found
     const int n = int(recs.size());
     const std::wstring dir = util::dataDir() + L"heat-snapshots";
@@ -664,6 +709,11 @@ void writeSnapshot(int label, const std::vector<uintptr_t>& recs) {  // worker f
             fprintf(f, " -> record +%02zX points to %016llX\n", k * 8, (unsigned long long)q[k]);
             hexRows(f, uintptr_t(q[k]), 0x100, uintptr_t(q[k]));
         }
+    }
+    {
+        const Vector3 here = ENTITY::GET_ENTITY_COORDS(me, FALSE);
+        fprintf(f, "\nyou are at (%.1f, %.1f, %.1f)\n", here.x, here.y, here.z);
+        writeCameras(f, here);
     }
     // The game's own list, every record in it: idle ones and other owners' too (the cloud and lingering CCTV icons may be there).
     std::vector<Listed> list;

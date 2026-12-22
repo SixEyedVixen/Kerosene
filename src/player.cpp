@@ -1598,9 +1598,8 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
                 "it shows while you hold a weapon in the area.", [] { heat::clearIdentification(); })
         .info("Seen by CCTV", "Whether a security camera has you on record right now (what the CCTV icon under the minimap "
               "shows): Seen or No. \"?\" on another game build.", heat::cctvText).exp()
-        .action("Clear CCTV", "Deletes what the security cameras have of you, so the CCTV icon goes, the way the game does when "
-                "a crime ends. A camera that sees you again starts a new recording. Experimental: found from two Heat "
-                "Snapshots and the game's code, not confirmed in game yet.", [] { heat::clearCctv(); }).exp()
+        .action("Clear CCTV", "Makes the cameras forget that they saw you. The CCTV icon can "
+                "stay until you leave the place: what keeps it on is still being looked for.", [] { heat::clearCctv(); }).exp()
         .toggle("Clothing Icon", heat::outfitIcon(), "Off: the police forget your shirt and trousers, and the clothing icon goes. "
                 "On: they're given back. For this heat only: a new heat starts with every icon on.", [] { heat::iconsChanged(); })
         .toggle("Appearance Icon", heat::faceIcon(), "Off: the police forget your hair, face, hat and glasses, and the appearance "
