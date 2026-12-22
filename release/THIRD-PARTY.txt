@@ -219,6 +219,10 @@ CCTV icon (MIT) - KillianG/gta6-mod-sdk
   1.0.2.1) and follow its notes on the routine that publishes it to the HUD (0x03BB4E00). Kerosene's code
   (src/heat.cpp) is its own. https://github.com/KillianG/gta6-mod-sdk
 
+Heat records from the game's own list (MIT) - ViceHook (https://github.com/0x000NULL/vicehook, src/heatfields.cpp)
+  How the player's heat component is reached, the layout of its tables and the game's own clear of a record, found for
+  ViceHook 0.29.2's heat fields. Kerosene's code (src/heat.cpp) is its own.
+
 Heat tier hashes - worldsmith by worldsmithh (core/src/wanted.rs, GPL-3.0-or-later)
   Clear Heat recognizes a police record by its heat tier, one of the six criminal-status hashes worldsmith lists
   (0xDCE6E966, 0xB846A9F9, 0x79899614, 0x622EEB4E, 0x5D81EFFB, 0x9326A70C). Only those values are used; no worldsmith

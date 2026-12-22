@@ -77,6 +77,98 @@ int level(uintptr_t r) {
     return isRecord(r, &t) ? tierOf(t) : 0;
 }
 
+// ---- the game's own list of heat records ---------------------------------------------------------------------------
+// The memory search missed them in game (2026-12-22: 0 records with a heat on, 1 GB of memory not looked at). ViceHook
+// 0.29.2's heat fields (src/heatfields.cpp, MIT) found the way the game reaches them, followed here: 0x00C7FF90(entity id)
+// gives the player's heat component; its +0x58 is a table by entity handle, under it one by key, under that a list of
+// record pointers. A record is tagged 6B1418B5 while it's live. The game's own clear of one, 0x02AED210(owner, owner,
+// key, record), writes the tier 0 and sends its status event; the game then drops the record. Both are checked by their
+// first bytes, everything else is guarded reads. Only the player's own records are cleared. UI fiber / worker fibers.
+struct Listed {
+    uintptr_t at;
+    uint32_t handle, key, tier, tag;
+    bool live, mine;
+};
+uintptr_t playerPed();                                               // below, with CCTV
+uintptr_t gameFn(uintptr_t rva, const uint8_t* sig, size_t n);       // below
+#if defined(_WIN32) && defined(_MSC_VER)
+constexpr uintptr_t kHeatCompRva = 0x00C7FF90, kHeatClearRva = 0x02AED210;
+constexpr size_t kEntityIdOff = 0x9C, kGroupSize = 0x110;
+const uint8_t kHeatCompSig[8] = {0xB8, 0x11, 0x05, 0x00, 0x00, 0x48, 0x8D, 0x15};
+const uint8_t kHeatClearSig[32] = {0x48, 0x83, 0xEC, 0x38, 0x41, 0x8B, 0x81, 0xD0, 0x00, 0x00, 0x00, 0x41, 0xC7, 0x81, 0xD0, 0x00,
+                                   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC6, 0x44, 0x24, 0x28, 0x00, 0x89, 0x44, 0x24, 0x20, 0xE8};
+uintptr_t callComponent(uintptr_t fn, uint32_t id) {
+    __try {
+        return reinterpret_cast<uintptr_t (*)(uint32_t)>(fn)(id);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+bool callClear(uintptr_t fn, uintptr_t ped, uint32_t key, uintptr_t rec) {
+    __try {
+        reinterpret_cast<void (*)(uintptr_t, uintptr_t, uint32_t, uintptr_t)>(fn)(ped, ped, key, rec);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+template <class T> T at(uintptr_t p) {
+    T v{};
+    if (!p || !peek(p, &v, sizeof v)) v = T{};
+    return v;
+}
+// Every used slot of one table (count, groups pointer): fn(key, value pointer).
+template <class F> void eachSlot(uint32_t count, uintptr_t groups, F fn) {
+    for (uint32_t g = 0; groups && g < count && g < 32; ++g) {
+        const uintptr_t grp = groups + g * kGroupSize;
+        uint8_t ctl[16];
+        if (!peek(grp, ctl, sizeof ctl)) return;
+        for (int i = 0; i < 16; ++i)
+            if (ctl[i] != 0x80) fn(at<uint32_t>(grp + 0x10 + i * 16), at<uintptr_t>(grp + 0x18 + i * 16));
+    }
+}
+uintptr_t heatComponent(uintptr_t ped) {
+    const uintptr_t fn = ped ? gameFn(kHeatCompRva, kHeatCompSig, sizeof kHeatCompSig) : 0;
+    const uint32_t id = fn ? at<uint32_t>(ped + kEntityIdOff) : 0;
+    return id ? callComponent(fn, id) : 0;
+}
+// False: the list can't be reached (another build, no player): the memory search is used instead.
+bool gameList(std::vector<Listed>* out) {
+    const uintptr_t ped = playerPed(), comp = heatComponent(ped);
+    if (!comp) return false;
+    const uint32_t slot = at<uint32_t>(ped + kEntityIdOff) & 0x1FFFF;
+    eachSlot(at<uint32_t>(comp + 0x58), at<uintptr_t>(comp + 0x60), [&](uint32_t handle, uintptr_t inner) {
+        if (!inner) return;
+        eachSlot(at<uint32_t>(inner), at<uintptr_t>(inner + 8), [&](uint32_t key, uintptr_t recs) {
+            const uint32_t n = recs ? at<uint32_t>(recs + 4) : 0;
+            const uintptr_t arr = recs ? at<uintptr_t>(recs + 8) : 0;
+            for (uint32_t k = 0; arr && k < n && k < 8 && out->size() < size_t(kMaxRecords); ++k) {
+                const uintptr_t r = at<uintptr_t>(arr + k * 8);
+                if (!r) continue;
+                const uint32_t tag = at<uint32_t>(r + kTierOff + 4);
+                out->push_back({r, handle, key, at<uint32_t>(r + kTierOff), tag, tag == heatscan::kTierTag && at<uint32_t>(r + 4) == 1,
+                                (handle & 0x1FFFF) == slot});
+            }
+        });
+    });
+    return true;
+}
+// The game's own clear of a record that's in the list now and is the player's. Its heat level before, 0 if not cleared.
+int gameClear(uintptr_t r) {
+    const uintptr_t fn = gameFn(kHeatClearRva, kHeatClearSig, sizeof kHeatClearSig);
+    std::vector<Listed> l;
+    if (!fn || !gameList(&l)) return 0;
+    for (const Listed& e : l) {
+        if (e.at != r || !e.live || !e.mine || !tierOf(e.tier)) continue;
+        return callClear(fn, playerPed(), e.key, r) && at<uint32_t>(r + kTierOff) == 0 ? tierOf(e.tier) : 0;
+    }
+    return 0;
+}
+#else
+bool gameList(std::vector<Listed>*) { return false; }  // the simulator: its test memory is searched
+int gameClear(uintptr_t) { return 0; }
+#endif
+
 // ---- the search thread ---------------------------------------------------------------------------------------------
 // Order: what one search goes through. Out: what it found, under g_mx (the thread adds, the UI fiber takes).
 struct Order {
@@ -93,6 +185,7 @@ struct Out {
     heatscan::Stats mem;
     double secs = 0;
     int records = 0;
+    int listed = -1;                    // read from the game's own list: how many it held, live or not (-1: searched)
 };
 std::mutex g_mx;
 Out g_out;
@@ -266,6 +359,11 @@ bool supported(bool quiet = false) {
 
 // A record's heat level to 0 (checked again first; a compare-and-swap of the tier read).
 void clear(uintptr_t r) {
+    if (const int was = gameClear(r)) {  // the game's own way when the record is in its list
+        ++g_cleared;
+        g_top = std::max(g_top, was);
+        return;
+    }
     uint32_t tier = 0;
     if (isRecord(r, &tier) && swap32(r + kTierOff, tier, 0)) {
         ++g_cleared;
@@ -284,8 +382,7 @@ void rememberRegion(uintptr_t r) {
 
 // A record the search found: checked again, kept, and cleared if a clear is asked for.
 void take(uintptr_t r) {
-    if (!isRecord(r)) return;
-    if (g_recs.size() < size_t(kMaxRecords) && std::none_of(g_recs.begin(), g_recs.end(), [r](const Rec& k) { return k.at == r; })) {
+    if (isRecord(r) && g_recs.size() < size_t(kMaxRecords) && std::none_of(g_recs.begin(), g_recs.end(), [r](const Rec& k) { return k.at == r; })) {
         g_recs.push_back(Rec{r});
         rememberRegion(r);
     }
@@ -304,6 +401,17 @@ void startSearch() {
         g_out.gen = o->gen = ++g_gen;
     }
     g_searching = true;
+    std::vector<Listed> list;
+    if (gameList(&list)) {  // no search needed: pump takes them next frame
+        delete o;
+        std::lock_guard<std::mutex> lk(g_mx);
+        for (const Listed& e : list)
+            if (e.live && tierOf(e.tier)) g_out.found.push_back(e.at);
+        g_out.records = int(g_out.found.size());
+        g_out.listed = int(list.size());
+        g_out.done = true;
+        return;
+    }
     if (!launch(o)) {
         util::log("heat: the search thread didn't start");
         std::lock_guard<std::mutex> lk(g_mx);
@@ -362,7 +470,8 @@ void pump(double now) {
     for (uintptr_t r : got) take(r);
     if (!done) return;
     g_searching = false;
-    util::log("heat: searched %llu MB in memory in %.2f s (%llu MB not in memory left out): %d candidate(s), %d police record(s)",
+    if (end.listed >= 0) util::log("heat: the game's list holds %d record(s), %d with a heat", end.listed, end.records);
+    else util::log("heat: searched %llu MB in memory in %.2f s (%llu MB not in memory left out): %d candidate(s), %d police record(s)",
               (unsigned long long)(end.mem.searched >> 20), end.secs, (unsigned long long)(end.mem.left >> 20), end.mem.candidates,
               end.records);
     if (g_stop) return;
@@ -416,6 +525,16 @@ void clearAsync(std::function<void(int, int, bool)> done, int retries) {
         g_retryAt = 0;
         startSearch();
     }
+}
+
+int clearListed() {
+    if (getGameVersion() != KEROSENE_GAME_BUILD) return 0;
+    std::vector<Listed> l;
+    if (!gameList(&l)) return 0;
+    int n = 0;
+    for (const Listed& e : l) n += gameClear(e.at) > 0;
+    util::log("heat: %d of %d listed record(s) cleared the game's way", n, int(l.size()));
+    return n;
 }
 
 void clearHeat(bool quiet) {
@@ -546,6 +665,20 @@ void writeSnapshot(int label, const std::vector<uintptr_t>& recs) {  // worker f
             hexRows(f, uintptr_t(q[k]), 0x100, uintptr_t(q[k]));
         }
     }
+    // The game's own list, every record in it: idle ones and other owners' too (the cloud and lingering CCTV icons may be there).
+    std::vector<Listed> list;
+    if (gameList(&list)) {
+        const uintptr_t comp = heatComponent(playerPed());
+        fprintf(f, "\n== heat component at %016llX, %d listed record(s)\n", (unsigned long long)comp, int(list.size()));
+        hexRows(f, comp, 0x238, comp);
+        for (const Listed& e : list) {
+            fprintf(f, "\n== listed at %016llX, owner %08X%s, key %08X, tag %08X%s, heat level %d\n", (unsigned long long)e.at, e.handle,
+                    e.mine ? " (you)" : "", e.key, e.tag, e.live ? " (live)" : "", tierOf(e.tier));
+            hexRows(f, e.at - 0x40, 0x180, e.at);
+        }
+    } else {
+        fprintf(f, "\n== heat component: not found\n");
+    }
     const uintptr_t cs = crimeState();
     if (cs) {
         fprintf(f, "\n== crime state at %016llX (0x%zX bytes)\n", (unsigned long long)cs, kCrimeStateSize);
@@ -554,7 +687,8 @@ void writeSnapshot(int label, const std::vector<uintptr_t>& recs) {  // worker f
         fprintf(f, "\n== crime state: not found (not build 1.0.2.1, or no player)\n");
     }
     fclose(f);
-    util::log("heat: snapshot %s, %d record(s), crime state %s", name.c_str(), n, cs ? "saved" : "not found");
+    util::log("heat: snapshot %s, %d record(s), %d listed, camera %s, crime state %s", name.c_str(), n, int(list.size()),
+              cctvText().c_str(), cs ? "saved" : "not found");
     util::notify("Heat Snapshot saved: Kerosene\\heat-snapshots\\%s (%d police record(s))", name.c_str(), n);
 }
 void postSnapshot() {
