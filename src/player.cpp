@@ -1478,7 +1478,14 @@ int buildMenu(int wardrobeM, int modelChangerM, int animsM) {
         .toggle("Vehicle Icon", heat::carIcon(), "Off: the police forget the vehicle they saw you in and the icon "
                 "goes. On: they remember again. This heat only.", [] { heat::iconsChanged(); })
         .toggle("Partner Icon", heat::partnerIcon(), "Off: the police forget you were seen as a couple and the icon "
-                "goes. On: they remember again. This heat only.", [] { heat::iconsChanged(); });
+                "goes. On: they remember again. This heat only.", [] { heat::iconsChanged(); })
+        // Research (heat.cpp): where the cloud CCTV icon is kept isn't known yet.
+        .list("Snapshot: On Screen Now", heat::snapshotLabel(), {"No CCTV / Cloud / Partner Icon", "CCTV Icon", "Cloud CCTV Icon",
+              "Partner Icon", "Several of Them", "Other"}, "What the heat icons under the minimap show right now, for the next "
+              "Heat Snapshot's file name.").exp().noSave()
+        .action("Save Heat Snapshot", "Research for the cloud CCTV icon: saves the police records and what the game knows of "
+                "your crimes to Kerosene\\heat-snapshots\\. Take one while the icon shows and one soon after without it. "
+                "Reads only; takes a few seconds.", [] { heat::snapshot(); }).exp();
     ui::get(cashM)
         .info("Cash", "Your character's cash as the game reports it, updated twice a second. Add Cash and Set Cash "
               "below change it.", cashText)

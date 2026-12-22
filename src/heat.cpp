@@ -46,6 +46,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <functional>
 #include <memory>
@@ -56,6 +58,7 @@
 namespace heat {
 namespace {
 using heatscan::isRecord;
+using heatscan::kRecordSize;
 using heatscan::kTierOff;
 using heatscan::peek;
 using heatscan::swap32;
@@ -188,6 +191,8 @@ bool g_clearing = false;                // every record seen is cleared, until t
 int g_cleared = 0, g_top = 0;           // what the clearing did so far: records, highest heat level
 int g_retries = 0;                      // searches left when none is found (Clear Wanted as the stars go)
 double g_retryAt = 0;                   // when the next of them starts (0: none waiting)
+bool g_snapReq = false;                 // a Heat Snapshot, written when the search ends
+void postSnapshot();                    // below, with Heat Snapshot
 bool g_iconsReq = false;                // the switches, applied when the search ends
 std::vector<std::function<void(int, int, bool)>> g_waiting;  // clearAsync's callers
 
@@ -330,6 +335,10 @@ void finish() {
             notifyIcons();
         }
     }
+    if (g_snapReq) {
+        g_snapReq = false;
+        postSnapshot();
+    }
 }
 
 // UI fiber, every frame: the records the search found so far, and what follows when it ends.
@@ -444,21 +453,19 @@ void tick(double now) {  // UI fiber: the search's answers every frame; once a s
     forgetGone();
 }
 
-// ---- CCTV (EXP, from snapshots 009-cctv / 010-no-icon, 2026-12-12) ------------------------------------------------
-// The CCTV icon isn't kept with the police records or in the crime state: the two snapshots differ only in the copy the
-// HUD reads at crime state +0xCC8C, bit 0x04. The game's publish routine (0x03BB4E00, KillianG) fills that bit from
-// 0x0095C500(ped): true while the ped's tracker in the police system's perception registry (lock 0x0751AD38) lists a
-// watcher flagged 0x20 (a camera). The tracker is made once, with the ped's crime state; the game's own in-session clear
-// (the crime-state clear at 0x05828C98) empties it with 0x01ABEA90(ped, 1): its watcher lists and maps emptied under the
-// registry's lock, and every watcher told to forget the ped. Clear CCTV makes that same call, so a camera that sees you
-// later records you again. (0x01CCD830 frees the tracker for good: only for a crime state that's being destroyed.)
-// Build 1.0.2.1 only: both routines are signature-checked first, and the ped is checked against the player's handle
-// before either is called (both take the registry's lock: a fault inside would leave it held). A fault switches CCTV
-// off for the session. UI fiber.
-// The crime state is reached with KillianG/gta6-mod-sdk's lookup 0x04F68B80 (MIT), signature-checked.
+// ---- Heat Snapshot: research for the cloud CCTV and partner (couple) icons ------------------------------------------
+// A CCTV icon has shown with no police record at all (snapshot 003-cctv, 2026-12-12); 009 / 010 found it (CCTV, below). A snapshot writes every police record found (the bytes around
+// it, and the memory each pointer-like value in it points to) and the player's crime state (KillianG/gta6-mod-sdk's
+// lookup 0x04F68B80, MIT, signature-checked; +0xCC8C..: what the heat zones know of you) to
+// Kerosene\heat-snapshots\NNN-label.txt: one taken with an icon on screen and one without show which bytes drive it.
+// Reads only (guarded). Game build 1.0.2.1 only.
 #if defined(_WIN32) && defined(_MSC_VER)
 namespace {
+const char* const kSnapLabels[] = {"no-icon", "cctv", "cloud-cctv", "partner", "several", "other"};
+int g_snapLabel = 0;
+int g_snapCount = 0;
 constexpr uintptr_t kCrimeStateRva = 0x04F68B80, kLocalPlayerRva = 0x0AB56E38, kPedHandleOff = 0x9C;
+constexpr size_t kCrimeStateSize = 0xCD00;
 const uint8_t kCrimeStateSig[12] = {0x89, 0xC8, 0x25, 0x00, 0x00, 0x3E, 0x00, 0x3D, 0x00, 0x00, 0x06, 0x00};
 
 uintptr_t crimeState() {  // the player's crime state, 0 if it can't be had (no C++ objects: SEH)
@@ -474,6 +481,112 @@ uintptr_t crimeState() {  // the player's crime state, 0 if it can't be had (no 
     }
 }
 
+void hexRows(FILE* f, uintptr_t from, size_t n, uintptr_t mark) {
+    uint8_t b[0x400];
+    for (size_t done = 0; done < n; done += sizeof b) {
+        const size_t len = std::min(sizeof b, n - done);
+        const uintptr_t at = from + done;
+        if (!peek(at, b, len)) { fprintf(f, "  (unreadable %016llX)\n", (unsigned long long)at); continue; }
+        for (size_t row = 0; row < len; row += 16) {
+            const long long rel = (long long)(at + row) - (long long)mark;
+            fprintf(f, "  %016llX %c%04llX:", (unsigned long long)(at + row), rel < 0 ? '-' : '+', (unsigned long long)(rel < 0 ? -rel : rel));
+            for (size_t k = 0; k < 16 && row + k + 4 <= len; k += 4) {
+                uint32_t d;
+                memcpy(&d, b + row + k, 4);
+                fprintf(f, " %08X", d);
+            }
+            fputc('\n', f);
+        }
+    }
+}
+
+bool pointerLike(uint64_t v) { return v >= 0x10000 && v < 0x7FFFFFFF0000ull && (v & 7) == 0; }
+
+void writeSnapshot(int label, const std::vector<uintptr_t>& recs) {  // worker fiber; recs: what the search found
+    const int n = int(recs.size());
+    const std::wstring dir = util::dataDir() + L"heat-snapshots";
+    CreateDirectoryW(dir.c_str(), nullptr);
+    for (int tries = 0; tries < 1000; ++tries) {  // the next number not used yet (earlier sessions' snapshots are kept)
+        ++g_snapCount;
+        bool taken = false;
+        for (const char* l : kSnapLabels) {
+            const std::wstring p = dir + L"\\" + util::toWide(util::fmt("%03d-%s.txt", g_snapCount, l));
+            if (GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES) { taken = true; break; }
+        }
+        if (!taken) break;
+    }
+    const std::string name = util::fmt("%03d-%s.txt", g_snapCount, kSnapLabels[label]);
+    FILE* f = _wfopen((dir + L"\\" + util::toWide(name)).c_str(), L"w");
+    if (!f) return util::notify("Heat Snapshot: couldn't write %s", name.c_str());
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    const Ped me = game::me();
+    const Ped other = PLAYER::VI_GET_SECONDARY_PLAYER_PED();
+    float apart = -1.f;
+    if (game::exists(other)) {
+        const Vector3 a = ENTITY::GET_ENTITY_COORDS(me, FALSE), b = ENTITY::GET_ENTITY_COORDS(other, FALSE);
+        apart = std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+    }
+    const std::string partner = apart < 0 ? std::string("not around") : util::fmt("%.1f m away", apart);
+    fprintf(f, "Kerosene heat snapshot %s, %04d-%02d-%02d %02d:%02d:%02d\n", kSnapLabels[label], t.wYear, t.wMonth, t.wDay,
+            t.wHour, t.wMinute, t.wSecond);
+    fprintf(f, "wanted level %d, in a vehicle %s, partner %s\n", PLAYER::GET_PLAYER_WANTED_LEVEL(me),
+            game::vehicle().a ? "yes" : "no", partner.c_str());
+    fprintf(f, "police records with a heat tier: %d\n", n);
+    for (int i = 0; i < n; ++i) {
+        uint32_t tier = 0;
+        if (!isRecord(recs[i], &tier)) { fprintf(f, "\n== record %d at %016llX: ended since\n", i, (unsigned long long)recs[i]); continue; }
+        fprintf(f, "\n== record %d at %016llX, heat level %d\n", i, (unsigned long long)recs[i], tierOf(tier));
+        hexRows(f, recs[i] - 0x40, 0x180, recs[i]);  // 0x40 before it (the allocator header), the record, and after it
+        uint64_t q[kRecordSize / 8] = {};
+        if (!peek(recs[i], q, sizeof q)) continue;
+        for (size_t k = 0; k < kRecordSize / 8; ++k) {
+            if (!pointerLike(q[k])) continue;
+            fprintf(f, " -> record +%02zX points to %016llX\n", k * 8, (unsigned long long)q[k]);
+            hexRows(f, uintptr_t(q[k]), 0x100, uintptr_t(q[k]));
+        }
+    }
+    const uintptr_t cs = crimeState();
+    if (cs) {
+        fprintf(f, "\n== crime state at %016llX (0x%zX bytes)\n", (unsigned long long)cs, kCrimeStateSize);
+        hexRows(f, cs, kCrimeStateSize, cs);
+    } else {
+        fprintf(f, "\n== crime state: not found (not build 1.0.2.1, or no player)\n");
+    }
+    fclose(f);
+    util::log("heat: snapshot %s, %d record(s), crime state %s", name.c_str(), n, cs ? "saved" : "not found");
+    util::notify("Heat Snapshot saved: Kerosene\\heat-snapshots\\%s (%d police record(s))", name.c_str(), n);
+}
+void postSnapshot() {
+    const int label = std::max(0, std::min(g_snapLabel, int(sizeof kSnapLabels / sizeof *kSnapLabels) - 1));
+    forgetGone(false);
+    std::vector<uintptr_t> recs;
+    for (const Rec& r : g_recs) recs.push_back(r.at);
+    if (!jobs::post("Saving a heat snapshot", [label, recs] { writeSnapshot(label, recs); }))
+        util::log("heat: snapshot not saved: the job wasn't taken");
+}
+}  // namespace
+
+void snapshot() {  // the search first (its thread); finish() then writes the file
+    if (!supported()) return;
+    g_snapReq = true;
+    if (g_searching) g_again = true;
+    else if (!busy()) startSearch();
+}
+int* snapshotLabel() { return &g_snapLabel; }
+
+// ---- CCTV (EXP, from snapshots 009-cctv / 010-no-icon, 2026-12-12) ------------------------------------------------
+// The CCTV icon isn't kept with the police records or in the crime state: the two snapshots differ only in the copy the
+// HUD reads at crime state +0xCC8C, bit 0x04. The game's publish routine (0x03BB4E00, KillianG) fills that bit from
+// 0x0095C500(ped): true while the ped's tracker in the police system's perception registry (lock 0x0751AD38) lists a
+// watcher flagged 0x20 (a camera). The tracker is made once, with the ped's crime state; the game's own in-session clear
+// (the crime-state clear at 0x05828C98) empties it with 0x01ABEA90(ped, 1): its watcher lists and maps emptied under the
+// registry's lock, and every watcher told to forget the ped. Clear CCTV makes that same call, so a camera that sees you
+// later records you again. (0x01CCD830 frees the tracker for good: only for a crime state that's being destroyed.)
+// Build 1.0.2.1 only: both routines are signature-checked first, and the ped is checked against the player's handle
+// before either is called (both take the registry's lock: a fault inside would leave it held). A fault switches CCTV
+// off for the session. UI fiber.
+namespace {
 constexpr uintptr_t kCctvSeenRva = 0x0095C500, kCctvResetRva = 0x01ABEA90;
 const uint8_t kCctvSeenSig[24] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC,
                                   0x28, 0x8B, 0x05, 0x25, 0xE8, 0xBB, 0x06, 0x48, 0x89, 0xCE, 0x49, 0xBF};
@@ -574,6 +687,9 @@ std::string cctvText() {
     return s < 0 ? std::string("?") : s ? std::string("Seen") : std::string("No");
 }
 #else
+namespace { int g_snapLabel = 0; void postSnapshot() {} }
+void snapshot() {}
+int* snapshotLabel() { return &g_snapLabel; }
 int cctvSeen() { return -1; }
 bool clearCctv(bool) { return false; }
 std::string cctvText() { return "?"; }
