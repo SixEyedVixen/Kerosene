@@ -421,7 +421,7 @@ int buildMenu() {
                });
         m.toggle("Keep From Game", &keep,
                  "On: the game doesn't get the key while the binding can run, so it only runs your row. Needs the "
-                 "layer's keyboard filter; without one the game always gets it.",
+                 "layer's keyboard filter; without one the game always gets it (a native build: all but its press).",
                  [] {
                      if (!valid(g_edit)) return;
                      g_binds[size_t(g_edit)].keep = keep;
@@ -463,8 +463,8 @@ void tick(double) {
         if (!b.vk || !b.keep || !canRun(b) || (b.mods != 0 && modsNow != b.mods)) continue;
         if (!pads::blockKey(b.vk) && !g_keepWarned) {
             g_keepWarned = true;
-            util::log("keybinds: no keyboard filter in this layer: Keep From Game can't keep %s from the game",
-                      ui::bindKeyName(b.vk).c_str());
+            util::log("keybinds: no keyboard filter in this layer: Keep From Game %s %s from the game",
+                      pads::keyMessagesWanted() ? "keeps only the press messages of" : "can't keep", ui::bindKeyName(b.vk).c_str());
         }
     }
     // One row a frame (a row can rebuild pages). A key pressed with exactly a binding's modifiers runs that binding; a

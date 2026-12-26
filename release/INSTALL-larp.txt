@@ -384,6 +384,9 @@ ViceHook.dll, so it holds from the next start's first frame (needs this zip's Vi
 Keyboard: with the menu open only its own keys (arrows, Enter, Backspace, -, numpad) are kept from the game, so WASD still
 walks and drives. In the driver's seat W and S are the throttle and brake on every larp build: where one leaves them
 as the stick (MiniXS), Kerosene adds them. settings.ini: menu_keys_only=0 and keyboard_driving=0 turn these off.
+A native build shows the game every key press its window gets: there the menu's presses are kept from the window, and
+the game's button actions are off for a moment around each (settings.ini: menu_key_messages=0 and
+menu_control_actions=0 turn these off, =2 has them in every layer).
 
 FULL SCREEN: the menu shows in larp's full screen since 0.10.0, with the ViceHook.dll from this zip (the older one
 could keep it hidden). If it still doesn't show, send mods\ViceHook.log: its "overlay:" lines say why.
