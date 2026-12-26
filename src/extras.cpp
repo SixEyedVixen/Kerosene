@@ -1,4 +1,4 @@
-// Kerosene - criminal status, weapons anywhere, clean / filthy and auto-skip on fail.
+// Kerosene - criminal status, weapons anywhere and make it filthy. (Always Clean and Auto-Skip are upstream's since 0.15.0.)
 //
 // The native ids, their arguments and the order of the calls follow worldsmith by worldsmithh
 // (https://github.com/worldsmithh/WorldSmithTrainerVI, GPL-3.0-or-later; core/src/wanted.rs, toggles.rs, mission.rs),
@@ -37,38 +37,8 @@ void setTier(const Ped& p, int n) {
     if (n > 0) run(0xBB220F6518A9D70Eull, p, kLaw, p, uint64_t(kTiers[n % 7]), uint64_t(1), uint64_t(1), f(-1.0f), uint64_t(0));
 }
 
-// ---- Mission: auto-skip when you fail -------------------------------------------------------
-// Down or arrested arms it for 30 s; once the screen has faded out, the fail screen's skip button
-// (INPUT_GAME_MENU_OPTION) is pressed in pulses until the screen fades back in or the window ends.
-bool g_autoSkip = false;
-double g_failAt = 0;
-bool g_faded = false;
-bool g_failSpent = false;  // this time down had its window: not armed again until you're up and free
-void failTick(const Ped& p) {
-    const double now = util::now();
-    const bool failing = b8(call(0x7736AFC7CCE82124ull, p, uint64_t(1))) || b8(call(0x9C3A7C8B37E7C516ull, p, uint64_t(1)));
-    if (g_failAt != 0 && now - g_failAt > 30.0) { g_failAt = 0; g_faded = false; g_failSpent = true; }
-    if (g_failAt == 0) {
-        if (!failing) g_failSpent = false;
-        else if (!g_failSpent) { g_failAt = now; util::log("extras: player down, auto-skip armed"); }
-        return;
-    }
-    const bool fadedOut = b8(call(0x20D007B80AB8D37Full));
-    if (!g_faded && fadedOut) g_faded = true;
-    if (!g_faded) return;
-    if (!fadedOut) { g_failAt = 0; g_faded = false; g_failSpent = true; return; }  // the screen came back: the fail screen is gone
-    const int t = int((now - g_failAt) * 1000.0) % 1000;
-    if (t % 500 < 200) run(0x045C4FA1175DA798ull, uint64_t(t < 500 ? 0 : 2), uint64_t(0xFBD7B3E6u), f(1.0f));
-}
-
 // ---- Vehicle: clean / filthy -------------------------------------------------------------------
-bool g_clean = false;
 const uint64_t kDirtLevels[4] = {0x116EA2F58A73CB9Full, 0x9B34CD75B2EA1B68ull, 0x5575CDEB38C8B5A0ull, 0x9042E078A5544F60ull};  // dirt, mud, interior, wet
-void cleanCar(const Vehicle& v) {
-    run(0x64F3F1110638A77Eull, v);  // all dirt
-    run(0x28D1EA2EEAD34512ull, v);  // REMOVE_DECALS_FROM_VEHICLE
-    for (uint64_t id : kDirtLevels) run(id, v, f(0.0f));
-}
 void filthyCar(const Vehicle& v) {
     for (uint64_t id : kDirtLevels) run(id, v, f(1.0f));
     const Vector3 at = ENTITY::GET_ENTITY_COORDS(v, FALSE);
@@ -82,7 +52,6 @@ void tick(double) {
     const Ped p = game::me();
     if (!p.valid()) return;
     const uint64_t player = u(game::player());
-    const Vehicle v = game::vehicle();
     const double now = util::now();
     const bool slow = now >= g_nextSlow;
     if (slow) g_nextSlow = now + 0.5;
@@ -91,15 +60,10 @@ void tick(double) {
         if (b8(call(0x1DCC2C16FEAFF6BFull, p, uint64_t(0)))) run(0xF3EC1BE581569450ull, p, uint64_t(0));
         run(0x2A060376D68F6D60ull, player, uint64_t(0));  // DISABLE_PLAYER_FIRING(player, false)
     }
-    if (g_autoSkip) failTick(p);
     if (slow && g_crimeLock && tierOf(p) != g_crimeIdx) setTier(p, g_crimeIdx);
-    if (v.a != 0 && g_clean && slow) cleanCar(v);
 }
 
-void reset() {
-    g_armed = g_autoSkip = g_crimeLock = g_clean = g_faded = g_failSpent = false;
-    g_failAt = 0;
-}
+void reset() { g_armed = g_crimeLock = false; }
 
 bool criminalStatusLocked() { return g_crimeLock && g_crimeIdx > 0; }
 
@@ -118,19 +82,13 @@ void weaponRows(ui::Menu& m) {
 }
 
 void vehicleRows(ui::Menu& m) {
-    m.toggle("Always Clean", &g_clean, "Keeps the vehicle you're in free of dirt, mud and decals.").exp()
-        .action("Make It Filthy", "Covers the vehicle you're in with dirt and mud.", [] {
+    m.action("Make It Filthy", "Covers the vehicle you're in with dirt and mud.", [] {
             const Vehicle v = game::vehicle();
             if (v.a == 0) return util::notify("Get in a vehicle first");
-            if (g_clean) { g_clean = false; util::notify("Always Clean switched off"); }
+            if (*vehicles::alwaysClean()) { *vehicles::alwaysClean() = false; util::notify("Always Clean switched off"); }
             filthyCar(v);
             util::notify("As filthy as it gets");
         }).exp();
-}
-
-void missionRows(ui::Menu& m) {
-    m.toggle("Auto-Skip When You Fail", &g_autoSkip, "When you're wasted or busted on a mission, presses the fail screen's "
-             "skip option for you.").exp();
 }
 
 }  // namespace extras

@@ -2,7 +2,10 @@
 // waits; the worker fiber (jobs.cpp) runs anything that has to wait for the game. Only one copy of Kerosene runs a
 // game (instance.cpp): any other copy's UI fiber waits in instance::waitForTurn and does nothing.
 #include "kerosene.h"
+#include "surface_grip.h"
 #include "drivetrain.h"
+#include "undo.h"
+#include "vhx.h"
 
 #include <chrono>
 
@@ -159,7 +162,7 @@ void buildMenus() {
                   "edit and attach them. By Kyuhl (PR #106).")
             .link("Sandbox", sandboxM, "24 toys for the world: Tornado, Black Hole, Vehicle Gun, Super Punch, "
                   "Telekinesis, Meteor Shower and more. By Gamen0ut (PR #174).")
-            .link("Mission", mission, "Force a mission fail.")
+            .link("Mission", mission, "Skip the fail screen and cutscenes, or force a mission fail.")
             .link("Workshop", workshopM, "Themes and addons from kerosene.gg: browse them, try a theme on, and install, "
                   "update or remove them right here.")
             .val([] { const int n = workshop::updateCount(); return n ? util::fmt(i18n::tr(n == 1 ? "%d update" : "%d updates").c_str(), n) : std::string(); })
@@ -169,6 +172,19 @@ void buildMenus() {
         m.link("Settings", settingsM, "Appearance, language, hotkeys, Remember Options, NEW tags, experimental "
                "options, and turning everything off.");
     };
+}
+
+// The size the game's header gives, for the log; 0 when it can't be read.
+uint32_t gameImageSize() {
+#ifdef _MSC_VER
+    __try {
+        const auto* image = static_cast<const uint8_t*>(getGameBase());
+        if (!image) return 0;
+        const int32_t pe = *reinterpret_cast<const int32_t*>(image + 0x3C);
+        return pe >= 0x40 && pe <= 0x1000 ? *reinterpret_cast<const uint32_t*>(image + pe + 0x50) : 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+#endif
+    return 0;
 }
 
 void uiMain() {
@@ -181,8 +197,11 @@ void uiMain() {
     started = true;
     instance::waitForTurn();  // another copy of Kerosene may already run this game: then nothing below runs
     player::initIndoorSprint(g_module);
+    surfaceGrip::init(g_module);
     srand(GetTickCount());
     settingsm::load();
+    vhx::start();  // 0.15.0: ViceHook's newer calls, before the modules load and the menus ask which rows are off
+    undo::start();  // 0.15.0: what addons change in the game, and the way back: before any addon starts
     {
         util::Ini ini;
         ini.load(util::dataDir() + L"settings.ini");
@@ -211,8 +230,10 @@ void uiMain() {
     const std::string key = ui::keyName(ui::hotkey(ui::Hotkey::Menu));
     util::log("v%s ready (game %u, ViceHook %06X, %s): %s opens the menu", KEROSENE_VERSION_STRING, ver, getHookVersion(),
               ui::layerName(), key.c_str());
+    // The same game comes in files of different sizes (a native port packs it into its own .exe): only said, never a condition (#532).
+    if (const uint32_t size = gameImageSize()) util::log("game image: %08X bytes (the Xbox file has 0B06D000)", size);
     if (ver != KEROSENE_GAME_BUILD)
-        util::toast("Kerosene v%s: untested game build %u (made for " KEROSENE_GAME_BUILD_STR ")", KEROSENE_VERSION_STRING, ver);
+        util::toast("Kerosene v%s: untested game build %u (made for %s)", KEROSENE_VERSION_STRING, ver, KEROSENE_GAME_BUILD_STR);
     else
         util::toast("Kerosene v%s ready: %s opens the menu (pad: %s)", KEROSENE_VERSION_STRING, key.c_str(),
                     ui::padComboName(ui::padCombo(ui::Hotkey::Menu)).c_str());
@@ -231,6 +252,8 @@ void uiMain() {
         }
         if (!g_unloaded) {
             perf::frameStart();
+            input::beginFrame();
+            noclip::beginFrame();
             if (!recovered && game::me().valid()) {
                 freecam::recoverAfterReload();
                 noclip::recoverAfterReload();
@@ -280,6 +303,7 @@ void uiMain() {
             PERF("weapons::tick", weapons::tick(now));
             PERF("aimassist::tick", aimassist::tick(now));  // Aim Assist (0.12.1, selebate's #29): after the menu read this frame's keys
             PERF("vehicles::tick", vehicles::tick(now));
+            PERF("shots::tick", shots::tick(now));  // Take Screenshot (0.15.0)
             PERF("wardrobe::tick", wardrobe::tick(now));
             PERF("teleport::tick", teleport::tick(now));
             PERF("drive::tick", drive::tick(now));
@@ -303,6 +327,8 @@ void uiMain() {
             PERF("selftest::tick", selftest::tick(now));
             PERF("lab::tick", lab::tick(now));
             PERF("bodyshape::tick", bodyshape::tick(now));
+            PERF("keroradio::tick", keroradio::tick(now));  // KERO Radio (0.15.0)
+            PERF("undo::tick", undo::tick(now));  // 0.15.0: before the addons, so they find what's gone already dropped
             PERF("addons::tick", addons::tick(now, dt));
             PERF("npc::drawHud", npc::drawHud());
             PERF("freecam::drawHud", freecam::drawHud());
@@ -316,6 +342,8 @@ void uiMain() {
             PERF("vpreview::drawPhone", vpreview::drawPhone(now));  // 0.14.2 (#257): the ScooterBros card
             wine::frame(now, ui::takeDrew());  // Gamescope: the overlay's last picture cleared (#38)
             perf::frameEnd(now);
+        } else {
+            undo::tick(now);  // 0.15.0: what the unloading couldn't undo at once (a marker the game kept); then it's one check
         }
         WAIT(0);
     }

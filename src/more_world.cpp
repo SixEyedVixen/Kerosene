@@ -26,16 +26,6 @@ std::vector<std::string> names(const T& arr) { return std::vector<std::string>(s
 // nothing to undo, the HUD comes back the frame it isn't called.
 bool g_hideHud = false;
 
-// ---- Skip cutscenes ------------------------------------------------------------------------------------------------
-// method: worldsmith by worldsmithh, toggles.rs (skip_cutscene), with palmline by Raxu14's additions, toggles.rs: while
-// IS_CUTSCENE_PLAYING (0x5729033625EDA6F2), INPUT_SKIP_CUTSCENE is pressed through SET_CONTROL_VALUE_NEXT_FRAME in a
-// 2 s on / 0.5 s off rhythm; never while the screen is faded out (it may be loading), and given up after 10 s.
-constexpr uint32_t kInputSkipCutscene = 0xCDC4E4E9u;
-constexpr double kSkipGiveUp = 10.0;
-bool g_skipScenes = false;
-double g_sceneAt = 0;
-bool g_sceneGaveUp = false;
-
 // ---- No camera shake ----------------------------------------------------------------------------------------------
 // method: palmline by Raxu14, toggles.rs (NO_SHAKE): STOP_GAMEPLAY_CAM_SHAKING(TRUE) every frame. Nothing to restore.
 bool g_noShake = false;
@@ -304,7 +294,7 @@ void radioNext() {
 }
 
 bool anyOn() {
-    return g_hideHud || g_skipScenes || g_noShake || g_look != 0 || g_lookOn != 0 || g_waves != 0 || g_wavesSent != 0 ||
+    return g_hideHud || g_noShake || g_look != 0 || g_lookOn != 0 || g_waves != 0 || g_wavesSent != 0 ||
            g_flood != 0 || g_floodSent != 0 || g_waterDirty || g_noTrains || g_noBoats || g_aggro || g_liftCap ||
            g_hourLen != 0 || g_hourLenSent != 0 || g_clockDirty;
 }
@@ -322,25 +312,6 @@ void tick(double now) {
 
     if (g_hideHud) GRAPHICS::_0x21A3A4042A77F3DC();  // PHOTO_MODE_THIS_FRAME
     if (g_noShake) CAM::STOP_GAMEPLAY_CAM_SHAKING(TRUE);
-
-    if (g_skipScenes) {
-        if (!yes(AUDIO::_0x5729033625EDA6F2())) {  // IS_CUTSCENE_PLAYING
-            g_sceneAt = 0;
-            g_sceneGaveUp = false;
-        } else {
-            const bool faded = yes(CAM::IS_SCREEN_FADED_OUT());
-            if (g_sceneAt == 0 && !faded) { g_sceneAt = now; util::log("more_world: cutscene playing, holding skip"); }
-            if (g_sceneAt != 0) {
-                const double held = now - g_sceneAt;
-                if (!faded && held < kSkipGiveUp && std::fmod(held, 2.5) < 2.0)
-                    PAD::SET_CONTROL_VALUE_NEXT_FRAME(0, kInputSkipCutscene, 1.0f);
-                else if (held >= kSkipGiveUp && !g_sceneGaveUp) {
-                    g_sceneGaveUp = true;
-                    util::log("more_world: the cutscene didn't skip in 10 s, leaving it alone");
-                }
-            }
-        }
-    }
 
     if (g_look != 0 || g_lookOn != 0) lookTick(now);
     if (g_waves != 0 || g_wavesSent != 0 || g_flood != 0 || g_floodSent != 0 || g_waterDirty) waterTick(now);
@@ -362,9 +333,7 @@ void tick(double now) {
 }
 
 void reset() {
-    g_hideHud = g_skipScenes = g_noShake = false;
-    g_sceneAt = 0;
-    g_sceneGaveUp = false;
+    g_hideHud = g_noShake = false;
     g_look = g_lookOn = 0;
     clearLook();
     g_waves = g_flood = 0;
@@ -459,14 +428,6 @@ void timeRows(ui::Menu& m) {
                 [] { setDate(); })
         .exp()
         .action("Old Date", "Puts back the date the game had before Set Date.", [] { oldDate(); })
-        .exp();
-}
-
-void missionRows(ui::Menu& m) {
-    m.toggle("Skip Cutscenes", &g_skipScenes,
-             "Holds the cutscene skip for you whenever a cutscene plays (2 s on, half a second off). Never while the screen "
-             "is black, and it gives up on a cutscene that hasn't skipped after 10 s.",
-             [] { g_sceneAt = 0; g_sceneGaveUp = false; })
         .exp();
 }
 

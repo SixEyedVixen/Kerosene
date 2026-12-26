@@ -8,7 +8,6 @@ void rows(ui::Menu& m);            // World: Hide the Game's HUD, No Camera Shak
 void populationRows(ui::Menu& m);  // World > Traffic & Peds: No Trains, No Boats, Aggressive Traffic, Lift the Traffic Cap
 void clearRows(ui::Menu& m);       // World > Clear Area: Game's Own Clear (100 m)
 void timeRows(ui::Menu& m);        // Time & Weather: Game Hour Lasts, the date (Day, Month, Year, Set Date, Old Date)
-void missionRows(ui::Menu& m);     // Mission: Skip Cutscenes
 void vehicleRows(ui::Menu& m);     // Vehicle Options: Radio: Next Track
 void tick(double now);             // script fiber, every frame
 void reset();                      // every option off and what it changed given back (Turn Everything Off, Unload)

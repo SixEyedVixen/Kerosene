@@ -1501,6 +1501,15 @@ MINIXS_EXE_DIR=""
 
 if [ -n "$WANT" ] && is_minixs "$WANT"; then
   minixs_given
+elif [ ! -f "$SRC/bin/xinput1_4.dll" ] && [ -d "$SRC/sdl3" ]; then
+  # 0.15.0 (#408): the larp zip without its loader said it was for VIctory and darner. Only the larp zip has sdl3/.
+  say " This zip is for larp (CNF), Vodka and the other larp builds, but a file is missing from it:"
+  say "   bin/xinput1_4.dll   (it starts Kerosene with the game)"
+  say ""
+  say " Nothing was installed. The file may have been moved, or removed by an antivirus. Extract the whole zip"
+  say " again, look if the file is in the bin folder, then run install.sh from there."
+  say " Only trust a zip from github.com/ACDevkit/Kerosene or kerosene.gg."
+  exit 1
 else
   if [ -z "$WANT" ] && [ -z "$YES" ]; then start_menu; fi
   if [ "$MODE" != "quit" ]; then

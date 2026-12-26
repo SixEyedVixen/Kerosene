@@ -467,6 +467,7 @@ void sync(const Ped& p, bool slow) {
 }  // namespace
 
 bool wetHeld() { return wetHeldNow(); }
+void dryOff() { dryAll(); }
 bool flying() { return g_flyHeld; }
 
 void tick(double now) {
@@ -535,14 +536,6 @@ void rows(ui::Menu& m) {
         .info("Wetness", "How wet the game says you are now, from 0 (dry) to 1.", [] {
             const Ped p = game::me();
             return alive(p) ? util::fmt("%.2f", PED::_0x0D0B08D30A857C71(p)) : std::string("-");
-        }).exp()
-        .action("Clean Up", "Washes off blood and dries you.", [] {
-            const Ped p = game::me();
-            if (!alive(p)) return util::notify("No player character right now");
-            PED::CLEAR_PED_BLOOD_DAMAGE(p);
-            dryAll();
-            PED::CLEAR_PED_WETNESS(p);
-            util::notify("Cleaned up");
         }).exp()
         .link("Behaviour Flags", flagsM, "No auto-holster, no melee knockout, never lose your hat, "
               "stealth stance, zero-G ragdoll, no witnesses, bulletproof in vehicles, and the targeting mode.");
