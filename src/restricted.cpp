@@ -442,6 +442,7 @@ int mapSlot(uint64_t map) {
 bool keepInput(uint64_t map, uint64_t idp) {  // true: the game's disable is dropped
     uint32_t id = 0;
     if (!(g_gunLive || g_hurtLive) || !map || !idp || !peek(uintptr_t(idp), &id, 3)) return false;
+    if (pads::switchingMenuActionsOff()) return false;  // Kerosene's own, for a press in its menu: kept, and not a lift
     id &= 0xFFFFFF;
     const int mi = mapSlot(map);
     if (!id || mi < 0 || g_maps[mi].ready != 1) return false;

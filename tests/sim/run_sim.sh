@@ -112,6 +112,12 @@ chain_test=$(mktemp)
 trap 'rm -f -- "$chain_test"' 0
 g++ -std=c++17 -O2 -Wall -Wextra -Werror ../window_chain_test.cpp -o "$chain_test" && "$chain_test"
 )
+# One press from the window guard and from the host's key handler: counted once.
+(
+kept_test=$(mktemp)
+trap 'rm -f -- "$kept_test"' 0
+g++ -std=c++17 -O2 -Wall -Wextra -Werror ../kept_keys_test.cpp -o "$kept_test" && "$kept_test"
+)
 # Whose a left click in Spooner Mode is (0.15.0).
 (
 claim_test=$(mktemp)

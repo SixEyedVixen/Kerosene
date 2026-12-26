@@ -29,18 +29,49 @@ void notify(const char* f, ...) { va_list ap; va_start(ap, f); printf("  notify:
 namespace i18n { std::string tr(std::string_view s) { return std::string(s); } }
 // wine.cpp (0.12.1): on Windows, the text as it is (under Wine it names update.sh and install.sh).
 namespace wine { std::string scripts(std::string s) { return s; } }
-extern "C" void* getGameBase() { return GetModuleHandleW(nullptr); }
+static void* g_mappedGame = nullptr;  // the game as an image a layer mapped; null: this program is the game (a native build)
+static bool g_gameMissing = false;    // the game isn't found yet
+extern "C" void* getGameBase() {
+    if (g_gameMissing) return nullptr;
+    return g_mappedGame ? g_mappedGame : static_cast<void*>(GetModuleHandleW(nullptr));
+}
 static uint32_t g_vhBlock = 0;  // what was asked of ViceHook
+// Natives (the menu's control actions): which one was called, how often, and its last arguments.
+static uint64_t g_nativeId = 0, g_nativeArgs[4], g_nativeCells[16];
+static int g_nativeCalls = 0, g_nativeArgCount = 0;
+static std::vector<uint64_t> g_disabledActions;  // the action hash of every DISABLE_CONTROL_ACTION
+extern "C" void nativeInit(uint64_t id) { g_nativeId = id; g_nativeArgCount = 0; }
+extern "C" void nativePush64(uint64_t cell) { if (g_nativeArgCount < 4) g_nativeArgs[g_nativeArgCount] = cell; ++g_nativeArgCount; }
+static bool g_nativeSawOwnDisable = true;  // every call came while pads said it was switching the menu's actions off
+extern "C" uint64_t* nativeCall() {
+    ++g_nativeCalls;
+    if (!pads::switchingMenuActionsOff()) g_nativeSawOwnDisable = false;
+    if (g_nativeId == 0xF863094301664992ull) g_disabledActions.push_back(g_nativeArgs[1]);
+    return g_nativeCells;
+}
 extern "C" void blockGameInput(uint32_t what) { g_vhBlock |= what; }
 static bool g_darner = false;  // the test runs "under darner"
 namespace ui {
 bool underDarner() { return g_darner; }
 Layer layer() { return g_darner ? Layer::Darner : Layer::Larp; }
-int hotkey(Hotkey) { return VK_F5; }
+static int g_searchKey = 0;  // Search All's key, where the test put it
+int hotkey(Hotkey h) { return h == Hotkey::Search && g_searchKey ? g_searchKey : VK_F5; }
 std::string keyName(int) { return "F5"; }
 bool keyDown(int) { return false; }
 }
 namespace util {
+uint32_t joaat(const char* s) {  // as util.cpp's
+    uint32_t h = 0;
+    for (; *s; ++s) {
+        h += uint8_t(*s >= 'A' && *s <= 'Z' ? *s + 32 : *s);
+        h += h << 10;
+        h ^= h >> 6;
+    }
+    h += h << 3;
+    h ^= h >> 11;
+    h += h << 15;
+    return h;
+}
 std::string toUtf8(const std::wstring& w) { std::string s; for (wchar_t c : w) s += char(c); return s; }
 }
 namespace instance { bool otherCopyOwns() { return false; } }
@@ -705,6 +736,123 @@ int main(int argc, char** argv) {
         } else {
             CHECK(pads::g_emuMode != pads::kEmuOn, "with an XInput pad connected nothing is emulated");
         }
+    }
+    {   // A layer that shows the game its window's key presses (a native build): the menu's press messages
+        // and the game's control actions. Not in another layer, unless settings.ini says every layer.
+        printf("-- the menu's presses in a native build, with a reading to filter or without --\n");
+        {   // Which layer is one: the game's program run as the process's own, with a GameInput to reach or without.
+            const bool was = pads::g_giUnreachable;
+            pads::g_giUnreachable = true;
+            pads::g_nativeBuild = 0, g_mappedGame = GetModuleHandleW(L"kernel32.dll");
+            CHECK(!pads::keyMessagesWanted(), "the game an image the layer mapped: not a native build");
+            pads::g_nativeBuild = 0, g_mappedGame = nullptr;
+            CHECK(pads::keyMessagesWanted(), "no GameInput, the game the process's own program: a native build, whatever its name");
+            pads::g_giUnreachable = false;
+            pads::g_nativeBuild = 0;
+            CHECK(pads::keyMessagesWanted(), "a native build that has a GameInput to filter: one all the same");
+            pads::g_nativeBuild = 0, g_mappedGame = GetModuleHandleW(L"kernel32.dll");
+            CHECK(!pads::keyMessagesWanted(), "a GameInput to filter in a layer that mapped the game: not one");
+            g_mappedGame = nullptr;
+            pads::g_nativeBuild = 0, g_gameMissing = true;
+            const bool early = pads::keyMessagesWanted();
+            g_gameMissing = false;
+            CHECK(!early && pads::keyMessagesWanted(), "asked before the game is found: not yet, and the answer isn't kept");
+            pads::g_giUnreachable = was;
+        }
+        pads::g_nativeBuild = 2;  // another layer
+        pads::tick();
+        g_nativeCalls = 0;
+        pads::block(pads::kBlockMenuKeys | VH_BLOCK_PAD_NAV);
+        pads::menuActionsOff();
+        pads::tick();
+        CHECK(g_nativeCalls == 0 && !pads::keyMessageKept(VK_UP) && !pads::keyMessagesWanted(),
+              "another layer: no control action is switched off, no press message kept");
+        pads::g_nativeBuild = 1;
+        pads::block(pads::kBlockMenuKeys | VH_BLOCK_PAD_NAV);
+        g_disabledActions.clear();
+        pads::menuActionsOff();
+        CHECK(g_nativeCalls == pads::kMenuActionCount && int(g_disabledActions.size()) == pads::kMenuActionCount &&
+              g_nativeArgCount == 3 && g_nativeArgs[0] == 0 && g_nativeArgs[2] == 0,
+              "a press in the menu: every listed action is switched off");
+        const auto off = [](const char* n) {
+            return std::find(g_disabledActions.begin(), g_disabledActions.end(), uint64_t(util::joaat(n))) != g_disabledActions.end();
+        };
+        CHECK(util::joaat("INPUT_SPRINT") == 0x8FFC75D6u && off("INPUT_SPRINT") && off("INPUT_CONTEXT_A") && off("INPUT_PHONE"),
+              "the buttons' actions are among them");
+        CHECK(!off("INPUT_MOVE_LR") && !off("INPUT_LOOK_LR") && !off("INPUT_VEH_ACCELERATE") && !off("INPUT_ATTACK") &&
+              !off("INPUT_AIM") && !off("INPUT_FRONTEND_PAUSE") && !off("INPUT_VEH_PUSHBIKE_SPRINT"),
+              "moving, the camera, the pedals, aiming, firing and the pause menu's button are not");
+        CHECK(g_nativeSawOwnDisable && !pads::switchingMenuActionsOff(),
+              "restricted.cpp's hooks can tell these disables are Kerosene's own, during the calls only");
+        pads::tick();
+        CHECK(pads::keyMessagesWanted() && pads::keyMessageKept(VK_UP) && pads::keyMessageKept(VK_RETURN) &&
+              !pads::keyMessageKept('W') && !pads::keyMessageKept(VK_F10),
+              "the menu's keys: their press messages are kept from the window, no other key's");
+        pads::block(VH_BLOCK_KEYBOARD);  // Freecam, Noclip, the Spooner, with the menu closed
+        pads::tick();
+        CHECK(!pads::keyMessageKept(VK_DOWN) && !pads::keyMessageKept(VK_RETURN) && !pads::keyMessageKept('W'),
+              "the whole keyboard kept with the menu closed: no press message (the layer's own panel still gets its arrows)");
+        pads::block(VH_BLOCK_KEYBOARD | pads::kBlockKeyMessages);  // a hotkey being set
+        pads::tick();
+        CHECK(pads::keyMessageKept(VK_ESCAPE) && pads::keyMessageKept('W') && pads::keyMessageKept(VK_DOWN),
+              "a hotkey being set: every key's press message is kept, Esc's too (no pause menu)");
+        pads::block(pads::kBlockMenuKeys);
+        pads::tick();
+        CHECK(pads::keyMessageKept(VK_DOWN) && !pads::keyMessageKept(VK_ESCAPE) && !pads::keyMessageKept('W'),
+              "the open menu again: only its own keys' messages");
+        ui::g_searchKey = 'J';  // Search All put on another key
+        pads::block(pads::kBlockMenuKeys);
+        pads::tick();
+        CHECK(pads::keyMessageKept('J') && pads::keyMessageKept(VK_OEM_2), "Search All's key, wherever it was put: kept too");
+        ui::g_searchKey = 0;
+        pads::blockKey('K');  // Key Bindings' Keep From Game
+        pads::tick();
+        CHECK(pads::keyMessageKept('K') && !pads::keyMessageKept(VK_UP), "a Keep From Game key's press message is kept");
+        Sleep(450);
+        CHECK(!pads::keyMessageKept('K'), "0.4 s after the last request: no message is kept");
+        pads::blockKey('K');
+        pads::tick();
+        const bool keptK = pads::keyMessageKept('K');
+        pads::tick();  // a frame that asked for no key: the binding gave it up
+        CHECK(keptK && !pads::keyMessageKept('K'), "a key no longer asked for: its next press message is the window's at once");
+        pads::g_keyMessagesMode = 0, pads::g_actionsMode = 0;  // menu_key_messages=0, menu_control_actions=0
+        g_nativeCalls = 0;
+        pads::block(pads::kBlockMenuKeys);
+        pads::menuActionsOff();
+        pads::tick();
+        CHECK(g_nativeCalls == 0 && !pads::keyMessageKept(VK_UP), "both switched off in settings.ini: neither");
+        pads::g_nativeBuild = 2;
+        pads::g_keyMessagesMode = 2, pads::g_actionsMode = 2;
+        pads::block(pads::kBlockMenuKeys);
+        pads::menuActionsOff();
+        pads::tick();
+        CHECK(g_nativeCalls == pads::kMenuActionCount && pads::keyMessageKept(VK_UP), "set to every layer: both, in another layer too");
+        Sleep(450);
+        pads::g_keyMessagesMode = 0, pads::g_actionsMode = 2;  // each setting by itself
+        g_nativeCalls = 0;
+        pads::block(pads::kBlockMenuKeys);
+        pads::menuActionsOff();
+        pads::tick();
+        CHECK(g_nativeCalls == pads::kMenuActionCount && !pads::keyMessageKept(VK_UP), "menu_control_actions alone: the actions, no message");
+        pads::g_keyMessagesMode = 2, pads::g_actionsMode = 0;
+        g_nativeCalls = 0;
+        pads::block(pads::kBlockMenuKeys);
+        pads::menuActionsOff();
+        pads::tick();
+        CHECK(g_nativeCalls == 0 && pads::keyMessageKept(VK_UP), "menu_key_messages alone: the messages, no action");
+        Sleep(450);
+        pads::g_nativeBuild = 1;
+        pads::g_keyMessagesMode = 1, pads::g_actionsMode = 1;
+        const bool keysWere = pads::g_keysEnabled;
+        pads::g_keysEnabled = false;  // no keyboard filter, as in a native build with menu_keys_only=0
+        const bool filtered = pads::blockKey('K');
+        pads::block(pads::kBlockMenuKeys);
+        pads::tick();
+        CHECK(!pads::keyFilterOn() && !filtered && pads::keyMessageKept('K') && pads::keyMessageKept(VK_UP),
+              "without a keyboard filter: the press messages are kept all the same");
+        pads::g_keysEnabled = keysWere;
+        pads::g_nativeBuild = 2;
+        Sleep(450);
     }
     darnerTests();  // last: the filter stays in this program's imports
     printf("%d failed\n", fails);

@@ -95,6 +95,10 @@ INSTALL BY HAND (2 minutes)
    the game, so WASD still walks and drives (menu_keys_only=0 in settings.ini keeps the whole
    keyboard, as before). In the driver's seat W and S are always the throttle and brake: where a
    layer leaves them out, Kerosene adds them (keyboard_driving=0 turns that off).
+   A native build shows the game every key press its window gets: there the menu's
+   presses are kept from the window, and the game's button actions are off for a moment around
+   each (menu_key_messages=0 and menu_control_actions=0 turn these off, =2 has them in every
+   layer).
 
 
 LINUX (WINE, PROTON, STEAM DECK)

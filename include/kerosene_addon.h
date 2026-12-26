@@ -1145,7 +1145,7 @@ typedef struct KeroseneApiV1 {
      * hold (while your own screen is open) and simply stop when it closes. ----
      * input_capture: KEROSENE_CAPTURE_*; returns those that took (MOUSE needs ViceHook 0.12.0; with no per-key filter in
      * this setup KEYBOARD still takes, through ViceHook). block_key: one key, the rest still reach the game; KEROSENE_ERROR
-     * when this setup can't keep a single key from the game. */
+     * when this setup can't keep a single key from the game (in a native build its press messages are kept even so). */
     uint32_t(KEROSENE_CALL* input_capture)(void* ctx, uint32_t what);
     int32_t(KEROSENE_CALL* block_key)(void* ctx, uint32_t vk);
 
