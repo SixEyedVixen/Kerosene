@@ -129,6 +129,11 @@ int main() {
                 for (int down = 200; down < 200 + frame; ++down) once = once && tapCount(frame, phase, down, len) == 1;
         check(once, "a tap of any length, whenever the window takes its messages: counted once");
     }
+    // Alt, from a key message: F10 alone is a WM_SYSKEYDOWN without it.
+    check(!keptkeys::altHeld(true, 0x00440001), "F10 alone: no Alt");
+    check(keptkeys::altHeld(true, 0x20440001), "Alt+F10: Alt");
+    check(!keptkeys::altHeld(true, 0xC0440001LL), "F10 let go: no Alt");
+    check(!keptkeys::altHeld(false, 0x20120001), "AltGr with a letter (WM_KEYDOWN): not as Alt");
     {  // the kept key's release is still to come when the host shows a press the window got since
         keptkeys::Pairing p;
         check(p.guardPress(kF5, 1000, 1005, 3), "a kept press: counted");

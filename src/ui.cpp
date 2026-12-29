@@ -3713,6 +3713,7 @@ LRESULT CALLBACK guardProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     GuardFwd* f = static_cast<GuardFwd*>(GetPropW(h, kGuardProp));
     const int mode = g_guardMode.load(std::memory_order_relaxed);
     const int vk = int(wp & 0xFF);
+    const bool alt = keptkeys::altHeld(m == WM_SYSKEYDOWN || m == WM_SYSKEYUP, lp);  // not for F10 alone
     std::atomic<bool>* const kept = static_cast<std::atomic<bool>*>(GetPropW(h, kGuardKeptProp));
     const auto keptDrop = [kept](int k) {  // true: marked, now not
         if (kept) kept[256 + k] = false;
@@ -3760,7 +3761,7 @@ LRESULT CALLBACK guardProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             return 0;
         }
         if (kept && kept[vk].load()) {  // a kept key's auto-repeat; the first one after the keyboard came back: still held
-            if (kept[256 + vk].exchange(false)) keptKeyNote(vk, kKeptHeld, m == WM_SYSKEYDOWN, uint32_t(GetMessageTime()));
+            if (kept[256 + vk].exchange(false)) keptKeyNote(vk, kKeptHeld, alt, uint32_t(GetMessageTime()));
             return 0;
         }
         if (g_guardAte[vk].load()) return 0;  // the same for a key typing kept
@@ -3773,10 +3774,10 @@ LRESULT CALLBACK guardProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             // the same, whoever the host behind hears its keys from (keptKeyNote).
             if (!(lp & (1 << 30))) {
                 const int mods = (GetKeyState(VK_CONTROL) < 0 ? kModCtrl : 0) | (GetKeyState(VK_SHIFT) < 0 ? kModShift : 0) |
-                                 (m == WM_SYSKEYDOWN || GetKeyState(VK_MENU) < 0 ? kModAlt : 0);
-                kept[vk] = true, keptKeyNote(vk, kKeptDown, m == WM_SYSKEYDOWN, uint32_t(GetMessageTime()), mods);
+                                 (alt || GetKeyState(VK_MENU) < 0 ? kModAlt : 0);
+                kept[vk] = true, keptKeyNote(vk, kKeptDown, alt, uint32_t(GetMessageTime()), mods);
             }
-            if (m == WM_SYSKEYDOWN) g_guardSysKept = true;
+            if (alt) g_guardSysKept = true;
             return 0;
         }
         // A key with Alt the window does get: Alt is no longer alone to it, and that key's own menu request is its.
@@ -3792,7 +3793,7 @@ LRESULT CALLBACK guardProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     case WM_KEYUP: case WM_SYSKEYUP:
         {
             const bool mine = keptDrop(vk);
-            if (mine) keptKeyNote(vk, kKeptUp, m == WM_SYSKEYUP, uint32_t(GetMessageTime()));
+            if (mine) keptKeyNote(vk, kKeptUp, alt, uint32_t(GetMessageTime()));
             if (int(g_guardAte[vk].exchange(false)) | int(mine)) return 0;  // both cleared
         }
         break;
