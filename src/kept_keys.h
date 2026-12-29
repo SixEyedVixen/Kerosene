@@ -22,11 +22,13 @@ class Pairing {
 public:
     // The guard kept a press whose message is from pressedAt. false: the host gave this very press already.
     // passed: a count of the key's presses the guard let through to the window, as it was then. held: the guard has
-    // no release of this press yet, so a press the host has let go already is an earlier one.
+    // no release of this press yet. The window takes its messages once a frame, so the host can have shown the whole tap
+    // before that release is here: a press the host has let go already is an earlier one only if it began earlier.
     bool guardPress(int vk, uint32_t pressedAt, uint32_t now, uint8_t passed = 0, bool held = false) {
         Key& k = k_[vk & 0xFF];
         // The host's press is this one if it came no earlier than the key went down, and is still held or just let go.
-        const bool same = k.hOpen && int32_t(k.hAt + kStep - pressedAt) >= 0 && (k.hDown || (!held && now - k.hUpAt < kLate));
+        const uint32_t slack = held && !k.hDown ? 0 : kStep;
+        const bool same = k.hOpen && int32_t(k.hAt + slack - pressedAt) >= 0 && (k.hDown || now - k.hUpAt < kLate);
         k.hOpen = false;
         k.gDown = true;
         k.gPassed = passed;
