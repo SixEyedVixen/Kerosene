@@ -10,6 +10,9 @@ namespace keptkeys {
 constexpr uint32_t kLate = 250;  // a copy this long after the other's key was let go is another press
 constexpr uint32_t kStep = 20;   // the clock's own steps
 
+// Whether Alt is held at a key message, from its lParam. Not every WM_SYSKEYDOWN has Alt: F10 alone comes as one too.
+constexpr bool altHeld(bool sysKey, long long lParam) { return sysKey && (lParam & (1LL << 29)) != 0; }
+
 class Pairing {
     struct Key {
         uint32_t gUpAt = 0, hAt = 0, hUpAt = 0;
