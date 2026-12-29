@@ -2626,8 +2626,13 @@ const char* const kMenuActions[] = {
     "INPUT_FRONTEND_NAV_UP", "INPUT_FRONTEND_NAV_DOWN", "INPUT_FRONTEND_NAV_LEFT", "INPUT_FRONTEND_NAV_RIGHT",
     "INPUT_GAME_MENU_UP", "INPUT_GAME_MENU_DOWN", "INPUT_GAME_MENU_LEFT", "INPUT_GAME_MENU_RIGHT",
     "INPUT_GAME_MENU_ACCEPT", "INPUT_GAME_MENU_CANCEL",
+    // Holding d-pad Down: the quick navigation view (CINEMATIC, MARKERS, CAMERA 1/2/3).
+    "INPUT_SELECT_RADAR_MODE", "INPUT_CINEMATIC_CAM_EXIT",
 };
-constexpr int kMenuActionCount = int(sizeof kMenuActions / sizeof kMenuActions[0]);
+// The other actions on d-pad Down in the game's own control table (build 1.0.2.1), whose names aren't known.
+constexpr uint32_t kMenuActionHashes[] = {0x548B5C3F, 0x8A7B8833, 0xF8480EED};
+constexpr int kMenuActionNames = int(sizeof kMenuActions / sizeof kMenuActions[0]);
+constexpr int kMenuActionCount = kMenuActionNames + int(sizeof kMenuActionHashes / sizeof kMenuActionHashes[0]);
 // A native build: the game's program is the process's own (no image a layer mapped). With a GameInput to filter or
 // without: one that has it still shows the game its window's presses.
 bool nativeBuild() {
@@ -2653,7 +2658,8 @@ void menuActionsOff() {
     static bool hashed = false;
     if (!hashed) {
         hashed = true;
-        for (int i = 0; i < kMenuActionCount; ++i) hashes[i] = util::joaat(kMenuActions[i]);
+        for (int i = 0; i < kMenuActionCount; ++i)
+            hashes[i] = i < kMenuActionNames ? util::joaat(kMenuActions[i]) : kMenuActionHashes[i - kMenuActionNames];
         util::log("pads: while a key or button of the open menu is down, and %.1f s after, %d of the game's control actions "
                   "are switched off, on the keyboard and the pad alike (moving, steering, the pedals, the camera, aiming and "
                   "firing stay): %s. settings.ini menu_control_actions=0 leaves them on",

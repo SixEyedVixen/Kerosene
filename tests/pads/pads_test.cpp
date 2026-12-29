@@ -779,6 +779,11 @@ int main(int argc, char** argv) {
         };
         CHECK(util::joaat("INPUT_SPRINT") == 0x8FFC75D6u && off("INPUT_SPRINT") && off("INPUT_CONTEXT_A") && off("INPUT_PHONE"),
               "the buttons' actions are among them");
+        bool down = true;  // what the game's control table has on d-pad Down besides the menus' own actions
+        for (uint64_t h : {0x0F39B3D4ull, 0x293BF09Cull, 0x548B5C3Full, 0x8A7B8833ull, 0xF8480EEDull})
+            down = down && std::find(g_disabledActions.begin(), g_disabledActions.end(), h) != g_disabledActions.end();
+        CHECK(down && util::joaat("INPUT_SELECT_RADAR_MODE") == 0x0F39B3D4u && util::joaat("INPUT_CINEMATIC_CAM_EXIT") == 0x293BF09Cu,
+              "d-pad Down held in the menu: the quick navigation view stays closed");
         CHECK(!off("INPUT_MOVE_LR") && !off("INPUT_LOOK_LR") && !off("INPUT_VEH_ACCELERATE") && !off("INPUT_ATTACK") &&
               !off("INPUT_AIM") && !off("INPUT_FRONTEND_PAUSE") && !off("INPUT_VEH_PUSHBIKE_SPRINT"),
               "moving, the camera, the pedals, aiming, firing and the pause menu's button are not");
