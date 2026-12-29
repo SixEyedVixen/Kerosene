@@ -2628,9 +2628,20 @@ const char* const kMenuActions[] = {
     "INPUT_GAME_MENU_ACCEPT", "INPUT_GAME_MENU_CANCEL",
     // Holding d-pad Down: the quick navigation view (CINEMATIC, MARKERS, CAMERA 1/2/3).
     "INPUT_SELECT_RADAR_MODE", "INPUT_CINEMATIC_CAM_EXIT",
+    // D-pad Left, Right and Up: the car's radio and menu, its indicators, photo mode, the phone's camera, the scope.
+    "INPUT_VEH_RADIO_ON_OFF", "INPUT_VEH_OPEN_VEHICLE_MENU", "INPUT_VEH_INDICATOR_LEFT", "INPUT_VEH_INDICATOR_RIGHT",
+    "INPUT_OPEN_PHOTO_MODE", "INPUT_PHONE_CAMERA", "INPUT_PHONE_CAMERA_TAP", "INPUT_TOGGLE_WEAPON_SCOPE",
 };
-// The other actions on d-pad Down in the game's own control table (build 1.0.2.1), whose names aren't known.
-constexpr uint32_t kMenuActionHashes[] = {0x548B5C3F, 0x8A7B8833, 0xF8480EED};
+// The other actions the game's own control table (build 1.0.2.1) has on the d-pad, on foot and driving, whose names
+// aren't known. None of them is on a stick, a trigger or another button there.
+constexpr uint32_t kMenuActionHashes[] = {
+    0x548B5C3F, 0x8A7B8833, 0xF8480EED,  // Down
+    0x1C69712E, 0x3C99CA5C, 0x540B2C5C, 0x73AE2036, 0x7851FB31, 0x7D7CF35A, 0x9046260A, 0x9EDC8D65, 0xB727B129,
+    0xC97792B7, 0xE0D75B00, 0xE4FBA92E,  // Left
+    0x20190AB4, 0x23B3BDBA, 0x28725E5D, 0x35FE20E3, 0x41E80497, 0x51B5B887, 0x52BE9169, 0x5D1BFA76, 0x953B1C10,
+    0xF72F6DE8,  // Right
+    0x125A70E5, 0x468911EE, 0x6BE9C207, 0xF3B879F1,  // Up
+};
 constexpr int kMenuActionNames = int(sizeof kMenuActions / sizeof kMenuActions[0]);
 constexpr int kMenuActionCount = kMenuActionNames + int(sizeof kMenuActionHashes / sizeof kMenuActionHashes[0]);
 // A native build: the game's program is the process's own (no image a layer mapped). With a GameInput to filter or

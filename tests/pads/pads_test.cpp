@@ -784,6 +784,13 @@ int main(int argc, char** argv) {
             down = down && std::find(g_disabledActions.begin(), g_disabledActions.end(), h) != g_disabledActions.end();
         CHECK(down && util::joaat("INPUT_SELECT_RADAR_MODE") == 0x0F39B3D4u && util::joaat("INPUT_CINEMATIC_CAM_EXIT") == 0x293BF09Cu,
               "d-pad Down held in the menu: the quick navigation view stays closed");
+        CHECK(util::joaat("INPUT_VEH_RADIO_ON_OFF") == 0xCD5E4FF4u && off("INPUT_VEH_RADIO_ON_OFF") &&
+              util::joaat("INPUT_VEH_OPEN_VEHICLE_MENU") == 0xFCCCCBD8u && off("INPUT_VEH_OPEN_VEHICLE_MENU") &&
+              off("INPUT_VEH_INDICATOR_LEFT") && off("INPUT_VEH_INDICATOR_RIGHT") && off("INPUT_OPEN_PHOTO_MODE"),
+              "d-pad Left and Right in the menu: the car's radio, its menu, the indicators and photo mode are left alone");
+        std::vector<uint64_t> once = g_disabledActions;
+        std::sort(once.begin(), once.end());
+        CHECK(std::adjacent_find(once.begin(), once.end()) == once.end(), "no action is listed twice");
         CHECK(!off("INPUT_MOVE_LR") && !off("INPUT_LOOK_LR") && !off("INPUT_VEH_ACCELERATE") && !off("INPUT_ATTACK") &&
               !off("INPUT_AIM") && !off("INPUT_FRONTEND_PAUSE") && !off("INPUT_VEH_PUSHBIKE_SPRINT"),
               "moving, the camera, the pedals, aiming, firing and the pause menu's button are not");
