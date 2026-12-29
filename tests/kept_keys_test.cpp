@@ -3,6 +3,28 @@
 //   g++ -std=c++17 -Wall -Wextra -Werror tests/kept_keys_test.cpp
 #include "../src/kept_keys.h"
 #include <cstdio>
+#include <initializer_list>
+
+// How often one tap is counted, by a host that reads the key at the start of each script frame while the window's messages
+// are taken once a frame, `phase` ms after the scripts (GetTickCount's own steps left out).
+static int tapCount(int frame, int phase, int down, int len) {
+    keptkeys::Pairing p;
+    const int up = down + len;
+    int n = 0;
+    bool was = false, downHere = false, upHere = false, downTold = false, upTold = false;
+    for (int s = 0; s < 1500; s += frame) {
+        const uint32_t now = uint32_t(1000 + s);
+        const bool is = s >= down && s < up;
+        if (is && !was) n += p.hostPress(0x28, now);
+        if (!is && was) p.hostRelease(0x28, now);
+        was = is;
+        if (downHere && !downTold) downTold = true, n += p.guardPress(0x28, uint32_t(1000 + down), now, 0, !upHere);
+        if (upHere && !upTold) upTold = true, p.guardRelease(0x28, now);
+        downHere = s + phase >= down;
+        upHere = s + phase >= up;
+    }
+    return n;
+}
 
 static int g_pass = 0, g_fail = 0;
 static void check(bool ok, const char* what) {
@@ -91,6 +113,21 @@ int main() {
         check(p.hostPress(kF5, 1060), "the key that opens the menu, shown late by the host: counted");
         p.hostRelease(kF5, 1060);
         check(p.guardPress(kF5, 1070, 1075, 0, true), "pressed again at once and kept, still held: another press, counted");
+    }
+    {  // the host showed a whole tap before the window's release message was taken: one press
+        keptkeys::Pairing p;
+        check(p.hostPress(kDown, 1120), "a tap from 1100 to 1150, the host's press at 1120: counted");
+        p.hostRelease(kDown, 1160);
+        check(!p.guardPress(kDown, 1100, 1160, 0, true), "its message, the release still on its way: not counted again");
+        p.guardRelease(kDown, 1200);
+        check(p.guardPress(kDown, 1260, 1280, 0, true), "the next press: counted");
+    }
+    for (int frame : {8, 16, 25, 40, 66, 83}) {  // 120 down to 12 script frames a second
+        bool once = true;
+        for (int phase = 1; phase < frame; ++phase)
+            for (int len : {30, 50, 80, 110, 200})
+                for (int down = 200; down < 200 + frame; ++down) once = once && tapCount(frame, phase, down, len) == 1;
+        check(once, "a tap of any length, whenever the window takes its messages: counted once");
     }
     {  // the kept key's release is still to come when the host shows a press the window got since
         keptkeys::Pairing p;
