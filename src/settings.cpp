@@ -1063,7 +1063,7 @@ int buildMenu() {
               "oakboat/gta6master (MIT), and the weather fixes of lowbit, ZiZc3, sov87 and larp.")
         .info("Vehicle Pictures", "The picture reader is a port of bcpack-rs by Ahmet Dedeler (MIT), with Microsoft's silicon-rans tables (MIT).")
         .info("Wanted, Police and More", "The full wanted and heat clear behind Clear Wanted Level and Never Wanted, Criminal "
-              "Status, Weapons Anywhere, Always Clean, Make It Filthy and Auto-Skip When You Fail follow the methods of worldsmith "
+              "Status, Always Clean, Make It Filthy and Auto-Skip When You Fail follow the methods of worldsmith "
               "by worldsmithh (GPL-3.0-or-later); Remove Cash, Remove BuckMe, Partner Icon and Heat Snapshot: SixEyedVixen. The "
               "crime state lookup in Heat Snapshot is KillianG's (gta6-mod-sdk, MIT). See THIRD-PARTY.txt.")
         .info("More Options", "The rows from the more_* files (player, vehicle, world, teleport & weapons, chaos, map & money, guns, style, objects) follow the "

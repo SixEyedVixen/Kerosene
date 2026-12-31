@@ -4,8 +4,8 @@
 // feature below and in release/THIRD-PARTY.txt; this C++ is Kerosene's own:
 //  * worldsmith by worldsmithh (https://github.com/worldsmithh/WorldSmithTrainerVI, GPL-3.0-or-later): core/src/world.rs
 //    (kill_near, nuke, people_pass, chaos_tick) and core/src/people.rs (spawn_enemies).
-//  * GotTwoApples (GPL): src/hook.rs, the Fun & Chaos menu (shockwave, black hole, anti-gravity traffic, launch nearby
-//    cars and peds, explode nearby vehicles, meteor shower, jump-around, nearby peds surrender).
+//  * GotTwoApples (GPL): src/hook.rs, the Fun & Chaos menu (launch nearby cars and peds, explode nearby vehicles,
+//    jump-around, nearby peds surrender).
 //  * palmline (GPL): core/src/people.rs combat_tick (guards attack the ped you aim at, no shot needed).
 //
 // Left alone by everything here: you, your story character while you're another ped, other players, your bodyguards
@@ -183,38 +183,7 @@ void explodeCars() {
     util::notify(n ? "%d vehicles blown up" : "No vehicles nearby", n);
 }
 
-// method: GotTwoApples, hook.rs step_meteor_shower: every 22 frames, an explosion at a random angle 14-50 m from you,
-// 10 m up one time in four (an airburst), else on the ground; its type one of 4, 5, 18, 29, 0.
-bool g_meteors = false;
-double g_nextMeteor = 0;
-void meteor() {
-    static const int kTags[5] = {4, 5, 18, 29, 0};
-    Vector3 p = myPos();
-    const float a = frand() * kTau, d = 14.f + frand() * 36.f;
-    p.x += std::cos(a) * d;
-    p.y += std::sin(a) * d;
-    p.z += std::rand() % 4 == 0 ? 10.f : 0.4f;
-    FIRE::ADD_EXPLOSION(p, kTags[std::rand() % 5], 1.0f, TRUE, FALSE, 0.5f);
-}
-
 // ---- Physics --------------------------------------------------------------------------------------------
-// method: GotTwoApples, hook.rs apply_force_push_shockwave: up to 16 vehicles and 16 peds within 40 m pushed straight
-// away from you at s = 30 m/s (8-60), and up at s * 0.45 (SET_ENTITY_VELOCITY).
-void shockwave() {
-    const Vector3 c = myPos();
-    const float s = 30.f;
-    int n = 0;
-    auto push = [&](const Entity& e) {
-        const Vector3 q = game::coords(e);
-        const float dx = q.x - c.x, dy = q.y - c.y, d = std::max(0.5f, std::hypot(dx, dy));
-        ENTITY::SET_ENTITY_VELOCITY(e, game::vec(dx / d * s, dy / d * s, s * 0.45f));
-        ++n;
-    };
-    for (const Vehicle& v : cars(c, 40.f, 16)) push(v);
-    for (const Ped& p : victims(c, 40.f, 16, true, false, false)) push(p);
-    util::notify(n ? "Shockwave: %d sent flying" : "Nothing nearby to push", n);
-}
-
 // method: GotTwoApples, hook.rs apply_launch_nearby_vehicles: up to 16 vehicles within 55 m, straight up at 18 m/s.
 void launchCars() {
     int n = 0;
@@ -227,61 +196,6 @@ void launchPeds() {
     int n = 0;
     for (const Ped& p : victims(myPos(), 45.f, 12, true, false, false)) { ENTITY::SET_ENTITY_VELOCITY(p, game::vec(0, 0, 14.f)); ++n; }
     util::notify(n ? "%d people launched" : "Nobody nearby on foot", n);
-}
-
-// method: GotTwoApples, hook.rs step_black_hole_vortex: every 2 frames, a centre 18 m ahead of you and 5 m up; up to
-// 10 vehicles and 10 peds within 55 m of it pulled in at 18 m/s and swirled around it at 6 + 2 sin(frame * 0.15) m/s,
-// 14 m/s towards its height. The lists are found again every half second.
-bool g_blackHole = false;
-double g_nextHoleScan = 0, g_nextHole = 0;
-int g_holeFrame = 0;
-std::vector<Entity> g_holeList;
-Vector3 holeCentre() {
-    const Ped me = game::me();
-    Vector3 c = game::coords(me);
-    const Vector3 f = ENTITY::GET_ENTITY_FORWARD_VECTOR(me);
-    const float len = std::max(0.001f, std::hypot(f.x, f.y));
-    c.x += f.x / len * 18.f;
-    c.y += f.y / len * 18.f;
-    c.z += 5.f;
-    return c;
-}
-void blackHole(double now) {
-    const Vector3 c = holeCentre();
-    if (now >= g_nextHoleScan) {
-        g_nextHoleScan = now + 0.5;
-        g_holeList.clear();
-        for (const Vehicle& v : cars(c, 55.f, 10)) g_holeList.push_back(v);
-        for (const Ped& p : victims(c, 55.f, 10, true, false, false)) g_holeList.push_back(p);
-    }
-    if (now < g_nextHole) return;
-    g_nextHole = now + 1.0 / 30.0;
-    const float spin = 6.f + 2.f * std::sin(float(++g_holeFrame) * 0.3f);  // frame * 0.15 at 60 fps, every 2 frames
-    const Vehicle mine = game::vehicle();
-    for (const Entity& e : g_holeList) {
-        if (!game::exists(e) || e == mine) continue;  // the list is up to half a second old: you may have got in since
-        const Vector3 q = game::coords(e);
-        const float dx = c.x - q.x, dy = c.y - q.y, dz = c.z - q.z;
-        const float d = std::max(0.8f, std::sqrt(dx * dx + dy * dy + dz * dz));
-        ENTITY::SET_ENTITY_VELOCITY(e, game::vec(dx / d * 18.f - dy / d * spin, dy / d * 18.f + dx / d * spin, dz / d * 14.f));
-    }
-}
-
-// method: GotTwoApples, hook.rs step_anti_grav_traffic: every 4 frames, up to 12 vehicles within 75 m drift up at
-// 3.8 m/s. Found again every half second.
-bool g_antiGrav = false;
-double g_nextGravScan = 0, g_nextGrav = 0;
-std::vector<Vehicle> g_gravList;
-void antiGrav(double now) {
-    if (now >= g_nextGravScan) {
-        g_nextGravScan = now + 0.5;
-        g_gravList = cars(myPos(), 75.f, 12);
-    }
-    if (now < g_nextGrav) return;
-    g_nextGrav = now + 4.0 / 60.0;
-    const Vehicle mine = game::vehicle();
-    for (const Vehicle& v : g_gravList)
-        if (v != mine && game::exists(v)) ENTITY::SET_ENTITY_VELOCITY(v, game::vec(0, 0, 3.8f));
 }
 
 // method: GotTwoApples, hook.rs step_jump_around: every 30 frames the vehicle you're in is lifted 0.45 m and given
@@ -530,7 +444,7 @@ void trackGuardAim(double now) {
     g_aimSeen = now;
 }
 
-bool anyOn() { return g_meteors || g_blackHole || g_antiGrav || g_jump || g_hostile || g_weapons || g_anyoneDies || g_guardAim; }
+bool anyOn() { return g_jump || g_hostile || g_weapons || g_anyoneDies || g_guardAim; }
 }  // namespace
 
 bool guardAimTarget(engine::Handle* out) {
@@ -544,16 +458,11 @@ void tick(double now) {
     if (!g_hostile && !g_hostiles.empty()) calm(g_hostiles);
     if (!g_weapons && !g_armed.empty()) disarm();
     if (!g_anyoneDies && !g_killable.empty()) protectAgain();
-    if (!g_blackHole && !g_holeList.empty()) g_holeList.clear();
-    if (!g_antiGrav && !g_gravList.empty()) g_gravList.clear();
     if (!anyOn()) return;
     const Ped me = game::me();
     if (!game::exists(me)) return;
 
     if (g_guardAim) trackGuardAim(now);
-    if (g_meteors && now >= g_nextMeteor) { g_nextMeteor = now + 22.0 / 60.0; meteor(); }
-    if (g_blackHole) blackHole(now);
-    if (g_antiGrav) antiGrav(now);
     if (g_jump) jumpAround(now);
     if ((g_hostile || g_weapons) && now >= g_nextPeople) { g_nextPeople = now + 2.0; peoplePass(); }
     if (g_anyoneDies && now >= g_nextDie) { g_nextDie = now + 2.0; killablePass(); }
@@ -561,13 +470,11 @@ void tick(double now) {
 
 void reset() {
     ++g_resetCount;
-    g_meteors = g_blackHole = g_antiGrav = g_jump = g_hostile = g_weapons = g_anyoneDies = g_guardAim = false;
+    g_jump = g_hostile = g_weapons = g_anyoneDies = g_guardAim = false;
     calm(g_hostiles);
     calm(g_enemies);
     disarm();
     protectAgain();
-    g_holeList.clear();
-    g_gravList.clear();
     g_aimTarget = Ped{};
 }
 
@@ -588,17 +495,9 @@ void rows(ui::Menu& m) {
                     "has to be at least 150 m away.", [] { nukeWaypoint(); }).exp()
             .action("Explode Nearby Vehicles", "Blows up up to 10 vehicles within 65 m. Not the one you're in, nor one your "
                     "bodyguards ride in.", [] { explodeCars(); })
-            .toggle("Meteor Shower", &g_meteors, "Explosions rain down around you, 14 to 50 m away, a few of them in the air.")
-            .noSave()
             // ---- physics ----
-            .action("Shockwave", "Throws every vehicle and person within 40 m away from you and into the air.", [] { shockwave(); })
             .action("Launch Nearby Vehicles", "Sends up to 16 vehicles within 55 m flying straight up.", [] { launchCars(); })
             .action("Launch Nearby Peds", "Sends up to 12 people on foot within 45 m flying straight up.", [] { launchPeds(); })
-            .toggle("Black Hole", &g_blackHole, "A vortex 18 m in front of you pulls in the vehicles and people around it and "
-                    "spins them. Off: they drop.")
-            .noSave()
-            .toggle("Anti-Gravity Traffic", &g_antiGrav, "The vehicles within 75 m float up into the sky. Off: they fall back down.")
-            .noSave()
             .toggle("Jump Around", &g_jump, "The vehicle you're in hops into the air twice a second.")
             .noSave()
             // ---- people ----
@@ -623,7 +522,7 @@ void rows(ui::Menu& m) {
                     "Off calms the ones still alive.", [] { spawnEnemies(); })
             .exp();
     }
-    m.link("Chaos", page, "Kill everyone nearby, nuke the waypoint, meteors, a black hole, shockwaves, anti-gravity traffic, "
+    m.link("Chaos", page, "Kill everyone nearby, nuke the waypoint, launch what's around you, "
            "hostile NPCs, enemies, story characters who can die.");
 }
 

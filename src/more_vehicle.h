@@ -1,5 +1,5 @@
 // Kerosene - more vehicle options (more_vehicle.cpp): Vehicle Controls (engine, lights, doors, hazards, neon, siren,
-// opacity), getting into or bringing the nearest vehicle, Flip And Settle, Freeze In Place, Flying Car, Cruise Control,
+// opacity), getting into or bringing the nearest vehicle, Freeze In Place, Flying Car, Cruise Control,
 // Hold Brake, Launch, No Dents or Fires, and two spawner options (aircraft in the air, alarm off).
 // Included at the end of kerosene.h: no includes here.
 #pragma once

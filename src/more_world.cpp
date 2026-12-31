@@ -1,5 +1,5 @@
 // Kerosene - more World options: the game's HUD, cutscene skip, camera shake, screen looks, ocean waves and flood,
-// fireworks, trains and boats, aggressive traffic, the traffic cap, the game's own area clear, the clock's speed, the
+// fireworks, trains and boats, aggressive traffic, the traffic cap, the game's own area clear, the
 // date and the radio's next track.
 //
 // The methods (which natives, their arguments and the order of the calls) follow these mods, used as research; this
@@ -210,30 +210,6 @@ void gameClear() {
     util::notify("The game cleared %.0f m around you", kGameClearR);
 }
 
-// ---- Clock speed ---------------------------------------------------------------------------------------------------
-// method: worldsmith by worldsmithh, sky.rs (set): SET_MS_PER_GAME_MINUTE (0xB7253097FB1124C7)(seconds an hour * 1000 /
-// 60) and RESET_MS_PER_GAME_MINUTE (0xD20E6BAF34F4CF18) for the game's own; the presets as GotTwoApples by TideOPL
-// (menu.rs). Kerosene checks it every 2 s with GET_MILLISECONDS_PER_GAME_MINUTE and sends it again if the game moved it.
-const int kMsPerMinute[] = {0, 167, 500, 1000, 2000, 5000, 15000, 60000};
-const char* const kHourNames[] = {"Game's own", "10 s (a 4-minute day)", "30 s", "1 min", "2 min", "5 min", "15 min", "1 hour (real time)"};
-int g_hourLen = 0, g_hourLenSent = 0;
-bool g_clockDirty = false;
-double g_nextClock = 0;
-
-void clockTick(double now) {
-    if (!g_clockDirty && now < g_nextClock) return;
-    g_clockDirty = false;
-    g_nextClock = now + 2.0;
-    if (g_hourLen == 0) {
-        if (g_hourLenSent != 0) { CAM::_0xD20E6BAF34F4CF18(); g_hourLenSent = 0; }  // RESET_MS_PER_GAME_MINUTE
-        return;
-    }
-    if (g_hourLenSent != g_hourLen || CLOCK::GET_MILLISECONDS_PER_GAME_MINUTE() != kMsPerMinute[g_hourLen]) {
-        CLOCK::_SET_MILLISECONDS_PER_GAME_MINUTE(kMsPerMinute[g_hourLen]);
-        g_hourLenSent = g_hourLen;
-    }
-}
-
 // ---- The date ------------------------------------------------------------------------------------------------------
 // method: worldsmith by worldsmithh, sky.rs (wanted, put_date, old_date): the year 1970-2499 and the day checked against
 // the month, then SET_CLOCK_DATE(day, month - 1, year); the date before is kept to put back. GET_CLOCK_MONTH is 0-based.
@@ -295,8 +271,7 @@ void radioNext() {
 
 bool anyOn() {
     return g_hideHud || g_noShake || g_look != 0 || g_lookOn != 0 || g_waves != 0 || g_wavesSent != 0 ||
-           g_flood != 0 || g_floodSent != 0 || g_waterDirty || g_noTrains || g_noBoats || g_aggro || g_liftCap ||
-           g_hourLen != 0 || g_hourLenSent != 0 || g_clockDirty;
+           g_flood != 0 || g_floodSent != 0 || g_waterDirty || g_noTrains || g_noBoats || g_aggro || g_liftCap;
 }
 }  // namespace
 
@@ -315,7 +290,6 @@ void tick(double now) {
 
     if (g_look != 0 || g_lookOn != 0) lookTick(now);
     if (g_waves != 0 || g_wavesSent != 0 || g_flood != 0 || g_floodSent != 0 || g_waterDirty) waterTick(now);
-    if (g_hourLen != 0 || g_hourLenSent != 0 || g_clockDirty) clockTick(now);
 
     if ((g_noTrains || g_noBoats) && now >= g_nextTransport) {
         g_nextTransport = now + 1.0;
@@ -344,9 +318,6 @@ void reset() {
     if (g_noBoats) { g_noBoats = false; VEHICLE::SET_RANDOM_BOATS(TRUE); }
     if (g_aggro) { g_aggro = false; calmTraffic(); }
     if (g_liftCap) { g_liftCap = false; VEHICLE::_0x5500241FDEFFE663(1.0f); }
-    g_hourLen = 0;
-    g_clockDirty = false;
-    if (g_hourLenSent != 0) { CAM::_0xD20E6BAF34F4CF18(); g_hourLenSent = 0; }  // RESET_MS_PER_GAME_MINUTE
 }
 
 void rows(ui::Menu& m) {
@@ -404,13 +375,7 @@ void clearRows(ui::Menu& m) {
 }
 
 void timeRows(ui::Menu& m) {
-    m.list("Game Hour Lasts", &g_hourLen, names(kHourNames),
-           "How long one game hour takes in real time: a 4-minute day up to real time. Game's own gives the game its "
-           "normal speed back. Freeze Clock still stops the clock.",
-           [] { g_clockDirty = true; })
-        .noSave()  // the clock always starts as the game has it (Remember Options, as Freeze Clock and Game Speed)
-        .exp()
-        .info("Game Hour Now", "How long a game hour lasts now, as the game reads it.",
+    m.info("Game Hour Now", "How long a game hour lasts now, as the game reads it.",
               [] {
                   const int ms = CLOCK::GET_MILLISECONDS_PER_GAME_MINUTE();
                   const double s = ms * 60.0 / 1000.0;

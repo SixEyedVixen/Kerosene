@@ -1,0 +1,42 @@
+name: Build
+# Builds Kerosene.asi from a custom/* branch and keeps it as a download on the run. It makes no release or tag.
+on:
+  push:
+    branches: ['custom/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build
+        shell: cmd
+        run: call .\build.bat <nul
+
+      - name: Check
+        shell: pwsh
+        run: |
+          if (-not (Test-Path build\Kerosene.asi)) { throw 'No Kerosene.asi' }
+          Get-FileHash build\Kerosene.asi -Algorithm SHA256 | Format-List
+          (Get-Item build\Kerosene.asi).Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kerosene
+          path: |
+            build/Kerosene.asi
+            build/cl.log
+          if-no-files-found: error
+          retention-days: 14

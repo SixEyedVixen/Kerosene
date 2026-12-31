@@ -173,30 +173,6 @@ void damageTick(const Ped& p, bool slow) {
     g_dmgPed = p;
 }
 
-// ---- Super strength ------------------------------------------------------------------------------------------------
-// method: worldsmith by worldsmithh, core/src/toggles.rs strength(): every frame, your melee target; when its health
-// drops between two frames and you're the one who hurt it, it's thrown away from you (18 m/s along the ground, 7 up)
-// with its ragdoll allowed. Nothing of yours is changed.
-bool g_strength = false;
-Ped g_struck;
-int g_struckHp = 0;
-void strengthTick(const Ped& p) {
-    const Ped t = PED::GET_MELEE_TARGET_FOR_PED(p);
-    if (!t.valid() || !game::exists(t)) return;
-    const int hp = ENTITY::GET_ENTITY_HEALTH(t);
-    const bool hit = t == g_struck && hp < g_struckHp;
-    g_struck = t;
-    g_struckHp = hp;
-    if (!hit || !ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(t, p, TRUE, TRUE)) return;
-    const Vector3 a = game::coords(p), b = game::coords(t);
-    const float dx = b.x - a.x, dy = b.y - a.y;
-    const float n = std::max(0.01f, std::sqrt(dx * dx + dy * dy));
-    const Vector3 v = game::vec(dx / n * 18.f, dy / n * 18.f, 7.f);
-    PED::SET_PED_CAN_RAGDOLL(t, TRUE);
-    ENTITY::SET_ENTITY_VELOCITY(t, v);
-    ENTITY::APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS(t, 1, v, FALSE, FALSE, TRUE, FALSE);
-}
-
 // ---- See-through ---------------------------------------------------------------------------------------------------
 // method: worldsmith by worldsmithh, core/src/toggles.rs: SET_ENTITY_ALPHA(ped, 110, FALSE) every second; off:
 // RESET_ENTITY_ALPHA. Left to Noclip while it runs (it sets its own transparency and puts it back).
@@ -434,7 +410,7 @@ bool anyFlagWanted() {
 bool busy() {
     return g_bulletProof || g_fireProof || g_blastProof || g_proofSent != 0 || g_noFall || g_fallOn || g_neverDrown ||
            g_drownFlag.applied || g_seatbelt || g_beltFlag.applied || g_knockSent || godExtrasOn() || g_staminaFlag.applied ||
-           g_breathSent || g_pInvSent || g_dmgIdx != 0 || g_dmgSent != 1.f || g_strength || g_seeThrough || g_alphaOn ||
+           g_breathSent || g_pInvSent || g_dmgIdx != 0 || g_dmgSent != 1.f || g_seeThrough || g_alphaOn ||
            g_hide || g_hidePid != 0 || g_wetLocked || g_fly || g_flyHeld || g_antiGrav || g_agPed.valid() ||
            g_agVeh.valid() || g_lowGrav || g_lowHeld || g_sprint > 1.001f || g_sprintSent || g_rateP.valid() || anyFlagWanted();
 }
@@ -477,12 +453,11 @@ void tick(double now) {
     const bool slow = now >= g_nextSlow;
     if (slow) g_nextSlow = now + kSlow;
     sync(p, slow);
-    if (g_strength) strengthTick(p);
 }
 
 void reset() {
     g_bulletProof = g_fireProof = g_blastProof = false;
-    g_noFall = g_neverDrown = g_seatbelt = g_godExtras = g_strength = g_seeThrough = g_hide = false;
+    g_noFall = g_neverDrown = g_seatbelt = g_godExtras = g_seeThrough = g_hide = false;
     g_fly = g_antiGrav = g_lowGrav = false;
     for (FlagRow& r : g_flagRows) r.on = false;
     g_dmgIdx = 0;
@@ -493,7 +468,6 @@ void reset() {
     // What sync couldn't reach (no player ped right now): given back on whatever is still there.
     if (g_flyHeld) flyRelease();
     if (g_lowHeld) { if (alive(g_lowPed)) PED::SET_PED_GRAVITY(g_lowPed, TRUE); g_lowHeld = false; g_lowPed = Ped{}; }
-    g_struck = Ped{};
 }
 
 void rows(ui::Menu& m) {
@@ -526,7 +500,6 @@ void rows(ui::Menu& m) {
                 "infinite breath and infinite stamina.", soon).exp()
         .list("Damage Multiplier", &g_dmgIdx, dmg, "Your hits do this many times their damage: bullets, punches and kicks, "
               "explosions. 100x kills with one hit.", soon).exp()
-        .toggle("Super Strength", &g_strength, "Your punches and kicks send people flying.").exp()
         .toggle("See-Through", &g_seeThrough, "Draws your character half transparent.", soon).exp()
         .toggle("Hide Me (Game's Way)", &g_hide, "Hides you the way the game hides the player itself (a different way from "
                 "Invisible).", soon).exp()
@@ -554,34 +527,6 @@ void movementRows(ui::Menu& m) {
                 "not the world.", soon).exp()
         .real("Sprint Multiplier", &g_sprint, 1.f, 4.f, 0.25f, "%.2fx", "The game's own move-speed multiplier for the player, "
               "from 1x (off) to 4x. A different way from Run Speed; both can be on.").exp();
-}
-
-void storyRows(ui::Menu& m) {
-    // method: worldsmith by worldsmithh, core/src/swap.rs (switch_lead): control into the partner, who is brought beside
-    // you. Kerosene's own game::switchLead does it (worker fiber).
-    m.action("Switch to Jason / Lucia", "Takes control of the other one, right where you stand: Jason becomes Lucia or Lucia "
-             "becomes Jason. Not in a vehicle or while the game is switching.", [] {
-        const int l = game::lead();
-        if (l < 0) return util::notify("You aren't Jason or Lucia right now");
-        const bool toJason = l == 0;
-        jobs::post("Switching character", [toJason] {
-            std::string why;
-            if (game::switchLead(toJason, &why)) util::notify(toJason ? "You're Jason now" : "You're Lucia now");
-            else util::notify("Can't switch: %s", why.c_str());
-        });
-    })
-        .val([] {
-            static double s_next = 0;
-            static std::string s_text;
-            const double t = util::now();
-            if (t >= s_next) {
-                s_next = t + 1.0;
-                const int l = game::lead();
-                s_text = l == 1 ? i18n::tr("to Lucia") : l == 0 ? i18n::tr("to Jason") : std::string();
-            }
-            return s_text;
-        })
-        .exp();
 }
 
 }  // namespace more_player

@@ -1,6 +1,6 @@
-// Kerosene - style options: Walk Style (Player > Movement) and the Mod Shop (Vehicle > Vehicle Modifications).
+// Kerosene - style options: Walk Style (Player > Movement).
 //
-// Both go through the game's own code (game build 1.0.2.1 only). The methods come from other GTA VI mods, named on each
+// It goes through the game's own code (game build 1.0.2.1 only). The methods come from other GTA VI mods, named on each
 // feature; this C++ is Kerosene's own. Every routine was read in the 1.0.2.1 executable before it was used here (what
 // each one takes and does is written beside it), its first bytes are compared with the ones that build has before
 // every call, every call and every read of game memory is under SEH, and a fault switches that feature off for the
@@ -17,10 +17,7 @@
 namespace more_style {
 namespace {
 
-constexpr uint64_t kRemovePart = 0xBAF45734DD937C4Eull;  // (vehicle, item): the remove-part native trackers.cpp uses
 constexpr int kMaxStyles = 48;     // walk styles listed (GotTwoApples stops at 64)
-constexpr int kMaxSlots = 96;      // mod slots listed
-constexpr int kMaxItems = 512;     // parts listed per slot
 
 // ---- engine access (MSVC on Windows: SEH; elsewhere every call says "unavailable") -------------------------------
 #if defined(_WIN32) && defined(_MSC_VER)
@@ -52,28 +49,10 @@ const uint8_t kHasMotionSig[24] = {0x48, 0x83, 0xEC, 0x28, 0x48, 0x85, 0xC9, 0x7
 // The retail styles GotTwoApples lists first (config/rvas.json loco_mt_stairs, loco_mt_style_b, _c, _a, _d).
 constexpr uint32_t kSeedStyles[] = {0x12D8587Eu, 0x8DA39637u, 0xCCB21C4Eu, 0x0E185621u, 0x8B5FCAE1u};
 
-// Mod shop. Method: GotTwoApples (src/hook.rs scan_vehicle_lsc_mods, copy_and_free_engine_u32_array,
-// max_out_vehicle_lsc_mods), fitted with Kerosene's own add routine (vmods::addPart, as Police Siren does).
-//   0x03816DB0 (uint32 ECS handle, atArray<u32>* out): the car's mod component through the ECS accessor (0x04E68150),
-//              its kit (+0x2E0) in the item database, and every slot the kit's items go in appended to *out
-//   0x03817190 (uint32 ECS handle, uint32 slot, atArray<u32>* out): the kit's items for that slot appended to *out
-//   both grow *out with the game's heap (0x04D9C140) and free the old buffer with 0x04D9C130 (jmp to the game's free):
-//   the array comes in empty and its buffer goes back through 0x04D9C130. atArray<u32>: +0 capacity, +4 count, +8 data.
-constexpr uintptr_t kSlotsRva = 0x03816DB0, kItemsRva = 0x03817190, kFreeRva = 0x04D9C130;
-const uint8_t kSlotsSig[24] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53,
-                               0x48, 0x83, 0xEC, 0x38, 0x48, 0x89, 0xD6, 0xE8, 0x88, 0x13, 0x65, 0x01};
-const uint8_t kItemsSig[24] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53,
-                               0x48, 0x83, 0xEC, 0x48, 0x4C, 0x89, 0xC6, 0x89, 0xD7, 0xE8, 0xA6, 0x0F};
-const uint8_t kFreeSig[16] = {0xE9, 0x1B, 0x00, 0x00, 0x00, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC};
-
-struct GameArray { uint32_t cap, count; uint32_t* data; };  // atArray<u32>
 using GetLocoFn = uint64_t(__fastcall*)(uint32_t);
 using SetStyleFn = void(__fastcall*)(uint64_t, uint32_t);
 using ResetStyleFn = void(__fastcall*)(uint64_t);
 using HasMotionFn = uint8_t(__fastcall*)(uint64_t, uint32_t);
-using SlotsFn = void(__fastcall*)(uint32_t, GameArray*);
-using ItemsFn = void(__fastcall*)(uint32_t, uint32_t, GameArray*);
-using FreeFn = void(__fastcall*)(void*);
 
 bool pointerLike(uint64_t p) { return p >= 0x10000ull && (p >> 47) == 0; }
 
@@ -166,45 +145,14 @@ bool guardedResetStyle(uintptr_t fn, uint64_t ped) {
     }
 }
 
-// One of the two listing routines into out (at most cap), the game's buffer freed with the game's free. The count, -1
-// on a fault (a buffer from a call that faulted is left alone: freeing it could do worse than leaking it).
-int guardedList(uintptr_t fn, uintptr_t freeFn, uint32_t ecs, bool items, uint32_t slot, uint32_t* out, int cap) {
-    GameArray a = {0, 0, nullptr};
-    __try {
-        if (items) reinterpret_cast<ItemsFn>(fn)(ecs, slot, &a);
-        else reinterpret_cast<SlotsFn>(fn)(ecs, &a);
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return -1;
-    }
-    int n = 0;
-    bool fault = false;
-    __try {
-        uint32_t c = a.count < a.cap ? a.count : a.cap;
-        if (a.data && pointerLike(reinterpret_cast<uint64_t>(a.data)))
-            for (; n < int(c) && n < cap; ++n) out[n] = a.data[n];
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        fault = true;
-    }
-    if (a.data) {
-        __try {
-            reinterpret_cast<FreeFn>(freeFn)(a.data);
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            fault = true;
-        }
-    }
-    return fault ? -1 : n;
-}
 #else  // the simulator, and builds that aren't MSVC: no game code to call
 uintptr_t gameFn(uintptr_t, const uint8_t*, size_t) { return 0; }
 bool guardedPlayerPed(uint64_t* ped, uint32_t* id) { *ped = 0; *id = 0; return false; }
 int guardedStyles(uintptr_t, uintptr_t, uint32_t, uint32_t*, int) { return 0; }
 bool guardedSetStyle(uintptr_t, uint64_t, uint32_t) { return false; }
 bool guardedResetStyle(uintptr_t, uint64_t) { return false; }
-int guardedList(uintptr_t, uintptr_t, uint32_t, bool, uint32_t, uint32_t*, int) { return 0; }
 constexpr uintptr_t kGetLocoRva = 0, kSetStyleRva = 0, kResetStyleRva = 0, kHasMotionRva = 0;
-constexpr uintptr_t kSlotsRva = 0, kItemsRva = 0, kFreeRva = 0;
 const uint8_t kGetLocoSig[1] = {}, kSetStyleSig[1] = {}, kResetStyleSig[1] = {}, kHasMotionSig[1] = {};
-const uint8_t kSlotsSig[1] = {}, kItemsSig[1] = {}, kFreeSig[1] = {};
 #endif
 
 // =====================================================================================================================
@@ -379,317 +327,6 @@ void walkReset() {
     g_walk = 0;
 }
 
-// =====================================================================================================================
-// Mod Shop. Method: GotTwoApples (src/hook.rs scan_vehicle_lsc_mods, apply_vehicle_lsc_item, max_out_vehicle_lsc_mods):
-// the slots the car's kit has and the parts of each, from the game's own listing routines; a part is fitted the way
-// worldsmith (core/src/custom.rs) and Kerosene's paint do it: the part in that slot off (the remove-part native), the new
-// one on, here with the game's own add routine (vmods::addPart, no kit check: the native fit did nothing in Kerosene's
-// tests), checked half a second later. Slot names: GotTwoApples' config/rvas.json veh_mod_categories (each hash is the
-// joaat of a short slot name: tracker, engine, bumper_r, wing_mirrors...) and Kerosene's own paint and nitrous slots.
-// The parts are bare hashes: Part 1..N, in the kit's order.
-// =====================================================================================================================
-struct SlotName { uint32_t hash; const char* name; };
-constexpr SlotName kSlotNames[] = {
-    {0x8CB81681u, "Spoiler"},       {0xE7A4B1F5u, "Front Bumper"},  {0x8D48FD33u, "Rear Bumper"},   {0xA0E3AB7Fu, "Skirts"},
-    {0x80116E55u, "Exhaust"},       {0x659DA09Bu, "Bonnet"},        {0xB55E9119u, "Boot"},          {0xBC96A7E5u, "Roof"},
-    {0xF7DF3BD4u, "Grille"},        {0x473DDC0Cu, "Splitter"},      {0xEF9F3DC2u, "Wings"},         {0x15C4CA9Bu, "Left Wing"},
-    {0x32418394u, "Right Wing"},    {0x87C4912Bu, "Doors"},         {0x661831ADu, "Snorkel"},       {0xA49E0F7Du, "Plaques"},
-    {0x02C719ADu, "Alarm"},         {0x805D8F10u, "Livery"},        {0x22C10B34u, "Sticker"},       {0x5FBD8E4Du, "Rims"},
-    {0x975AC445u, "Wheels"},        {0x85BE39BEu, "Tyres"},         {0xBF7DCC43u, "Windows"},       {0x1324C9DAu, "Engine"},
-    {0x3A25339Au, "Brakes"},        {0xE6DE018Fu, "Suspension"},    {0x03BC4FB4u, "Transmission"},  {0xD418625Eu, "Chassis"},
-    {0xF977AF0Du, "Seats"},         {0x172FEB5Au, "Speakers"},      {0x170C3D78u, "Wing Mirrors"},  {0xEE6777A4u, "Aerials"},
-    {0x8C570222u, "Tracker"},       {0x6FBC4A1Bu, "Immobilizer"},   {0xCF237743u, "Nitrous"},       {0xFDB508CBu, "Primary Paint"},
-    {0x96853611u, "Secondary Paint"}, {0x5A3D8325u, "Third Paint"}, {0x32A87BF6u, "Secondary Paint (2)"},
-};
-// Max Out: GotTwoApples' list (Engine, Brakes, Transmission, Suspension, Spoiler, Exhaust, Front Bumper, Rear Bumper,
-// Hood / Bonnet, Skirts): the last part of each.
-constexpr uint32_t kMaxOutSlots[] = {0x1324C9DAu, 0x3A25339Au, 0x03BC4FB4u, 0xE6DE018Fu, 0x8CB81681u,
-                                     0x80116E55u, 0xE7A4B1F5u, 0x8D48FD33u, 0x659DA09Bu, 0xA0E3AB7Fu};
-
-const char* slotName(uint32_t h) {
-    for (const SlotName& s : kSlotNames) if (s.hash == h) return s.name;
-    return nullptr;
-}
-std::string slotLabel(uint32_t h) {
-    const char* n = slotName(h);
-    return n ? std::string(n) : util::fmt("Slot %08X", h);
-}
-
-struct Slot { uint32_t hash = 0, cur = 0; std::vector<uint32_t> items; };
-struct Orig { uint32_t slot = 0, item = 0; };                 // what a slot held before Kerosene first changed it
-struct Check { Vehicle v; uint32_t slot = 0, item = 0; double at = 0; };
-
-bool g_shopOff = false;      // a listing faulted: off for this session
-bool g_shopSaidSig = false;
-int g_shopPage = -1;
-Vehicle g_shopCar;           // the car the list is for
-std::vector<Slot> g_slots;
-std::string g_shopWhy;       // why there's no list
-int g_sel[kMaxSlots] = {};   // each slot's row (a fixed array: rows point into it across rebuilds)
-Vehicle g_origCar;
-std::vector<Orig> g_orig;
-std::vector<Check> g_checks;
-bool g_saidNoTake = false;   // a part that didn't take: said once per action
-
-bool shopFns(uintptr_t* slots, uintptr_t* items, uintptr_t* freeFn) {
-    if (g_shopOff) return false;
-    *slots = gameFn(kSlotsRva, kSlotsSig, sizeof kSlotsSig);
-    *items = gameFn(kItemsRva, kItemsSig, sizeof kItemsSig);
-    *freeFn = gameFn(kFreeRva, kFreeSig, sizeof kFreeSig);
-    if (*slots && *items && *freeFn) return true;
-    if (!g_shopSaidSig) {
-        g_shopSaidSig = true;
-        util::log("more_style: mod shop: the game's listing routines aren't where 1.0.2.1 has them: unavailable");
-    }
-    return false;
-}
-
-void shopFault(const char* where) {
-    g_shopOff = true;
-    util::log("more_style: mod shop: %s faulted: the Mod Shop is off for this session", where);
-    util::notify("The Mod Shop faulted and is off until the game restarts");
-}
-
-// Reads the slots and parts of the car you're in into g_slots (g_shopWhy says why not).
-void scan() {
-    g_slots.clear();
-    g_shopWhy.clear();
-    g_shopCar = Vehicle{};
-    uintptr_t fSlots = 0, fItems = 0, fFree = 0;
-    if (!shopFns(&fSlots, &fItems, &fFree)) {
-        g_shopWhy = g_shopOff ? "Off for this session (it faulted)" : "Needs game build 1.0.2.1";
-        return;
-    }
-    const Vehicle v = game::vehicle();
-    if (!v.valid() || !game::exists(v)) {
-        g_shopWhy = "Get in a vehicle first";
-        return;
-    }
-    vmods::Info in;
-    if (!vmods::inspect(Entity(v), &in) || !in.vehicle || !in.ecs || !in.compC1E) {
-        g_shopWhy = "This vehicle has no mod component";
-        return;
-    }
-    uint32_t slots[kMaxSlots];
-    const int n = guardedList(fSlots, fFree, in.ecs, false, 0, slots, kMaxSlots);
-    if (n < 0) {
-        shopFault("the slot list");
-        g_shopWhy = "Off for this session (it faulted)";
-        return;
-    }
-    std::vector<uint32_t> buf(kMaxItems);
-    for (int i = 0; i < n; ++i) {
-        if (!slots[i]) continue;
-        const int m = guardedList(fItems, fFree, in.ecs, true, slots[i], buf.data(), kMaxItems);
-        if (m < 0) {
-            shopFault("the part list");
-            g_slots.clear();
-            g_shopWhy = "Off for this session (it faulted)";
-            return;
-        }
-        if (m == 0) continue;
-        Slot s;
-        s.hash = slots[i];
-        s.items.assign(buf.begin(), buf.begin() + m);
-        vmods::slot(in, s.hash, &s.cur);
-        g_slots.push_back(std::move(s));
-    }
-    // Named slots first, by name; the rest after them, by hash.
-    std::stable_sort(g_slots.begin(), g_slots.end(), [](const Slot& a, const Slot& b) {
-        const char* na = slotName(a.hash);
-        const char* nb = slotName(b.hash);
-        if (!na != !nb) return na != nullptr;
-        if (na) return std::strcmp(na, nb) < 0;
-        return a.hash < b.hash;
-    });
-    for (size_t i = 0; i < g_slots.size() && i < size_t(kMaxSlots); ++i) {
-        const Slot& s = g_slots[i];
-        const auto it = std::find(s.items.begin(), s.items.end(), s.cur);
-        g_sel[i] = it == s.items.end() ? 0 : int(it - s.items.begin());
-    }
-    g_shopCar = v;
-    if (g_slots.empty()) g_shopWhy = "This vehicle's kit lists no parts";
-    util::log("more_style: mod shop: %zu slots with parts (%d listed by the game)", g_slots.size(), n);
-}
-
-// Fits item in slot on v: what the slot holds off, the new part on (the game's add routine). 1 fitted (checked
-// later), 0 already on, -1 couldn't (why says it).
-int fitOne(const Vehicle& v, uint32_t slot, uint32_t item, std::string* why) {
-    vmods::Info in;
-    if (!vmods::inspect(Entity(v), &in) || !in.vehicle || !in.compC1E) {
-        *why = "this vehicle has no mod component";
-        return -1;
-    }
-    uint32_t cur = 0;
-    if (!vmods::slot(in, slot, &cur)) {  // what the slot holds must be known: it's taken off first and put back later
-        *why = "what this slot holds can't be read";
-        return -1;
-    }
-    if (cur == item) return 0;
-    if (cur && !game::nativeOk(kRemovePart)) {  // never a second part on top of the one there
-        *why = "the game's remove-part native is unavailable";
-        return -1;
-    }
-    uint64_t def = 0;
-    if (!vmods::findItems(&item, 1, &def) || !def) {
-        *why = util::fmt("part %08X isn't in the game's item catalog", item);
-        return -1;
-    }
-    if (g_origCar != v) {
-        g_origCar = v;
-        g_orig.clear();
-    }
-    bool known = false;
-    for (const Orig& o : g_orig) known = known || o.slot == slot;
-    if (!known) g_orig.push_back({slot, cur});
-    if (cur) vh::invoke<void>(kRemovePart, v, uint64_t(cur));
-    if (!vmods::addPart(in, def)) {
-        *why = "the game's add routine is unavailable";
-        return -1;
-    }
-    g_checks.push_back({v, slot, item, util::now() + 0.5});
-    return 1;
-}
-
-Vehicle shopCar() {  // the car you're in, when it's the one listed
-    const Vehicle v = game::vehicle();
-    if (!v.valid() || !game::exists(v)) {
-        util::notify("Get in a vehicle first");
-        return Vehicle{};
-    }
-    if (v != g_shopCar) {
-        util::notify("Another vehicle: the list is read again");
-        scan();
-        ui::refresh();
-        return Vehicle{};
-    }
-    return v;
-}
-
-void fitSelected(size_t i) {
-    if (i >= g_slots.size() || i >= size_t(kMaxSlots)) return;
-    const Vehicle v = shopCar();
-    if (!v.valid()) return;
-    Slot& s = g_slots[i];
-    if (s.items.empty()) return;
-    const int k = std::max(0, std::min(g_sel[i], int(s.items.size()) - 1));
-    const uint32_t item = s.items[size_t(k)];
-    std::string why;
-    g_saidNoTake = false;
-    const int r = fitOne(v, s.hash, item, &why);
-    if (r < 0) return util::notify("%s: %s", slotLabel(s.hash).c_str(), why.c_str());
-    if (r == 0) return util::notify("%s: that part is already on", slotLabel(s.hash).c_str());
-    s.cur = item;
-    util::log("more_style: mod shop: %s (%08X): part %08X", slotLabel(s.hash).c_str(), s.hash, item);
-    util::notify("%s: part %d fitted", slotLabel(s.hash).c_str(), k + 1);
-}
-
-void maxOut() {
-    const Vehicle v = shopCar();
-    if (!v.valid()) return;
-    int fitted = 0, already = 0, failed = 0;
-    std::string why;
-    g_saidNoTake = false;
-    for (size_t i = 0; i < g_slots.size(); ++i) {
-        Slot& s = g_slots[i];
-        if (s.items.empty() || std::find(std::begin(kMaxOutSlots), std::end(kMaxOutSlots), s.hash) == std::end(kMaxOutSlots))
-            continue;
-        const int r = fitOne(v, s.hash, s.items.back(), &why);
-        if (r > 0) {
-            ++fitted;
-            s.cur = s.items.back();
-            if (i < size_t(kMaxSlots)) g_sel[i] = int(s.items.size()) - 1;
-        } else if (r == 0) {
-            ++already;
-        } else {
-            ++failed;
-        }
-    }
-    if (!fitted && !already && !failed) return util::notify("This vehicle has none of the slots Max Out fits");
-    util::log("more_style: mod shop: max out: %d fitted, %d already on, %d refused (%s)", fitted, already, failed, why.c_str());
-    if (failed) util::notify("Max Out: %d fitted, %d already on, %d refused (%s)", fitted, already, failed, why.c_str());
-    else util::notify("Max Out: %d fitted, %d already on", fitted, already);
-}
-
-void putBack() {
-    const Vehicle v = game::vehicle();
-    if (!v.valid() || !game::exists(v)) return util::notify("Get in a vehicle first");
-    if (v != g_origCar || g_orig.empty()) return util::notify("Kerosene hasn't changed this vehicle's parts");
-    vmods::Info in;
-    if (!vmods::inspect(Entity(v), &in) || !in.vehicle || !in.compC1E) return util::notify("This vehicle has no mod component");
-    int back = 0, failed = 0;
-    g_saidNoTake = false;
-    for (const Orig& o : g_orig) {
-        uint32_t cur = 0;
-        if (!vmods::slot(in, o.slot, &cur)) { ++failed; continue; }
-        if (cur == o.item) continue;
-        if (cur && !game::nativeOk(kRemovePart)) { ++failed; continue; }
-        if (cur) vh::invoke<void>(kRemovePart, v, uint64_t(cur));
-        if (o.item) {
-            uint64_t def = 0;
-            uint32_t item = o.item;
-            if (!vmods::findItems(&item, 1, &def) || !def || !vmods::addPart(in, def)) { ++failed; continue; }
-        }
-        g_checks.push_back({v, o.slot, o.item, util::now() + 0.5});
-        ++back;
-    }
-    g_orig.clear();
-    g_origCar = Vehicle{};
-    if (v == g_shopCar) {
-        scan();
-        ui::refresh();
-    }
-    if (failed) util::notify("Original parts: %d put back, %d refused", back, failed);
-    else util::notify(back ? "Original parts back on" : "The original parts are already on");
-}
-
-void shopTick(double now) {
-    for (size_t i = 0; i < g_checks.size();) {
-        if (now < g_checks[i].at) { ++i; continue; }
-        const Check c = g_checks[i];
-        g_checks.erase(g_checks.begin() + std::ptrdiff_t(i));
-        if (!game::exists(c.v)) continue;
-        vmods::Info in;
-        uint32_t got = 0;
-        if (!vmods::inspect(Entity(c.v), &in) || !vmods::slot(in, c.slot, &got) || got == c.item) continue;
-        util::log("more_style: mod shop: part %08X didn't show in slot %08X (it holds %08X)", c.item, c.slot, got);
-        if (c.v == g_shopCar)
-            for (Slot& s : g_slots) if (s.hash == c.slot) s.cur = got;
-        if (!g_saidNoTake) {
-            g_saidNoTake = true;
-            util::notify("%s: the game didn't take that part", slotLabel(c.slot).c_str());
-        }
-    }
-}
-
-void buildShop(ui::Menu& m) {
-    m.action("Refresh", "Reads the slots and parts of the vehicle you're in again.", [] {
-        scan();
-        ui::refresh();
-    });
-    m.info("Slots", "The mod slots of the vehicle you're in that have parts in its kit, as the game lists them.", [] {
-        return g_shopWhy.empty() ? util::fmt("%zu", g_slots.size()) : i18n::tr(g_shopWhy);
-    }).exp();
-    if (g_slots.empty()) return;
-    m.action("Max Out", "Fits the last part of the kit in Engine, Brakes, Transmission, Suspension, Spoiler, Exhaust, both "
-             "bumpers, Bonnet and Skirts (the ones the car has).", [] { maxOut(); }).exp();
-    m.action("Put Back Original Parts", "Puts back the parts the vehicle had in each slot before the Mod Shop first changed it "
-             "(the last vehicle you changed).", [] { putBack(); }).exp();
-    for (size_t i = 0; i < g_slots.size() && i < size_t(kMaxSlots); ++i) {
-        const Slot& s = g_slots[i];
-        std::vector<std::string> opts;
-        opts.reserve(s.items.size());
-        for (size_t k = 0; k < s.items.size(); ++k)
-            opts.push_back(util::fmt("Part %zu (%08X)%s", k + 1, s.items[k], s.items[k] == s.cur ? " *" : ""));
-        m.list(slotLabel(s.hash), &g_sel[i], opts, util::fmt("%zu parts in this vehicle's kit for this slot (* the one on "
-               "now). Pick one, then Enter to fit it.", s.items.size()))
-            .onEnter([i] { fitSelected(i); })
-            .noWrap()
-            .noSave()
-            .exp();
-    }
-}
-
 }  // namespace
 
 void walkRows(ui::Menu& m) {
@@ -708,25 +345,12 @@ void walkRows(ui::Menu& m) {
 
 void rows(ui::Menu& m) { walkRows(m); }
 
-void modShopRows(ui::Menu& m) {
-    if (g_shopPage < 0) {
-        g_shopPage = ui::create("Mod Shop", "vehicle_modshop");
-        ui::get(g_shopPage).remember = false;  // parts aren't options: nothing comes back by itself
-        ui::get(g_shopPage).rebuild = [](ui::Menu& p) { buildShop(p); };
-    }
-    m.link("Mod Shop", g_shopPage, "Every mod slot the vehicle you're in accepts and the parts of its kit for each, as the "
-           "game lists them: fit any, Max Out, put the originals back. Game build 1.0.2.1 only.", [] { scan(); })
-        .exp();
-}
-
 void tick(double now) {
     walkTick(now);
-    if (!g_checks.empty()) shopTick(now);
 }
 
 void reset() {
     walkReset();
-    g_checks.clear();
 }
 
 }  // namespace more_style

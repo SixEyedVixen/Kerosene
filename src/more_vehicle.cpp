@@ -1,5 +1,5 @@
 // Kerosene - more vehicle options: Vehicle Controls (engine, headlights, doors, hazard lights, keep the engine running,
-// neon, siren, opacity), Get Into / Bring the Nearest Vehicle, Flip And Settle, Freeze In Place, Flying Car (Vehicle page),
+// neon, siren, opacity), Get Into / Bring the Nearest Vehicle, Freeze In Place, Flying Car (Vehicle page),
 // Cruise Control, Hold Brake, Launch (Performance), No Dents or Fires (Protection & Repair), Spawn Aircraft In The Air and
 // Spawned Cars Alarm Off (Vehicle Spawner).
 //
@@ -213,18 +213,6 @@ void bringNearest() {
     game::teleport(v, game::vec(p.x + fx * reach, p.y + fy * reach, p.z + 0.3f));
     ENTITY::SET_ENTITY_VELOCITY(v, game::vec(0.f, 0.f, 0.f));
     util::notify("Brought the nearest vehicle");
-}
-
-// ---- Flip and settle. method: VImenu sandbox.cpp and worldsmith toggles.rs: pitch and roll zeroed, then the game's own
-// "on the ground properly" (VImenu passes TRUE as the second argument, worldsmith FALSE: the other is tried if one fails) --
-void flipAndSettle() {
-    const Vehicle v = needCar();
-    if (!v.valid()) return;
-    const Vector3 r = ENTITY::GET_ENTITY_ROTATION(v, 2);
-    ENTITY::SET_ENTITY_ROTATION(v, game::vec(0.f, 0.f, r.z), 2, TRUE);
-    bool ok = b8(VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY(v, TRUE, 0, FALSE));
-    if (!ok) ok = b8(VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY(v, FALSE, 0, FALSE));
-    util::notify(ok ? "Back on its wheels" : "Flipped upright (the game couldn't find the ground under it)");
 }
 
 // ---- Launch. method: palmline, toggles.rs (launch_velocity): 25 m/s ahead (flat) and 18 m/s up ----------------------------
@@ -477,8 +465,6 @@ void rows(ui::Menu& m) {
         .action("Get Into Nearest Vehicle", "Puts you straight into the driver's seat of the nearest vehicle within 30 m, "
                 "with no door animation. Not when someone is driving it.", getInNearest).exp()
         .action("Bring Nearest Vehicle", "Moves the nearest vehicle 3 to 400 m away to just in front of you.", bringNearest).exp()
-        .action("Flip And Settle", "Puts the vehicle you're in back on its wheels and settles it on the ground, the game's "
-                "own way.", flipAndSettle).exp()
         .toggle("Freeze In Place", &g_freeze, "The vehicle you're in stays exactly where it is, even in mid-air, until you "
                 "switch this off.", [] {
             if (g_freeze) freezeStep(game::vehicle());

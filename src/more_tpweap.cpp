@@ -2,7 +2,7 @@
 //
 // Teleport: Teleport to Mission Objective (the end of the mission's GPS route), Teleport to Nearest Road, Nudge Forward /
 // Nudge Up (to get unstuck), Auto-Teleport to Waypoint. Weapons: Remove All Weapons, weapon wear (clean, no wear, soot /
-// dirt / rust), Infinite Ammo (All Weapons), and more gun modes (nuke rounds, airstrike, vehicle cannon, freeze gun,
+// dirt / rust), Infinite Ammo (All Weapons), and more gun modes (nuke rounds, airstrike,
 // launch gun) with a filter that leaves mission characters alone.
 //
 // The methods (which natives, their arguments and their order) come from GPL-3.0 mods, each named at its feature:
@@ -287,31 +287,25 @@ void infiniteTick(double now, const Ped& p) {
 
 // ---- More gun modes -------------------------------------------------------------------------------------------
 // Each shot (IS_PED_SHOOTING), at most once per mode's gap:
-//  * Nuke Rounds, Airstrike, Vehicle Cannon - method: worldsmith by worldsmithh, core/src/weapons.rs (on_shot, cannon):
+//  * Nuke Rounds, Airstrike - method: worldsmith by worldsmithh, core/src/weapons.rs (on_shot):
 //    a line probe from the camera; nuke: explosion type 55 where it lands plus 8 more on a 12 m ring (1.5 s apart, not
-//    within 30 m of you); airstrike: 5 type-0 blasts in a cross 4.5 m apart (not within 6 m); cannon: a car made 6 m
-//    ahead along your aim and given 45 m/s that way, the last 6 kept (older ones nobody sits in are deleted).
-//  * Freeze Gun, Launch Gun - method: palmline by Raxu14, core/src/aim.rs: the entity you free-aim at
+//    within 30 m of you); airstrike: 5 type-0 blasts in a cross 4.5 m apart (not within 6 m).
+//  * Launch Gun - method: palmline by Raxu14, core/src/aim.rs: the entity you free-aim at
 //    (GET_ENTITY_PLAYER_IS_FREE_AIMING_AT), else your lock-on target (GET_PLAYER_TARGET_ENTITY); never you, and mission
-//    entities skipped. Freeze toggles FREEZE_ENTITY_POSITION; launch lets a ped ragdoll and sends it up at 30 m/s.
+//    entities skipped. It lets a ped ragdoll and sends it up at 30 m/s.
 //    Kerosene falls back to what the shot hit when nothing is aimed at. Palmline's IS_ENTITY_A_MISSION_ENTITY filter
 //    can't be used: in GTA VI it is true for the ambient population too (world.cpp, tested in game), so a story
 //    mission's own people and vehicles are told by their population type (7 = mission), as World's Clear Area does.
 // (Delete People is Kerosene's Delete Gun already: Impact Effect.)
-enum GunMode { kOff, kNuke, kAirstrike, kCannon, kFreeze, kLaunch };
-const std::vector<std::string> kGunNames = {"Off", "Nuke Rounds", "Airstrike", "Vehicle Cannon", "Freeze Gun", "Launch Gun"};
+enum GunMode { kOff, kNuke, kAirstrike, kLaunch };
+const std::vector<std::string> kGunNames = {"Off", "Nuke Rounds", "Airstrike", "Launch Gun"};
 int g_gun = kOff;
 bool g_spareMission = true;
 double g_gunNext = 0;
 bool g_wasShooting = false;
-std::vector<Entity> g_frozen;      // frozen by the Freeze Gun: unfrozen when it goes off
-std::vector<Vehicle> g_cannonCars;  // the Vehicle Cannon's cars, oldest first
-bool g_cannonBusy = false;
 
-constexpr uint64_t kCannonCar = 0x2E0B7176D1978A5Cull;  // worldsmith's cannon model
 constexpr uint64_t kPlayerTargetEntity = 0x6637598F5199C222ull;  // PLAYER::GET_PLAYER_TARGET_ENTITY
 constexpr uint32_t kPopMission = 7;  // GET_ENTITY_POPULATION_TYPE of a story mission's own entity (world.cpp)
-constexpr size_t kCannonKeep = 6;
 
 bool aimProbe(Vector3* at, Entity* hit) {
     const Vector3 from = CAM::GET_GAMEPLAY_CAM_COORD();
@@ -328,13 +322,7 @@ bool aimProbe(Vector3* at, Entity* hit) {
     return finite3(*at);
 }
 
-bool occupied(const Vehicle& v) {
-    if (v == game::vehicle()) return true;
-    if (!b8(uint64_t(uint32_t(VEHICLE::IS_VEHICLE_SEAT_FREE(v, -1))))) return true;
-    return VEHICLE::GET_VEHICLE_NUMBER_OF_PASSENGERS(v) > 0;
-}
-
-// What the Freeze and Launch guns act on: what you aim at, your lock-on target, else what the shot hit.
+// What the Launch Gun acts on: what you aim at, your lock-on target, else what the shot hit.
 Entity gunTarget(const Entity& shotHit) {
     Entity t = game::aimedEntity();
     if (!game::exists(t) && game::nativeOk(kPlayerTargetEntity)) {
@@ -348,55 +336,7 @@ Entity gunTarget(const Entity& shotHit) {
     return t;
 }
 
-void unfreezeAll() {
-    for (const Entity& e : g_frozen)
-        if (game::exists(e)) ENTITY::FREEZE_ENTITY_POSITION(e, FALSE);
-    g_frozen.clear();
-}
-
 void boom(const Vector3& at, int type, float scale, float shake) { FIRE::ADD_EXPLOSION(at, type, scale, TRUE, FALSE, shake); }
-
-void fireCannon() {
-    if (g_cannonBusy) return;
-    const Ped me = game::me();
-    if (!game::exists(me)) return;
-    const Vector3 d = game::rotToDir(CAM::GET_GAMEPLAY_CAM_ROT(2));
-    const float n = std::max(1e-3f, std::hypot(d.x, d.y));
-    const float fx = d.x / n, fy = d.y / n;
-    const Vector3 mine = game::coords(me);
-    const Vector3 at = game::vec(mine.x + fx * 6.f, mine.y + fy * 6.f, mine.z + 0.5f + d.z * 6.f);
-    const float heading = std::atan2(-fx, fy);  // forward is (-sin h, cos h)
-    const Vector3 vel = game::vec(d.x * 45.f, d.y * 45.f, d.z * 45.f);
-    g_cannonBusy = true;
-    if (!jobs::post("Vehicle Cannon", [at, heading, vel] {
-            uint64_t key = kCannonCar;
-            if (!game::loadModel(key, 3000)) {
-                game::releaseModel(key);
-                key = util::modelKey("carbonizzare");  // a car every 1.0.2.1 has (data\vehicles.txt)
-                game::loadModel(key, 3000);
-            }
-            Vehicle v;
-            const bool ok = game::createVehicle(key, at, heading, &v);
-            game::releaseModel(key);
-            if (!ok) { g_cannonBusy = false; return util::notify("The cannon couldn't make a car"); }
-            for (int i = 0; i < 3 && game::exists(v); ++i) {
-                ENTITY::SET_ENTITY_VELOCITY(v, vel);
-                WAIT(0);
-            }
-            if (game::exists(v)) ENTITY::SET_ENTITY_VELOCITY(v, vel);
-            g_cannonCars.push_back(v);
-            // Keep the last few; older ones nobody sits in go.
-            g_cannonCars.erase(std::remove_if(g_cannonCars.begin(), g_cannonCars.end(), [](const Vehicle& c) { return !game::exists(c); }),
-                               g_cannonCars.end());
-            while (g_cannonCars.size() > kCannonKeep) {
-                Vehicle old = g_cannonCars.front();
-                g_cannonCars.erase(g_cannonCars.begin());
-                if (!occupied(old)) game::deleteEntity(old);
-            }
-            g_cannonBusy = false;
-        }))
-        g_cannonBusy = false;
-}
 
 void onShot(double now) {
     if ((g_gun == kNuke || g_gun == kAirstrike) && weapons::impactMode() == 3) {  // the Teleport Gun would land you in the blast
@@ -428,32 +368,14 @@ void onShot(double now) {
         for (const auto& o : off) boom(game::vec(at.x + o[0], at.y + o[1], at.z + 0.3f), 0, 1.25f, 0.5f);
         break;
     }
-    case kCannon:
-        g_gunNext = now + 1.0;
-        fireCannon();
-        break;
-    case kFreeze: case kLaunch: {
+    case kLaunch: {
         if (!g_wasShooting) aimProbe(&at, &hit);  // only the first shot of a burst picks
         else return;
         const Entity t = gunTarget(hit);
         if (!t.valid()) return;
         g_gunNext = now + 0.3;
-        if (g_gun == kFreeze) {
-            auto it = std::find(g_frozen.begin(), g_frozen.end(), t);
-            if (it != g_frozen.end()) {
-                ENTITY::FREEZE_ENTITY_POSITION(t, FALSE);
-                g_frozen.erase(it);
-                util::toast("Unfrozen");
-            } else {
-                ENTITY::FREEZE_ENTITY_POSITION(t, TRUE);
-                g_frozen.push_back(t);
-                util::toast("Frozen");
-            }
-        } else {
-            if (std::find(g_frozen.begin(), g_frozen.end(), t) != g_frozen.end()) return;  // frozen: it can't fly
-            if (ENTITY::IS_ENTITY_A_PED(t)) PED::SET_PED_CAN_RAGDOLL(t, TRUE);
-            ENTITY::SET_ENTITY_VELOCITY(t, game::vec(0.f, 0.f, 30.f));
-        }
+        if (ENTITY::IS_ENTITY_A_PED(t)) PED::SET_PED_CAN_RAGDOLL(t, TRUE);
+        ENTITY::SET_ENTITY_VELOCITY(t, game::vec(0.f, 0.f, 30.f));
         break;
     }
     default: break;
@@ -461,17 +383,10 @@ void onShot(double now) {
 }
 
 void gunTick(double now, const Ped& p) {
-    if (g_gun != kFreeze && !g_frozen.empty()) unfreezeAll();  // the Freeze Gun went off: everything moves again
     if (g_gun == kOff) { g_wasShooting = false; return; }
     const bool shooting = PED::IS_PED_SHOOTING(p) != FALSE;
     if (shooting && now >= g_gunNext) onShot(now);
     g_wasShooting = shooting;
-}
-
-void removeCannonCars() {
-    for (Vehicle& v : g_cannonCars)
-        if (game::exists(v) && !occupied(v)) game::deleteEntity(v);
-    g_cannonCars.clear();
 }
 
 }  // namespace
@@ -516,9 +431,9 @@ void ammoRows(ui::Menu& m) {
 
 void gunModeRows(ui::Menu& m) {
     m.list("More Gun Modes", &g_gun, kGunNames, "What your shots do as well: Nuke Rounds (a huge blast and a ring of them, "
-           "far from you), Airstrike (five blasts where you aim), Vehicle Cannon (fires a car), Freeze Gun (freezes or frees "
-           "what you shoot), Launch Gun (sends it flying up).", [] { if (g_gun != kFreeze) unfreezeAll(); }).exp()
-        .toggle("Leave Mission Characters Alone", &g_spareMission, "The Freeze and Launch guns ignore the mission's own "
+           "far from you), Airstrike (five blasts where you aim), Launch Gun (sends what you "
+           "shoot flying up).").exp()
+        .toggle("Leave Mission Characters Alone", &g_spareMission, "The Launch Gun ignores the mission's own "
                 "people and vehicles.");
 }
 
@@ -532,14 +447,14 @@ void rows(ui::Menu& m) {
 bool autoWaypointOn() { return g_autoWp; }
 
 void tick(double now) {
-    const bool any = g_autoWp || g_noWear || g_wearPed.valid() || g_infAll || g_infPed.valid() || g_gun != kOff || !g_frozen.empty();
+    const bool any = g_autoWp || g_noWear || g_wearPed.valid() || g_infAll || g_infPed.valid() || g_gun != kOff;
     if (!any) return;
     const Ped p = game::me();
     if (!p.valid()) return;
     if (g_autoWp) autoWaypoint(now);
     if (g_noWear || g_wearPed.valid()) wearTick(now, p);
     if (g_infAll || g_infPed.valid()) infiniteTick(now, p);
-    if (g_gun != kOff || !g_frozen.empty()) gunTick(now, p);
+    if (g_gun != kOff || g_wasShooting) gunTick(now, p);
 }
 
 void reset() {
@@ -553,8 +468,6 @@ void reset() {
     g_wearWeapon = 0;
     if (g_infPed.valid() && game::exists(g_infPed)) WEAPON::_0xB97496400434A90C(g_infPed, FALSE);
     g_infPed = Ped{};
-    unfreezeAll();
-    removeCannonCars();
 }
 
 }  // namespace more_tpweap

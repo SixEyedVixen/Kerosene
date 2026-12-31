@@ -1,9 +1,9 @@
-// Kerosene - criminal status, weapons anywhere and make it filthy. (Always Clean and Auto-Skip are upstream's since 0.15.0.)
+// Kerosene - criminal status and make it filthy. (Always Clean and Auto-Skip are upstream's since 0.15.0.)
 //
 // The native ids, their arguments and the order of the calls follow worldsmith by worldsmithh
 // (https://github.com/worldsmithh/WorldSmithTrainerVI, GPL-3.0-or-later; core/src/wanted.rs, toggles.rs, mission.rs),
 // see release/THIRD-PARTY.txt; this C++ is Kerosene's own. The rows go into the menus they belong to (Player > Wanted
-// Level, Weapons, Vehicle Options, Mission) through the *Rows() functions at the end; Remember Options keeps them.
+// Level, Vehicle Options, Mission) through the *Rows() functions at the end; Remember Options keeps them.
 // (Fast Health Regeneration and the Armour Vest from the same pull request are in player.cpp since 0.11.0.)
 #include "kerosene.h"
 
@@ -18,9 +18,6 @@ bool b8(uint64_t c) { return (c & 0xFF) != 0; }
 template <typename... A> uint64_t call(uint64_t id, A... a) { return vh::invoke<uint64_t>(id, a...); }
 template <typename... A> void run(uint64_t id, A... a) { vh::invoke<void>(id, a...); }
 uint64_t u(int64_t v) { return uint64_t(v); }
-
-// ---- Weapons anywhere ----------------------------------------------------------------------
-bool g_armed = false;
 
 // ---- Police: criminal status (the tier the law faction knows you by) ---------------------------
 constexpr uint64_t kLaw = 0x11CA4541;
@@ -56,14 +53,10 @@ void tick(double) {
     const bool slow = now >= g_nextSlow;
     if (slow) g_nextSlow = now + 0.5;
 
-    if (g_armed) {
-        if (b8(call(0x1DCC2C16FEAFF6BFull, p, uint64_t(0)))) run(0xF3EC1BE581569450ull, p, uint64_t(0));
-        run(0x2A060376D68F6D60ull, player, uint64_t(0));  // DISABLE_PLAYER_FIRING(player, false)
-    }
     if (slow && g_crimeLock && tierOf(p) != g_crimeIdx) setTier(p, g_crimeIdx);
 }
 
-void reset() { g_armed = g_crimeLock = false; }
+void reset() { g_crimeLock = false; }
 
 bool criminalStatusLocked() { return g_crimeLock && g_crimeIdx > 0; }
 
@@ -75,10 +68,6 @@ void policeRows(ui::Menu& m) {
               [] { setTier(game::me(), g_crimeIdx); util::notify("Criminal status %d (reads %d)", g_crimeIdx, tierOf(game::me())); }).exp()
         .toggle("Lock Criminal Status", &g_crimeLock, "Keeps the criminal status above, whatever you do.",
                 [] { if (g_crimeLock) setTier(game::me(), g_crimeIdx); }).exp();
-}
-
-void weaponRows(ui::Menu& m) {
-    m.toggle("Weapons Anywhere", &g_armed, "Lets you pick and fire weapons where the game normally blocks them.").exp();
 }
 
 void vehicleRows(ui::Menu& m) {

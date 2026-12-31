@@ -1,5 +1,5 @@
-// Kerosene - Chaos (more_chaos.cpp): area destruction (kill everyone near, nuke the waypoint, explode nearby vehicles,
-// meteor shower), physics (shockwave, black hole, anti-gravity traffic, launch cars and peds, jump-around), mass hands up,
+// Kerosene - Chaos (more_chaos.cpp): area destruction (kill everyone near, nuke the waypoint, explode nearby vehicles),
+// physics (launch cars and peds, jump-around), mass hands up,
 // hostile and armed NPCs, story characters killable, spawned enemies, and guards that attack what you aim at.
 //
 // Only core.h types here (ui::Menu, engine::Handle): this header is included at the end of kerosene.h, and
