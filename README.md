@@ -1,4 +1,4 @@
-# Kerosene v0.15.0-alpha
+# Kerosene v0.15.6-alpha
 
 <p align="center">
   <img src="https://github.com/user-attachments/assets/eb4a60bf-39e7-4843-a749-6da4acd803c0" alt="Kerosene.gg" width="55%">
@@ -28,72 +28,72 @@ Kerosene runs on GTA VI 1.0.2.1 (the Xbox Series build). Pick the zip for the em
 
 | You play on | Download |
 |---|---|
-| **larp** and its forks (GIMZZY's build, larp-amd, larp-more-better, Nerr, MiniXS, LarpCity, bandaid), **Vodka**, **vodka-rdna**, **SHADDER** | `Kerosene-<version>-larp.zip` from [kerosene.gg/download](https://kerosene.gg/download/) |
+| **larp** and its forks (GIMZZY's build, larp-amd, larp-more-better, Nerr, MiniXS, LarpCity, bandaid), **Vodka**, **Vodka Continued**, **Tequila**, **vodka-rdna**, **SHADDER** | `Kerosene-<version>-larp.zip` from [kerosene.gg/download](https://kerosene.gg/download/) |
 | **VIctory**, **foxhound**, **Ocean Drive**, **darner** | [`Kerosene-<version>-victory-darner.zip`](https://kerosene.gg/download/victory-darner) |
-| **DarlingLucia** (new in 0.15.0) | Either one |
+| **DarlingLucia**, **VIctory Bogdy**, and new in 0.15.5: **Coroq**, **Suspect**, **Leila**, **clancy-larp**, **Mandy**, **vcrr**, **Kestrel Next**, **ReVIve** | Either one |
 
 Not sure? Download either one and run `install.bat`: it finds your game and tells you if it's the wrong zip.
 
+## New in 0.15.6
+
+- **Mod Shop Anywhere opens on Tequila 1.0**, by [vulcan-raven](https://github.com/vulcan-raven) ([#646](https://github.com/ACDevkit/Kerosene/pull/646); [#638](https://github.com/ACDevkit/Kerosene/issues/638), reported by [jonaaa20](https://github.com/jonaaa20))
+- **No more "Kerosene was just reloaded" every time** you open an Anywhere menu ([#637](https://github.com/ACDevkit/Kerosene/issues/637), reported by [tw1st31337](https://github.com/tw1st31337))
+- **No more big FPS drop** when Mod Shop Anywhere opens: it loads at your frame rate now, in about 2 seconds. Barber, Nails, Tattoo and Clothes Anywhere do the same
+- **The weather you pick stays:** it no longer changes back by itself on Coroq, Vodka Continued and other launchers with a weather fix of their own, and Keep This Weather puts a changed one back at once ([#644](https://github.com/ACDevkit/Kerosene/issues/644), reported by [IAmZT90](https://github.com/IAmZT90))
+- **Training locks** no longer wear out your health and stamina ([#617](https://github.com/ACDevkit/Kerosene/issues/617), found by [RadicalInquisitor](https://github.com/RadicalInquisitor))
+- **KERO Radio with VISE** should no longer crash the game, by [Ruslik31](https://github.com/Ruslik31) ([#616](https://github.com/ACDevkit/Kerosene/pull/616); [#614](https://github.com/ACDevkit/Kerosene/issues/614))
+- **Make It My Personal Vehicle** no longer makes the car disappear, by [fraustiz](https://github.com/fraustiz) ([#419](https://github.com/ACDevkit/Kerosene/pull/419))
+- **Searches** find every Turkish i and accented capitals, by [3150214587](https://github.com/3150214587) ([#610](https://github.com/ACDevkit/Kerosene/pull/610); [#542](https://github.com/ACDevkit/Kerosene/issues/542), reported by [bugycugy](https://github.com/bugycugy))
+- **No more false virus alarm** over `install.bat`: VirusTotal finds nothing in it or in `update.bat` (0 of 62)
+- **ViceHook 0.38.1** in both zips, with [one crash fix](https://github.com/0x000NULL/vicehook/releases/tag/v0.38.1): the game could close when you loaded a save after a failed spawn
+
+## New in 0.15.5
+
+The full list of changes, and who reported what, is in the [changelog](CHANGELOG.md).
+
+**New**
+- **Barber, Nails, Tattoo, Clothes and Mod Shop Anywhere** (EXP): the game's own shop menus right where you stand, free of charge, by [D-E-N-U](https://github.com/D-E-N-U) ([#446](https://github.com/ACDevkit/Kerosene/pull/446)). Save your game before you try them
+- **Remove Tattoos**, and put any you own back on ([#471](https://github.com/ACDevkit/Kerosene/issues/471))
+- **Make It My Personal Vehicle** (EXP): the car you're driving becomes Jason's or Lucia's own, by [fraustiz](https://github.com/fraustiz) ([#419](https://github.com/ACDevkit/Kerosene/pull/419); [#279](https://github.com/ACDevkit/Kerosene/issues/279), [#450](https://github.com/ACDevkit/Kerosene/issues/450), [#582](https://github.com/ACDevkit/Kerosene/issues/582))
+- **Pause Mission Timers** ([#536](https://github.com/ACDevkit/Kerosene/pull/536); [#387](https://github.com/ACDevkit/Kerosene/issues/387), [#466](https://github.com/ACDevkit/Kerosene/issues/466)), **Match PC Clock, Faster Clock and Random Weather** ([#523](https://github.com/ACDevkit/Kerosene/pull/523); [#569](https://github.com/ACDevkit/Kerosene/issues/569)), all EXP, and **Add All** for one kind of clothing ([#495](https://github.com/ACDevkit/Kerosene/pull/495); [#250](https://github.com/ACDevkit/Kerosene/issues/250)), by [maqrashi](https://github.com/maqrashi)
+- **Nine more launchers:** Coroq ([#475](https://github.com/ACDevkit/Kerosene/issues/475)), Suspect, Leila and SHADDER Native, all played, and clancy-larp ([#568](https://github.com/ACDevkit/Kerosene/issues/568), [#588](https://github.com/ACDevkit/Kerosene/issues/588)), Mandy, vcrr, Kestrel Next and ReVIve, not played yet. Suspect's own keys: [molotovah](https://github.com/molotovah) ([#625](https://github.com/ACDevkit/Kerosene/pull/625)). `install.bat` also takes launchers it doesn't know by name
+- **Room for 30,000 clothes** instead of 5,700, and what only passers-by wear (Wardrobe > Anywhere Options, off at first)
+- **Show Startup Notification:** switch the ready message off, by [timorjay](https://github.com/timorjay) ([#577](https://github.com/ACDevkit/Kerosene/pull/577); [#573](https://github.com/ACDevkit/Kerosene/issues/573))
+- **Translations:** Chinese by [ReSerendipity](https://github.com/ReSerendipity) ([#561](https://github.com/ACDevkit/Kerosene/pull/561)) and [juzi730](https://github.com/juzi730) ([#602](https://github.com/ACDevkit/Kerosene/pull/602)), Korean by [reikys](https://github.com/reikys) ([#540](https://github.com/ACDevkit/Kerosene/pull/540)), Turkish by [bugycugy](https://github.com/bugycugy) ([#541](https://github.com/ACDevkit/Kerosene/pull/541))
+
+**Fixed**
+- **Guns** Kerosene gives you stay after a save, with their parts ([#432](https://github.com/ACDevkit/Kerosene/issues/432), found by [esurfing-BYG](https://github.com/esurfing-BYG)), and Customize Weapons knows the gun you hold ([DineshSolanki](https://github.com/DineshSolanki), [#575](https://github.com/ACDevkit/Kerosene/pull/575))
+- **Missions in someone else's look** keep their checkpoints, a likely cause of the emptied inventory ([#454](https://github.com/ACDevkit/Kerosene/issues/454))
+- **Outfits** remember a hood up, tucked in and rolled up ([#546](https://github.com/ACDevkit/Kerosene/issues/546)), and take everything of the last one off
+- **Looks:** Revert to Yourself brings back tattoos, make-up and nails, hair no longer flickers, Body Shape stays after a load ([akarakalp](https://github.com/akarakalp), [#421](https://github.com/ACDevkit/Kerosene/pull/421); [#415](https://github.com/ACDevkit/Kerosene/issues/415), [#452](https://github.com/ACDevkit/Kerosene/issues/452)), and children always keep their clothes ([maqrashi](https://github.com/maqrashi), [#494](https://github.com/ACDevkit/Kerosene/pull/494))
+- **Auto Drive** slows down for bends, brakes for people and goes round stopped cars ([chendaleiQ](https://github.com/chendaleiQ), [#181](https://github.com/ACDevkit/Kerosene/pull/181); [D-E-N-U](https://github.com/D-E-N-U), [#229](https://github.com/ACDevkit/Kerosene/pull/229); [akarakalp](https://github.com/akarakalp), [#420](https://github.com/ACDevkit/Kerosene/pull/420); [#351](https://github.com/ACDevkit/Kerosene/issues/351), [#572](https://github.com/ACDevkit/Kerosene/issues/572))
+- **Vehicles:** saved ones come back with every part ([#490](https://github.com/ACDevkit/Kerosene/pull/490)), tire sets go on whole ([#488](https://github.com/ACDevkit/Kerosene/pull/488)), both by [maqrashi](https://github.com/maqrashi), and wheels no longer scrape the road ([#363](https://github.com/ACDevkit/Kerosene/issues/363), [#146](https://github.com/ACDevkit/Kerosene/issues/146))
+- **Crashes and freezes:** after about a thousand pieces of clothing, or a 65th on one person ([Infiexe](https://github.com/Infiexe), [#551](https://github.com/ACDevkit/Kerosene/pull/551)), with VI Emotes ([#564](https://github.com/ACDevkit/Kerosene/issues/564)), and possible ones with Drivetrain & Sound ([#486](https://github.com/ACDevkit/Kerosene/pull/486)) and vehicles that can't hold parts ([#492](https://github.com/ACDevkit/Kerosene/pull/492)), by [maqrashi](https://github.com/maqrashi), and Saved Character Looks ([sadlynotbased](https://github.com/sadlynotbased), [#444](https://github.com/ACDevkit/Kerosene/pull/444))
+- **Keys and controllers:** in native versions the menu's arrow keys no longer open the phone ([UnexpectedRobot](https://github.com/UnexpectedRobot), [#558](https://github.com/ACDevkit/Kerosene/pull/558); [#574](https://github.com/ACDevkit/Kerosene/issues/574), [#576](https://github.com/ACDevkit/Kerosene/issues/576), [#624](https://github.com/ACDevkit/Kerosene/issues/624)), and B and pad combos stay out of the game ([A6uh](https://github.com/A6uh), [#533](https://github.com/ACDevkit/Kerosene/pull/533), [#548](https://github.com/ACDevkit/Kerosene/pull/548); [#566](https://github.com/ACDevkit/Kerosene/issues/566))
+- **LARP More Better 0.9** installs and updates again ([#570](https://github.com/ACDevkit/Kerosene/issues/570)), an old loader that can stop it at the start is taken out ([#594](https://github.com/ACDevkit/Kerosene/issues/594), not confirmed yet), and **Vodka Continued** and **Tequila** work, native versions and Linux scripts included
+- **Cash & Bank** keeps working next to WardrobeStudio ([Paradox101](https://github.com/Paradox101), [#579](https://github.com/ACDevkit/Kerosene/pull/579))
+- **Stutters:** less work each frame, and **ViceHook 0.38.0** in both zips ([#438](https://github.com/ACDevkit/Kerosene/issues/438), [#549](https://github.com/ACDevkit/Kerosene/issues/549), [#585](https://github.com/ACDevkit/Kerosene/issues/585); not confirmed yet)
+
+Copied Kerosene into LARP More Better 0.9 by hand? Run `install.bat` from the new zip once. After that, `update.bat` works.
+
+**Changed:** the description box fits its text, one pad button as a hotkey says what you lose, and `update.bat` looks again with the newest installer before it gives up.
+
+**Not fixed yet:** a saved police car's paint ([#412](https://github.com/ACDevkit/Kerosene/issues/412)). Thank you to everyone who sent code, translations and reports: [credits](docs/CREDITS.md).
+
 ## New in 0.15.0
 
-Everything, with what's still to be checked in the game: the [changelog](CHANGELOG.md).
+- **KERO Radio:** your own songs as a station on the car radio (the idea: [akarakalp](https://github.com/akarakalp), [#166](https://github.com/ACDevkit/Kerosene/pull/166))
+- **Handling Tuner**, with **Surface Grip** by [Daniel210191](https://github.com/Daniel210191) ([#302](https://github.com/ACDevkit/Kerosene/pull/302)), a **Police Siren** you can take off again by [Zenitharr-git](https://github.com/Zenitharr-git) ([#458](https://github.com/ACDevkit/Kerosene/pull/458), [#459](https://github.com/ACDevkit/Kerosene/pull/459)), and **My License Plate**
+- **Police heat** clears again, by [Bungeetaco](https://github.com/Bungeetaco) ([#394](https://github.com/ACDevkit/Kerosene/pull/394)), and **Never Hungry** by [selebate](https://github.com/selebate) ([#328](https://github.com/ACDevkit/Kerosene/pull/328))
+- **Body Presets** by [akarakalp](https://github.com/akarakalp) ([#165](https://github.com/ACDevkit/Kerosene/pull/165)), **Clothes Only** outfits by [Syarx](https://github.com/Syarx) ([#313](https://github.com/ACDevkit/Kerosene/pull/313)), **Always Shoeless** by [mokkamokacaffe](https://github.com/mokkamokacaffe) ([#374](https://github.com/ACDevkit/Kerosene/pull/374)), **Skip Cutscenes** by [SixEyedVixen](https://github.com/SixEyedVixen) ([#400](https://github.com/ACDevkit/Kerosene/pull/400))
+- **Addon API 1.4:** [the addons guide](https://kerosene.gg/docs/addons/)
 
-**New**
-- **KERO Radio** (Vehicle > KERO Radio): drop songs in `mods\Kerosene\radio` and get your own station on the car radio (the idea: [akarakalp](https://github.com/akarakalp), [#166](https://github.com/ACDevkit/Kerosene/pull/166))
-- **Handling Tuner** (Vehicle > Performance): weight, grip, brakes, steering and gears of each car, with Drift, Grip and Heavy ready-made. **Surface Grip** by [Daniel210191](https://github.com/Daniel210191) ([#302](https://github.com/ACDevkit/Kerosene/pull/302))
-- **Police Siren:** your plate stays, traffic stops for you, and you can take it off again ([#458](https://github.com/ACDevkit/Kerosene/pull/458) and [#459](https://github.com/ACDevkit/Kerosene/pull/459) by [Zenitharr-git](https://github.com/Zenitharr-git); [#270](https://github.com/ACDevkit/Kerosene/issues/270), [#271](https://github.com/ACDevkit/Kerosene/issues/271))
-- **My License Plate** (Spawner > Vehicle Spawner) on every car you spawn, and **Take Screenshot** (Visuals > Recording & Capture) with a hotkey ([#305](https://github.com/ACDevkit/Kerosene/issues/305))
-- **More launchers:** DarlingLucia, Nerr 7, VIctory Bogdy, Vodka Continued and Tequila in `install.bat`
-- **Body and clothes:** twelve Body Presets by [akarakalp](https://github.com/akarakalp) ([#165](https://github.com/ACDevkit/Kerosene/pull/165)), Weight Tier with Update Body Now ([#311](https://github.com/ACDevkit/Kerosene/pull/311); [#235](https://github.com/ACDevkit/Kerosene/issues/235)) and Clothes Only outfits ([#313](https://github.com/ACDevkit/Kerosene/pull/313)) by [Syarx](https://github.com/Syarx), Always Shoeless by [mokkamokacaffe](https://github.com/mokkamokacaffe) ([#374](https://github.com/ACDevkit/Kerosene/pull/374); [#194](https://github.com/ACDevkit/Kerosene/issues/194))
-- **Staying alive:** Never Hungry by [selebate](https://github.com/selebate) ([#328](https://github.com/ACDevkit/Kerosene/pull/328); [#274](https://github.com/ACDevkit/Kerosene/issues/274)), Heal Bodyguards by [mokkamokacaffe](https://github.com/mokkamokacaffe) ([#373](https://github.com/ACDevkit/Kerosene/pull/373); [#299](https://github.com/ACDevkit/Kerosene/issues/299)), Clean Up ([#399](https://github.com/ACDevkit/Kerosene/pull/399)) and Always Clean ([#401](https://github.com/ACDevkit/Kerosene/pull/401)) by [SixEyedVixen](https://github.com/SixEyedVixen)
-- **Missions and world:** Skip Cutscenes and Auto-Skip When You Fail by [SixEyedVixen](https://github.com/SixEyedVixen) ([#400](https://github.com/ACDevkit/Kerosene/pull/400)), Open Nearest Vault by [Syarx](https://github.com/Syarx) ([#226](https://github.com/ACDevkit/Kerosene/pull/226); [#387](https://github.com/ACDevkit/Kerosene/issues/387))
-- **Controls:** one controller button as a hotkey by [Syarx](https://github.com/Syarx) ([#283](https://github.com/ACDevkit/Kerosene/pull/283)), and speed keys for Noclip by [akarakalp](https://github.com/akarakalp) ([#171](https://github.com/ACDevkit/Kerosene/pull/171))
-- **Menu:** 924 more Chinese texts by [Coalmeow](https://github.com/Coalmeow) ([#402](https://github.com/ACDevkit/Kerosene/pull/402)), Delete This Theme by [Maksim1235678901](https://github.com/Maksim1235678901) ([#315](https://github.com/ACDevkit/Kerosene/pull/315)), Export Diagnostic Log by [Yannam-Builds](https://github.com/Yannam-Builds) ([#381](https://github.com/ACDevkit/Kerosene/pull/381))
-
-**Fixed**
-- **Police heat:** Clear Heat, Clear Wanted Level and Clear Identification work again, by [Bungeetaco](https://github.com/Bungeetaco) ([#394](https://github.com/ACDevkit/Kerosene/pull/394); [#225](https://github.com/ACDevkit/Kerosene/issues/225), [#368](https://github.com/ACDevkit/Kerosene/issues/368))
-- **Launchers with a native 1.0.2.1 game**, such as LarpSandwich, no longer say "needs game build 1.0.2.1", by [0x000NULL](https://github.com/0x000NULL) ([#532](https://github.com/ACDevkit/Kerosene/pull/532); [#538](https://github.com/ACDevkit/Kerosene/issues/538))
-- **Weapons and vehicles:** saved guns keep every attachment ([#413](https://github.com/ACDevkit/Kerosene/issues/413), [#432](https://github.com/ACDevkit/Kerosene/issues/432)), boosted planes slow down and land ([#404](https://github.com/ACDevkit/Kerosene/issues/404), [#353](https://github.com/ACDevkit/Kerosene/issues/353)), and rims can't go missing any more ([#395](https://github.com/ACDevkit/Kerosene/issues/395), [#363](https://github.com/ACDevkit/Kerosene/issues/363))
-- **People:** Everyone Ignores You holds when you shoot ([#409](https://github.com/ACDevkit/Kerosene/issues/409)), and ESP and the World page find everyone, not just 16 ([#162](https://github.com/ACDevkit/Kerosene/issues/162))
-- **Wardrobe:** hair colours on other models ([#407](https://github.com/ACDevkit/Kerosene/issues/407), [#155](https://github.com/ACDevkit/Kerosene/issues/155), [#423](https://github.com/ACDevkit/Kerosene/issues/423)), and jackets and award clothes ([#406](https://github.com/ACDevkit/Kerosene/issues/406))
-- **Menu and installer:** no more getting stuck on the Hotkeys page ([#411](https://github.com/ACDevkit/Kerosene/issues/411)), Turn Everything Off stays off, by [SixEyedVixen](https://github.com/SixEyedVixen) ([#410](https://github.com/ACDevkit/Kerosene/pull/410)), a crash with other overlays ([#385](https://github.com/ACDevkit/Kerosene/issues/385)), and a clearer installer message ([#408](https://github.com/ACDevkit/Kerosene/issues/408))
-- **Cameras:** Spooner Mode, the Detached Freecam and Noclip move smoothly
-
-**Changed**
-- **ViceHook 0.33.0** in both zips. It also keeps the last 10 copies of your saves. `Kerosene.asi` is signed now
-- **Page titles** use the Pricedown font from your own game. **Grip** is part of the Handling Tuner: set it again there
-- **Coming soon, grayed out in the menu:** Clothes, Barber, Nails, Tattoo and Mod Shop Anywhere by [D-E-N-U](https://github.com/D-E-N-U) ([#446](https://github.com/ACDevkit/Kerosene/pull/446))
-
-**For addon makers: addon API 1.4**
-- Car handling and plates, map markers, the game's own messages, sounds, radio stations, the picture, bodies, clothes, weapons, live game values, phone apps and screenshots. Folders and `addon.json` by [Yannam-Builds](https://github.com/Yannam-Builds) ([#381](https://github.com/ACDevkit/Kerosene/pull/381))
-- What an addon changed goes back when it stops. **Addon Details** and **Shared Limits** show players who changes and uses what
-- Older addons keep working. Start with the [addons guide](https://kerosene.gg/docs/addons/) and the [Street Race example](examples/street-race/README.md)
-
-**Not fixed yet:** a saved police car's paint ([#412](https://github.com/ACDevkit/Kerosene/issues/412))
-
-## New in 0.14.5
-
-**New**
-- **Vehicle Armour:** the game's own bulletproof glass, tyres and body armour on any vehicle, in the Mod Shop
-  ([#262](https://github.com/ACDevkit/Kerosene/pull/262) by [D-E-N-U](https://github.com/D-E-N-U); [#240](https://github.com/ACDevkit/Kerosene/issues/240))
-- **Name your saved outfits:** Wardrobe > Outfits > Rename an Outfit... ([#372](https://github.com/ACDevkit/Kerosene/pull/372) by [mokkamokacaffe](https://github.com/mokkamokacaffe); [#319](https://github.com/ACDevkit/Kerosene/issues/319))
-- **Keyboard-only menu:** `pad_input=0` in `settings.ini` leaves the controller to the game
-  ([#341](https://github.com/ACDevkit/Kerosene/pull/341) by [arnaudaprahamian](https://github.com/arnaudaprahamian))
-
-**Fixed**
-- **Controller:** a press no longer counts twice, and the d-pad no longer runs to the bottom of a list ([#386](https://github.com/ACDevkit/Kerosene/issues/386))
-- **Auto Repair** works with Indestructible on, and keeps the car clean ([#384](https://github.com/ACDevkit/Kerosene/issues/384))
-- **Wardrobe:** saved outfits bring back a mesh top ([#364](https://github.com/ACDevkit/Kerosene/issues/364)); arm, leg and torso armour stay on together; hair on a
-  Wear Their Look look survives washing your face; Facial Hair goes on
-- **ViceHook 0.29.2** in both zips: mods that load as `version.dll`, such as MFG Unlocker, load again
-  ([#391](https://github.com/ACDevkit/Kerosene/issues/391))
-
-Every change, with credits, and older releases: the [changelog](CHANGELOG.md).
+Everything else, with credits, and older releases: the [changelog](CHANGELOG.md).
 
 ## Install and update
 
-**New: the [Kerosene Installer](https://github.com/ACDevkit/Kerosene-Installer/releases/latest)**, an app that installs and updates Kerosene for you. On Nerr 7,
-SHADDER 12 or DarlingLucia, use the zip for now: the app doesn't know those yet. With the zip:
+**New: the [Kerosene Installer](https://github.com/ACDevkit/Kerosene-Installer/releases/latest)**, an app that installs and updates Kerosene for you.
+LARP More Better 0.9 and the launchers new in 0.15.5 need version 2.0.0 or newer. With the zip:
 
 1. Download the zip for your emulator (above) and extract it anywhere, such as Downloads.
 2. Double-click **`install.bat`**. Press **1** to let it find your game, or **2** and drag in your emulator's `.exe`
@@ -103,10 +103,14 @@ SHADDER 12 or DarlingLucia, use the zip for now: the app doesn't know those yet.
 
 | Emulator | Menu key |
 |---|---|
-| larp and its forks, Vodka, vodka-rdna, SHADDER | **F4** |
+| larp and its forks, Vodka, Vodka Continued, Tequila, vodka-rdna, SHADDER | **F4** |
 | Nerr | **F11** on Nerr 7, **F5** on older ones |
 | darner | **F6** |
-| VIctory, foxhound, Ocean Drive | **F7** |
+| VIctory, foxhound, Ocean Drive, Coroq | **F7** |
+| Suspect | **F6** with Suspect Native, **F4** with Suspect Classic |
+| Leila | **F3** |
+| clancy-larp, vcrr, Kestrel Next, ReVIve | **F4** (clancy-larp's native version: **F6**) |
+| Mandy | **F2** |
 | DarlingLucia | **F9** |
 | Any emulator, on a pad | **RB + d-pad left** (R1 + left) |
 
@@ -129,21 +133,22 @@ or `INSTALL.txt` in the zip ([release/INSTALL.txt](release/INSTALL.txt); larp an
   Wear Their Look, Play as or Copy the Nearest NPC, Saved NPCs, Saved Character Looks, Restore Character
 - **Wardrobe:** the game's whole 6,311-piece catalog for Jason, Lucia and any ped, plus 10,001 NPC pieces (police, SWAT
   and military gear, novelty masks, animal costumes); outfits saved 1:1, changes kept in your save, Add All to
-  Wardrobe, Character Looks, Take Off Everything, Body Layers, Body Shape (EXP) with Body Presets, Clothes Only outfits, Always Shoeless
+  Wardrobe, Character Looks, Take Off Everything, Body Layers, Body Shape (EXP) with Body Presets, Clothes Only outfits, Always Shoeless, and the game's own
+  Wardrobe, Clothes, Barber, Nails and Tattoo menus anywhere (EXP)
 - **Weapons:** all 130 weapons and their 130 unique variants, with pictures; Customize Weapons (every part, finish,
   colour and camo, with stats and the game's own builds); Saved Weapons and Loadouts (200 each, saved 1:1); No Spread
   and No Recoil, infinite ammo, Aim Assist, explosive and incendiary rounds, one-hit kills
 - **Vehicles:** all 327 models by their real names, each with its picture from the game, every version and preset
   (police, taxi, lifeguard...); a Mod Shop with every slot, part and rim style; Wheels & Tires, Saved Vehicles (up to
   200), Brake Power, repair and performance, Always Clean, custom paint, nitrous, Police Siren, KERO Radio, Auto Drive, Handling Tuner, your own license plate, Surface Grip, Vehicle Jump, fuel
-  and keys. **Drivetrain & Sound:** manual gearbox and clutch, launch control, traction and stability control, exhaust
+  and keys, Mod Shop Anywhere (EXP) and Make It My Personal Vehicle (EXP). **Drivetrain & Sound:** manual gearbox and clutch, launch control, traction and stability control, exhaust
   pops and burble, and a tachometer
 - **Spawner:** vehicles, peds and bodyguards who follow and fight for you, and Heal Bodyguards; Spawn by Hash for anything the game has, by
   hash or name; the Item Spawner's 1,627 items (STAKS cards, treasures, magazines, books, valuables, story items)
 - **Teleport:** to the waypoint or 1,414 named places, saved spots, coordinates, and undo; always lands on the ground
-- **World:** time and every weather, falling snow (EXP), Fix Game Weather, No Restricted Areas (EXP), Clear Area, Reveal
+- **World:** time and every weather, Match PC Clock, Faster Clock and Random Weather (EXP), falling snow (EXP), Fix Game Weather, No Restricted Areas (EXP), Clear Area, Reveal
   Map, Open Nearest Vault, traffic and ped density, riots, gravity
-- **Mission:** Auto-Skip When You Fail, Skip Cutscenes, Force Mission Fail (EXP)
+- **Mission:** Auto-Skip When You Fail, Skip Cutscenes, Pause Mission Timers (EXP), Force Mission Fail (EXP)
 - **Director tools:** screenshots, freecam, Ghost Observer, Clean Recording Mode, slow motion, speedometer, ESP and minimap blips,
   1,424 animations, NPC Inspector
 - **Spooner:** place, drag, rotate, freeze and attach objects, vehicles and peds from a free camera, with a searchable
@@ -161,7 +166,7 @@ Experimental Options can lock them); **N/A** means the game has no function for 
 ## Languages
 
 English, 简体中文, 한국어, Français, Deutsch, Italiano, Polski, Español (Latinoamérica), Português (Brasil), Русский and
-Türkçe. Choose one in **Settings > Language**, then reload the plugins. Some of 0.15.0's newer texts still show in English: about 80 in Chinese, about 1,000 in the others.
+Türkçe. Choose one in **Settings > Language**, then reload the plugins. Newer texts still show in English: about 200 in Chinese, Korean and Turkish, about 1,250 in the others.
 Item, weapon, vehicle and clothing names are the game's own in each language where Kerosene has them; people's and
 places' names stay in English. To translate or fix a translation: [docs/TRANSLATING.md](docs/TRANSLATING.md).
 

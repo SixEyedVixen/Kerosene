@@ -107,6 +107,7 @@ set /a N=0
 if defined WANT echo  Looking at "%WANT%"...
 if not defined WANT echo  Looking for Kerosene on this PC (where install.bat puts it, and where it installed before)...
 call :find "%%DET%%"
+if %N%==0 call :find_newest
 if %N%==0 goto none_found
 call :states
 if defined CHECK goto show_check
@@ -203,6 +204,7 @@ call :ask_folder
 if not defined WANT goto cancelled
 set /a N=0
 call :find "%%DET%%"
+if %N%==0 call :find_newest
 if %N%==0 goto none_found
 call :states
 if %NTODO%==0 goto all_current
@@ -292,8 +294,6 @@ echo  Close the game first. Nothing is changed until you say yes.
 echo.
 echo    [A] Get the Kerosene Installer app   (new)
 echo        Keeps Kerosene, ViceHook, addons and themes up to date in a few clicks. Opens its download page.
-echo        On Nerr 7, SHADDER 12, DarlingLucia, Vodka Continued or Tequila? Press 1 instead: the app
-echo        doesn't know those yet.
 echo.
 echo    [1] Update every copy it finds   (recommended here)
 echo        Looks for Kerosene where install.bat puts it and where it installed before, and shows
@@ -331,7 +331,7 @@ exit /b 0
 
 rem ---- The game must be closed: its files can't be replaced while it runs ---------------------------
 :closed
-set "PROCS=victory.exe foxhound.exe OceanDrive.exe darner.exe larp.exe larp-znver5.exe vodka.exe vodka-continued.exe tequila.exe victory-amd.exe MiniXS.exe bandaid.exe Shadder.exe shadder-v10-engine.exe shadder-v11-engine.exe shadder-v12-engine.exe shadder-legacy-engine.exe shadder-nort-engine.exe DarlingLucia.exe Nerr.exe hustler.exe "Nerr Launcher.exe" "DarlingLucia Launcher.exe" bandaid-launcher.exe"
+set "PROCS=suspect-classic.exe suspect-classic-znver5.exe victory-suspect.exe victory-suspect-znver5.exe suspect-native.exe victory-suspect-native.exe leila.exe clancy.exe clancy-native.exe clancy-game.exe leonida.exe leonida-native.exe leonida-native-game.exe vcrr.exe kestrel-next.exe revive-runtime.exe shadder-native.exe shadder-classic.exe victory.exe foxhound.exe OceanDrive.exe darner.exe larp.exe larp-znver5.exe vodka.exe vodka-continued.exe tequila.exe victory-amd.exe MiniXS.exe bandaid.exe Shadder.exe shadder-v10-engine.exe shadder-v11-engine.exe shadder-v12-engine.exe shadder-legacy-engine.exe shadder-nort-engine.exe Coroq.exe coroq-desktop.exe coroq-cli.exe coroq-engine.exe coroq-engine-znver4.exe coroq-engine-znver5.exe coroq-watch.exe DarlingLucia.exe Nerr.exe hustler.exe "Nerr Launcher.exe" "DarlingLucia Launcher.exe" bandaid-launcher.exe"
 if defined KEROSENE_UPDATE_PROCS set "PROCS=%KEROSENE_UPDATE_PROCS%"
 set "RUNNING="
 for %%E in (%PROCS%) do tasklist /nh /fi "imagename eq %%~E" 2>nul | find /i ".exe" >nul && set "RUNNING=%%~E"
@@ -404,6 +404,24 @@ if not defined WANT cmd /d /c ""!KS_I!" /list /nopause" > "!LISTF!" 2>nul
 endlocal
 for /f "usebackq tokens=1-6 delims=|" %%A in ("%LISTF%") do if "%%A"=="KEROSENE-INSTALL" set "KS_1=%%B" & set "KS_2=%%C" & set "KS_3=%%D" & set "KS_4=%%E" & set "KS_5=%%F" & call :add_copy
 title Kerosene updater
+exit /b 0
+
+rem ---- Nothing found: the newest release's installer looks too, unless DET is that one. An emulator can move its files
+rem      after a Kerosene release (larp-more-better 0.9, issue #570), and the installer beside this file doesn't know the
+rem      new place then. Not with /check, which downloads nothing. ------------------------------------------------------
+:find_newest
+if defined CHECK exit /b 0
+if defined Z_VD exit /b 0
+if defined Z_LARP exit /b 0
+findstr /l /c:"%REL_VER%" "%DET%" >nul 2>&1 && exit /b 0
+echo  Not found yet. Looking again with the newest release's installer...
+call :fetch larp
+if "%RC%"=="1" set "RC=0" & exit /b 0
+set "NEWDET="
+call :newdet "%%Z_LARP%%\install.bat"
+if not defined NEWDET exit /b 0
+set "DET=%NEWDET%"
+call :find "%%DET%%"
 exit /b 0
 
 :add_copy
@@ -629,6 +647,11 @@ if "%~1"=="VIctory / foxhound / Ocean Drive" set "KEY=F7"
 if "%~1"=="darner" set "KEY=F6"
 if "%~1"=="Nerr" set "KEY=F5"
 if "%~1"=="Nerr 7" set "KEY=F11"
+if "%~1"=="Coroq" set "KEY=F7"
 if "%~1"=="DarlingLucia" set "KEY=F9"
+if "%~1"=="Suspect" set "KEY=F6 with Suspect Native, F4 with Suspect Classic"
+if "%~1"=="Leila" set "KEY=F3"
+if "%~1"=="Mandy" set "KEY=F2"
+if "%~1"=="clancy-larp" set "KEY=F4, F6 in its native version"
 if "%~1"=="mods folder" set "KEY=F7, F6 under darner"
 exit /b 0

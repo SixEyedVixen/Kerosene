@@ -236,15 +236,21 @@ bool waitForTurn() {
             if (!told) {
                 told = true;
                 util::log("instance: another Kerosene (%s) already runs this game; this copy (%s) waits and does nothing",
-                          fileName(g_shared->ownerPath).c_str(), fileName(g_selfPath).c_str());
+                          util::toUtf8(g_shared->ownerPath).c_str(), util::toUtf8(g_selfPath).c_str());
+                npcClothes::aside();
             }
         }
         WAIT(0);
     }
     g_owner = true;
     g_nextScan = 0;
+    npcClothes::back();
     return true;
 }
+
+#ifndef _WIN32
+void simTakenOver() { g_shared->owner = 1; }  // the simulator: another copy has the game now, and stalls: it comes back
+#endif
 
 bool heartbeat(double now) {
     if (!g_shared) return true;
