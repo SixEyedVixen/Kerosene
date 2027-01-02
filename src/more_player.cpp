@@ -18,7 +18,6 @@ double g_nextSlow = 0;
 void soon() { g_nextSlow = 0; }  // a row changed: the next frame applies it
 
 bool alive(const Ped& p) { return p.valid() && game::exists(p); }
-float toRad(float v) { return game::rotIsDegrees() ? v * 0.01745329252f : v; }
 
 // ---- Damage proofs ------------------------------------------------------------------------------------------------
 // method: worldsmith by worldsmithh, core/src/toggles.rs: SET_ENTITY_PROOFS(ped, mask, FALSE), mask bullet 1, fire 2,
@@ -306,7 +305,7 @@ void flyTick(const Ped& p, bool can, bool slow) {
     side = std::max(-1.f, std::min(1.f, side));
     up = std::max(-1.f, std::min(1.f, up));
     const Vector3 rot = CAM::GET_GAMEPLAY_CAM_ROT(2);
-    const float yaw = toRad(rot.z), pitch = toRad(rot.x);
+    const float yaw = rot.z, pitch = rot.x;
     const float speed = std::max(1.f, std::min(60.f, g_flySpeed)) * (fast ? 3.f : 1.f);
     const float fx = -std::sin(yaw) * std::cos(pitch), fy = std::cos(yaw) * std::cos(pitch), fz = std::sin(pitch);
     const float rx = std::cos(yaw), ry = std::sin(yaw);
