@@ -2,6 +2,7 @@
 // waits; the worker fiber (jobs.cpp) runs anything that has to wait for the game. Only one copy of Kerosene runs a
 // game (instance.cpp): any other copy's UI fiber waits in instance::waitForTurn and does nothing.
 #include "kerosene.h"
+#include "blocklist.h"
 #include "surface_grip.h"
 #include "drivetrain.h"
 #include "undo.h"
@@ -108,6 +109,7 @@ void buildMenus() {
     const int mission = world::buildMission();
     mtimers::addItems(mission);                   // 0.15.5: Pause Mission Timers, the page's last rows
     const int addonsM = addons::buildMenu();
+    blocklist::buildMenu();                       // 0.15.7: the Workshop and Settings link to its page
     const int workshopM = workshop::buildMenu();  // 0.13.5
     hud::buildMenu();                             // 0.13.5: Settings > HUD Widgets (linked by settingsm)
     const int settingsM = settingsm::buildMenu();
@@ -285,7 +287,6 @@ void uiMain() {
             PERF("favorites::tick", favorites::tick(now));
             PERF("bookmarks::tickHotkeys", bookmarks::tickHotkeys());
             PERF("models::validateSome", models::validateSome(40));
-            PERF("game::learnRotationUnits", game::learnRotationUnits());
             PERF("game::trackAim", game::trackAim(now));
             PERF("player::tick", player::tick(now));
             PERF("trainingMenu::tick", trainingMenu::tick(now));
@@ -304,6 +305,7 @@ void uiMain() {
             PERF("more_props::tick", more_props::tick(now));
             PERF("remember::tick", remember::tick(now));
             PERF("updates::tick", updates::tick(now));
+            PERF("blocklist::tick", blocklist::tick(now));  // 0.15.7: known bad files (its work is on threads of its own)
             PERF("workshop::tick", workshop::tick(now));  // the Workshop (0.13.5): its downloads' results, its start check
             PERF("weapons::tick", weapons::tick(now));
             PERF("aimassist::tick", aimassist::tick(now));  // Aim Assist (0.12.1, selebate's #29): after the menu read this frame's keys
@@ -396,6 +398,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         firstperson::shutdown();  // puts the game's camera call and view request back (no natives)
         wmods::shutdown();        // No Spread / No Recoil (Gamen0ut's #242): the game's values back (no natives)
         vpreview::shutdown();     // the vehicle pictures' thread stops (no natives)
+        if (!reserved) blocklist::release();  // its handles (its threads are through: each has a reference to this module)
         workshop::shutdown();     // the Workshop's download thread is told to stop (no natives)
         keyboardHandlerUnregister(ui::onKeyboard);
         scriptUnregister(module);

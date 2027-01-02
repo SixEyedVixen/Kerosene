@@ -3,6 +3,7 @@
 // the three goals. A part list says which item goes in which slot, 0: none.
 // Plain C++ without the game (tests/modshop_upgrade_test.cpp).
 #pragma once
+#include <algorithm>
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
@@ -19,6 +20,19 @@ struct Car {
     Parts before, plans[3];
 };
 constexpr size_t kKept = 200;
+
+// 0.15.7 (#665): up to 0.15.6 a full upgrade could choose a tire grip made for a bicycle. Those not in OWN, the vehicle's grips, leave
+// the plans; what was there before stays known, so choosing an upgrade (or Stock) puts the car's own back. True: one was there.
+inline bool dropGrips(Car* car, uint32_t slot, const std::vector<uint32_t>& own) {
+    bool any = false;
+    for (Parts& plan : car->plans) {
+        const auto at = plan.find(slot);
+        if (at == plan.end() || std::find(own.begin(), own.end(), at->second) != own.end()) continue;
+        plan.erase(at);
+        any = true;
+    }
+    return any;
+}
 
 inline std::string listText(const Parts& parts) {
     std::string t;

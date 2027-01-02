@@ -7,13 +7,15 @@
 //   workshop.cpp  the catalog, installs, updates, removal, thumbnails, and the Workshop's pages
 //
 // Nothing here starts a process, loads a library, writes outside mods\ (the Workshop's own files and the .asi files it
-// installed), or touches the network before the player has turned the Workshop on.
+// installed), or touches the network before the player has turned the Workshop on. (The update check and the list of known
+// bad files, blocklist.cpp, use the same layers and have switches of their own.)
 #pragma once
 
 #include "core.h"
 
 #include <atomic>
 #include <cstdint>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -65,6 +67,13 @@ std::string write(const Value& v, bool pretty = true);
 }  // namespace json
 
 namespace net {
+// Ends a request from another thread: what it waits for comes back at once.
+struct Stop {
+    std::mutex m;
+    void* request = nullptr;
+    bool stopped = false, busy = false;  // busy: a call waits on the request right now
+    void now();
+};
 struct Request {
     std::wstring host;                   // only hosts the caller allows (the Workshop: kerosene.gg and its subdomains)
     std::wstring path;                   // "/workshop/v1/index.json"
@@ -76,6 +85,9 @@ struct Request {
     const char* accept = "*/*";
     const char* purpose = "workshop";    // in the User-Agent: what the request is for
     int readTimeoutMs = 15000;
+    int totalMs = 0;                     // (0.15.7) the whole request ends after this, however slowly it comes in (0: no limit)
+    Stop* stop = nullptr;                // (0.15.7) outlives the request
+    bool plain = false;                  // (0.15.7) no cookies and no sign-in, whatever the server or a proxy asks for
 };
 struct Answer {
     int status = 0;                      // HTTP status (0: no answer)
@@ -120,4 +132,8 @@ bool lists(const std::string& addonId, std::string* name = nullptr, std::string*
 bool active();                                           // the player turned the Workshop on, and it's on
 void openMain();                                         // opens the menu on the Workshop's first page
 std::string diagnosticSummary();                         // plain-text summary for diagnostic log export
+// (0.15.7, blocklist.cpp) Is it signed with a key this Kerosene trusts (workshop_keys.inc)? Any thread.
+bool signedBy(const std::string& bytes, const std::string& sigHex);
+// (0.15.7) A file the Workshop installed was moved into the quarantine, or put back. path: from the mods folder. UI fiber.
+void fileBlocked(const std::string& path, bool gone);
 }  // namespace workshop

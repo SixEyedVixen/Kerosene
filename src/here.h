@@ -102,7 +102,7 @@ void hereNobody(double now);
 struct CamAt { Vector3 p; float pitch, yaw, fov; bool ok; };
 struct CamView { float yaw, pitch, dist, fov; };  // where the camera of a menu stands; yaw as you turned it
 inline CamView g_view{0.f, -4.f, 1.3f, 40.f};
-bool camRad();                          // the game's angles are radians here
+constexpr float kToDeg = 57.2957795f, kToRad = 0.01745329252f;  // the game's angles are radians, the menus' cameras count in degrees
 CamAt seenCam();                        // what is on the screen
 float roomFov(float fov, float want, float dist);
 Vector3 calmly(Vector3 from, Vector3 to, float near_, float dt);  // a step on the way: slow within near_ (metres), quick from afar

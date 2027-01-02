@@ -238,7 +238,9 @@ void addLines(std::vector<std::string>& lines, std::string& cur, const char* buf
     }
 }
 
-std::vector<std::string> readLines(const std::wstring& path) {
+std::vector<std::string> readLines(const std::wstring& path) { return readLines(path, nullptr); }
+std::vector<std::string> readLines(const std::wstring& path, bool* unread) {
+    if (unread) *unread = false;
     std::vector<std::string> lines;
     std::string cur;
     std::string pending;
@@ -246,7 +248,10 @@ std::vector<std::string> readLines(const std::wstring& path) {
         addLines(lines, cur, pending.data(), pending.size(), true);
     } else {
         FILE* f = _wfopen(path.c_str(), L"rb");
-        if (!f) return lines;
+        if (!f) {
+            if (unread) *unread = fileExists(path);
+            return lines;
+        }
         char buf[4096];
         size_t n;
         bool first = true;
@@ -254,6 +259,7 @@ std::vector<std::string> readLines(const std::wstring& path) {
             addLines(lines, cur, buf, n, first);
             first = false;
         }
+        if (unread && ferror(f)) *unread = true;
         fclose(f);
     }
     if (!cur.empty()) {
@@ -416,8 +422,9 @@ const std::string& gameSessionId() {
 // ---- Ini --------------------------------------------------------------------------------------
 bool Ini::load(const std::wstring& path) {
     kv.clear();
+    unread = false;
     if (!fileExists(path)) return false;
-    for (const std::string& raw : readLines(path)) {
+    for (const std::string& raw : readLines(path, &unread)) {
         std::string l = trim(raw);
         if (l.empty() || l[0] == '#' || l[0] == ';' || l[0] == '[') continue;
         size_t eq = l.find('=');

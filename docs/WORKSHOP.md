@@ -9,8 +9,10 @@ see [ADDONS.md](ADDONS.md); for themes, `data/themes/README.txt`.
 
 ## Using the Workshop
 
-1. Open the menu and go to **Workshop**. The first time, it says what it does and asks: nothing reaches the network until
-   you press **Turn On the Workshop**.
+1. Open the menu and go to **Workshop**. The first time, it says what it does and asks: the Workshop doesn't reach the
+   network until you press **Turn On the Workshop**. (Kerosene itself asks kerosene.gg for two small things without the
+   Workshop, each with its own switch under *Settings > Advanced*: the [list of known bad files](#known-bad-files) and,
+   from git.kerosene.gg or GitHub, whether there's an update.)
 2. **Themes** and **Addons** list everything, with a picture beside the menu for the selected one. **Sort By** (Popular,
    Newest, Recently Updated, Name), **Tag**, and **Search** narrow it down; Search All (`/`) finds Workshop items too, and
    `=` puts one on Favorites.
@@ -36,7 +38,7 @@ files you changed) stay, so a reinstall finds them; **Remove With Its Settings**
 
 | Row | What it does | settings.ini |
 |---|---|---|
-| **Workshop** | Off: the Workshop doesn't reach kerosene.gg at all. Installed themes and addons keep working | `workshop_enabled` |
+| **Workshop** | Off: the Workshop doesn't reach kerosene.gg at all. Installed themes and addons keep working. (**Block Known Bad Files** has its own switch, under *Settings > Advanced*) | `workshop_enabled` |
 | **Check at Start** | One small request a few seconds after the game starts | `workshop_check_start` |
 | **Auto-Update Themes** | New theme versions install themselves at the start (on) | `workshop_auto_themes` |
 | **Auto-Update Addons** | The same for addons (off: they wait on Updates) | `workshop_auto_addons` |
@@ -172,6 +174,8 @@ old public key once the builds that need it are gone.
 | A half-finished install | Downloads go to staging; old files are renamed aside, then the new ones moved in; any failure puts the old ones back |
 | A bad addon | Only releases the team checked and that scanned clean are listed; a later flag revokes it (switched off on every PC at the next check). Themes can't run code at all |
 
+| A bad file that got out anyway, or one put in the mods folder by hand | The [list of known bad files](#known-bad-files): found by its hash and moved out of the mods folder |
+
 **Antivirus**: what makes antivirus suspicious is a program that downloads code and runs it, starts command lines or
 PowerShell, writes executables to Temp, talks to many hosts or comes packed. The Workshop does none of that: it uses
 Windows' own WinHTTP (the update check already does), talks to kerosene.gg only, over HTTPS, starts no process,
@@ -181,9 +185,72 @@ Authenticode (in `release.bat`) gives them a reputation of their own; don't sign
 certificate.
 
 **Privacy**: Kerosene sends nothing about the player. Requests carry a User-Agent naming Kerosene, its version and the
-purpose (`workshop catalog`, `workshop download`, `workshop picture`); there are no ids, no POSTs, no counters.
+purpose (`workshop catalog`, `workshop download`, `workshop picture`, `block list`); there are no ids, no POSTs, no counters.
+The list of known bad files is asked for a few seconds after the start and every 3 hours, also when the Workshop was never
+turned on, unless **Block Known Bad Files** is off. It's the same plain download for everyone: the whole list comes to your
+PC and your files are compared there. Which files you have, and whether one was found, is never sent. As with any website,
+the server sees the IP address a request comes from.
 
-## Reference
+## Known bad files
+
+New in 0.15.7. kerosene.gg keeps a signed list of files that are known to be bad. Kerosene compares the `.asi`, `.dll` and
+`.exe` files in the mods folder and its subfolders with it, by SHA-256, and moves a listed one to `Kerosene\quarantine\`.
+That covers files you put there yourself, not only what the Workshop installed.
+
+**What it can't do.** It only stops files that are **already on the list**. It isn't a virus scanner: a new bad file, or an
+old one with a single byte changed, isn't found. A bad file that is in the mods folder when the game starts is loaded by
+ViceHook before Kerosene runs, so it has run once by the time it's moved. Scripts of other loaders (Lua, JavaScript, .NET
+sources), links to files elsewhere, and anything outside the mods folder aren't looked at. Under Wine, neither are paths
+longer than 260 characters. And moving a file doesn't undo what it did.
+
+**The switch**: *Settings > Advanced > **Block Known Bad Files*** (`block_bad_files`, on). Off: no request, no watching, no
+moving. What was moved stays listed on ***Blocked Files***, right below it.
+
+**When something is found**
+
+- It's moved, never deleted, under a name nothing loads (`<id>.quarantined`), with a small record beside it (`<id>.json`:
+  where it was, its hash, when, which kind, why).
+- If it's running, its scripts are stopped and its addon is switched off. Its code stays in the game until you close it, so
+  close the game.
+- *Malware* means that a person looked at this exact file and confirmed it. Then a page opens in the menu as soon as you
+  aren't in a mission, a cutscene, a chase or driving, and again at each start until you press **I Have Read This**. (On a game
+  version whose missions Kerosene can't tell, it opens once you open the menu.) It says whether the file ran, and what to
+  do: close the game, run a full scan with Windows Security, and change your passwords from another device.
+- *Blocked* means that it was taken down for another reason: a notification and a line on **Blocked Files**.
+- A file that can't be moved (another program has it open, no rights) is named, with what to do, and tried again.
+- **Put Back** comes up once a newer list doesn't have the file any more. It never replaces a file that's there now.
+- Kerosene, ViceHook and its loader are never moved, whatever the list says. They're told by what this game has loaded,
+  not by name: a bad file that only calls itself `Kerosene.asi` is moved. `ViceHook.log` says when this happened.
+- A virus scanner's warning alone never moves a file: those are often false alarms. Such a version is *revoked* in the
+  catalog, as before: switched off, and the file stays.
+
+**Without internet** everything works as before. The last good list is kept in `Kerosene\blocklist\` with its signature,
+which is checked every time it's read, and it doesn't expire. No answer, a wrong answer or a broken list never shows a
+message: there is one line in `ViceHook.log`, and Kerosene asks again 15 minutes later.
+
+### The list (blocklist.json)
+
+`https://kerosene.gg/workshop/v1/blocklist.json`, with its signature in `blocklist.json.sig`: Ed25519 over the exact bytes,
+128 hex digits, by the same key as the catalog.
+
+```json
+{
+  "kerosene_blocklist": 1,
+  "sequence": 1798820177,
+  "generated": 1798820177,
+  "files": [{"sha256": "<64 hex>", "size": 12345, "kind": "malware", "name": "Example.asi", "reason": "short text"}]
+}
+```
+
+- `kind` is `malware` (a person confirmed it) or `blocked`; entries of any other kind are skipped.
+- `size` is optional. When every entry has one, only files of those sizes are read at all, so give it.
+- `name` and `reason` are only shown: at most 64 and 200 characters, without control, direction or formatting characters.
+- At most 1 MB and 10,000 entries. A list that's bigger, broken, unsigned, or signed with another key is refused, and the
+  last good one stays in use. So is one with an older `sequence` than one already seen, or the same number with other
+  content: **every change needs a higher `sequence`, also when a file is taken off**.
+- A list must have the `kerosene_blocklist` marker and not the catalog's `kerosene_workshop`, and the other way round.
+- 404 means that there's no list yet. Answer with an `ETag`, and a 304 when nothing changed.
+- **A wrong entry moves a good file on every PC that has it**, until the next list. Only list a file somebody has looked at.
 
 ### The catalog (index.json)
 
@@ -222,12 +289,14 @@ a theme 8 MB, an addon 64 MB, 64 files an item.
 | File | |
 |---|---|
 | `src/workshop.cpp` | The catalog, installs, updates, removal, previews, pictures, and the Workshop's pages |
+| `src/blocklist.cpp` | Known bad files: the list, the matching, the quarantine, the folder watch and its threads. `src/blocklist_menu.cpp` the switch, the notices and the pages |
 | `src/net.cpp` | One HTTPS GET through WinHTTP (shared with `updates.cpp`), streamed to a file and hashed |
 | `src/wcrypto.cpp` | SHA-256, and Ed25519 verification (TweetNaCl's, public domain) |
 | `src/json.cpp` | A strict JSON reader and writer |
 | `src/workshop_keys.inc` | The public keys this build trusts |
 | `tools/workshop/kws.mjs` | The key (`keygen`, `server-key`), and a self-contained Workshop for tests; `test.mjs` its self-test |
 | `tests/sim/workshop_test.cpp` | The simulator's Workshop runs: `workshop_fixture.mjs` makes a test kerosene.gg; with `KEROSENE_WEBSITE` set, the third run uses the list the website makes from its real listings |
+| `tests/blocklist/run-tests.cmd` | Known bad files on real folders, threads and a broken server, on Windows; `run-wine.sh` the same under Wine. `tests/sim/blocklist_test.cpp` the menu's side |
 | Website: `src/lib/workshop/game.ts` | Makes and signs the list from the Workshop's listings; `src/pages/workshop/v1/` serves it; `npm run test:game` checks it |
 
 The network and the disk work run on one background thread, as the update check does; the game and the menu never wait

@@ -416,6 +416,9 @@ void rows(ui::Menu& m) {
                       : ui::layer() == ui::Layer::Shadder
                       ? " " + i18n::tr("SHADDER has its own first person (F7): use one or the other. While SHADDER's is "
                                        "on, this one can't turn it off.")
+                      : ui::layer() == ui::Layer::EngineHook
+                      ? " " + i18n::tr("EngineHook has its own first person (B, once it's switched on in its settings): "
+                                       "use one or the other.")
                       : std::string())
                 : util::fmt("Not available: %s.", i18n::tr(why).c_str()),
              [] { const bool want = g_on; g_on = !want; set(want); });

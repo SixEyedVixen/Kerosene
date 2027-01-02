@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")"
 VICEHOOK=${VICEHOOK:-../../../vicehook}
 python3 gen_native_db.py "$VICEHOOK/data/natives-1794606036.json"
-g++ -std=c++17 -O1 -w -Ishim -I"$VICEHOOK/sdk/inc" -I../../src -I../../include sim.cpp training_test.cpp hashspawn_test.cpp addons_test.cpp bodyshape_test.cpp dump_test.cpp workshop_test.cpp hud_test.cpp input_test.cpp noclip_test.cpp events_test.cpp apitest_test.cpp services_test.cpp theme_test.cpp ../../src/*.cpp -o sim -ldl
+g++ -std=c++17 -O1 -w -Ishim -I"$VICEHOOK/sdk/inc" -I../../src -I../../include sim.cpp blocklist_test.cpp training_test.cpp hashspawn_test.cpp addons_test.cpp bodyshape_test.cpp dump_test.cpp workshop_test.cpp hud_test.cpp input_test.cpp noclip_test.cpp events_test.cpp apitest_test.cpp services_test.cpp theme_test.cpp ../../src/*.cpp -o sim -ldl
 # Super Punch's hit rules (0.14.0, codeApe-7's #227): 1,440 approach angles on four vehicle lengths, damage sources,
 # stale flags, body contact, grapples, slaps and riding.
 g++ -std=c++17 -O1 -I"$VICEHOOK/sdk/inc" -I../../src punch_rules_test.cpp -o punch_rules_test && ./punch_rules_test
@@ -368,7 +368,7 @@ KEROSENE_SIM_ROOT="$PWD/run_quick/" KEROSENE_SIM_QUICK=2 ./sim
 # Ground. Then the same with Snow on the Ground built in, as a lab build has it (-DKEROSENE_SNOW_GROUND: the snow cover settings).
 rm -rf run_wfix && mkdir -p run_wfix/mods/Kerosene && cp -r ../../data/* run_wfix/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_wfix/" KEROSENE_SIM_WFIX=1 ./sim
-g++ -std=c++17 -O1 -w -DKEROSENE_SNOW_GROUND -Ishim -I"$VICEHOOK/sdk/inc" -I../../src -I../../include sim.cpp training_test.cpp hashspawn_test.cpp addons_test.cpp bodyshape_test.cpp dump_test.cpp workshop_test.cpp hud_test.cpp input_test.cpp noclip_test.cpp events_test.cpp apitest_test.cpp services_test.cpp theme_test.cpp ../../src/*.cpp -o sim_ground
+g++ -std=c++17 -O1 -w -DKEROSENE_SNOW_GROUND -Ishim -I"$VICEHOOK/sdk/inc" -I../../src -I../../include sim.cpp blocklist_test.cpp training_test.cpp hashspawn_test.cpp addons_test.cpp bodyshape_test.cpp dump_test.cpp workshop_test.cpp hud_test.cpp input_test.cpp noclip_test.cpp events_test.cpp apitest_test.cpp services_test.cpp theme_test.cpp ../../src/*.cpp -o sim_ground
 rm -rf run_wfix && mkdir -p run_wfix/mods/Kerosene && cp -r ../../data/* run_wfix/mods/Kerosene/
 KEROSENE_SIM_ROOT="$PWD/run_wfix/" KEROSENE_SIM_WFIX=1 ./sim_ground
 rm -rf run_wfix sim_ground
@@ -501,6 +501,12 @@ if command -v node >/dev/null 2>&1; then
   rm -rf run_ws && mkdir -p run_ws/mods/Kerosene && cp -r ../../data/* run_ws/mods/Kerosene/
   KEROSENE_SIM_ROOT="$PWD/run_ws/" KEROSENE_SIM_WORKSHOP_FIXTURE="$ws_fixture" KEROSENE_SIM_WORKSHOP=1 ./sim
   KEROSENE_SIM_ROOT="$PWD/run_ws/" KEROSENE_SIM_WORKSHOP_FIXTURE="$ws_fixture" KEROSENE_SIM_WORKSHOP=2 ./sim
+  # Known bad files (0.15.7): four starts of the game on one folder.
+  node blocklist_fixture.mjs "$ws_fixture"
+  rm -rf run_ws && mkdir -p run_ws/mods/Kerosene && cp -r ../../data/* run_ws/mods/Kerosene/
+  for n in 1 2 3 4; do
+    KEROSENE_SIM_ROOT="$PWD/run_ws/" KEROSENE_SIM_WORKSHOP_FIXTURE="$ws_fixture" KEROSENE_SIM_BLOCKLIST=$n ./sim
+  done
   rm -rf run_ws "$ws_fixture"
   node ../../tools/workshop/test.mjs
   # The list the website makes from its own listings (KEROSENE_WEBSITE=path to the website repo, with npm ci done).

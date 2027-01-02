@@ -4,8 +4,7 @@
 //  * Entities are 16-byte script references (two cells); "all zero" means none.
 //  * Model keys are 64-bit. natives.h types model parameters as 32-bit Hash, which drops the high half,
 //    so every model native below is called through vh::invoke with the full key.
-//  * Headings are radians. Camera rotation units are not documented for VI, so they are learned in game
-//    by comparing the gameplay camera's rotation with the direction from the camera to the player.
+//  * Headings and the camera natives' rotations are radians; the field of view is degrees.
 //  * Every native call is guarded by ViceHook (a fault is caught and returns zeros), so probing a native
 //    whose layout is unknown cannot crash the game, but results are always validated before use.
 #include "kerosene.h"
@@ -1599,44 +1598,14 @@ std::vector<Vehicle> vehiclesNear(const Ped& who, int max) {
     });
     return out;
 }
-// ---- camera rotation units ---------------------------------------------------------------------------
+// ---- camera rotation ---------------------------------------------------------------------------------
 namespace {
-int g_degVotes = 0, g_radVotes = 0;
-int g_units = 0;  // 0 unknown (assume degrees, as GTA V), 1 degrees, 2 radians
-
-Vector3 dirFrom(Vector3 rot, bool degrees) {
-    const float k = degrees ? 0.01745329252f : 1.0f;
-    float px = rot.x * k, yz = rot.z * k;
-    return vec(-std::sin(yz) * std::cos(px), std::cos(yz) * std::cos(px), std::sin(px));
-}
 float dot(Vector3 a, Vector3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-Vector3 norm(Vector3 v) {
-    float l = std::sqrt(dot(v, v));
-    return l > 1e-5f ? vec(v.x / l, v.y / l, v.z / l) : vec(0, 1, 0);
-}
 }  // namespace
 
-bool rotIsDegrees() { return g_units != 2; }
-bool rotUnitsKnown() { return g_units != 0; }
-
-void learnRotationUnits() {
-    if (g_units != 0 || !CAM::IS_GAMEPLAY_CAM_RENDERING()) return;
-    Ped p = me();
-    if (!p.valid()) return;
-    Vector3 cam = CAM::GET_GAMEPLAY_CAM_COORD();
-    Vector3 rot = CAM::GET_GAMEPLAY_CAM_ROT(2);
-    Vector3 tgt = coords(p);
-    tgt.z += 0.4f;
-    Vector3 d = norm(vec(tgt.x - cam.x, tgt.y - cam.y, tgt.z - cam.z));
-    float dd = dot(dirFrom(rot, true), d), dr = dot(dirFrom(rot, false), d);
-    if (std::fabs(dd - dr) < 0.4f) return;  // this angle can't tell them apart
-    if (dd > 0.8f && dd > dr) ++g_degVotes;
-    if (dr > 0.8f && dr > dd) ++g_radVotes;
-    if (g_degVotes >= 12 && g_degVotes > g_radVotes * 4) { g_units = 1; util::log("camera rotations are degrees"); }
-    if (g_radVotes >= 12 && g_radVotes > g_degVotes * 4) { g_units = 2; util::log("camera rotations are radians"); }
+Vector3 rotToDir(Vector3 rot) {
+    return vec(-std::sin(rot.z) * std::cos(rot.x), std::cos(rot.z) * std::cos(rot.x), std::sin(rot.x));
 }
-
-Vector3 rotToDir(Vector3 rot) { return dirFrom(rot, rotIsDegrees()); }
 
 // ---- world to screen ---------------------------------------------------------------------------------
 bool worldToScreen(Vector3 w, float* sx, float* sy) {
@@ -1659,8 +1628,7 @@ bool worldToScreen(Vector3 w, float* sx, float* sy) {
     Vector3 rot = CAM::GET_FINAL_RENDERED_CAM_ROT(2);
     float fov = CAM::GET_FINAL_RENDERED_CAM_FOV();
     if (!(fov > 1.f && fov < 170.f)) fov = 50.f;
-    const float k = rotIsDegrees() ? 0.01745329252f : 1.0f;
-    float yaw = rot.z * k, pitch = rot.x * k;
+    float yaw = rot.z, pitch = rot.x;
     Vector3 fwd = vec(-std::sin(yaw) * std::cos(pitch), std::cos(yaw) * std::cos(pitch), std::sin(pitch));
     Vector3 right = vec(std::cos(yaw), std::sin(yaw), 0.f);
     Vector3 up = vec(right.y * fwd.z - right.z * fwd.y, right.z * fwd.x - right.x * fwd.z, right.x * fwd.y - right.y * fwd.x);

@@ -55,6 +55,12 @@ for %%F in (SendInput PrintWindow StretchBlt) do (
   findstr /m /c:"%%F" "%KASI%" >nul && (echo Kerosene.asi imports %%F: it has the developer lab in it. Nothing was zipped. & goto fail)
 )
 echo No developer lab in Kerosene.asi.
+rem Nothing of the tests either (0.15.7): the simulator's switches (a test signing key, a test server) and the key and server of
+rem tests\blocklist are never in a build of src\, and a Kerosene.asi that has them is never zipped.
+for %%F in (KEROSENE_SIM_NET_ROOT KEROSENE_SIM_BLOCKLIST KEROSENE_SIM_WORKSHOP BLOCKLIST_TLS_PORT kerosene-blocklist-test) do (
+  findstr /m /c:"%%F" "%KASI%" >nul && (echo Kerosene.asi has %%F in it: it was built with a test. Nothing was zipped. & goto fail)
+)
+echo No test key or test server in Kerosene.asi.
 rem The scripts in the zips never bypass PowerShell's execution policy (0.12.0): it covers script files, never the
 rem -Command calls they make, so the flag only made them look like a dropper to antivirus engines.
 findstr /m /i /c:"ExecutionPolicy" release\install.bat release\update.bat >nul && (echo release\install.bat or update.bat has -ExecutionPolicy in it. Nothing was zipped. & goto fail)

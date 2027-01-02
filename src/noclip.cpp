@@ -6,6 +6,7 @@
 // ourselves (so the game can't pull it back). If something else moves it (a teleport, a bookmark), noclip
 // carries on from there. You stay invincible until you land after switching it off, so a high exit can't kill you.
 #include "camera_motion.h"
+#include "fly_keys.h"
 #include "kerosene.h"
 
 #include <cmath>
@@ -113,8 +114,6 @@ void saveState(bool on) {
     ini.save(util::dataDir() + kStateFile, "# Kerosene runtime state (used to recover after a hot reload)\n");
 }
 
-float toRad(float v) { return game::rotIsDegrees() ? v * 0.01745329252f : v; }
-
 void setAlpha(const Entity& e) {
     if (!game::exists(e)) return;
     if (g_transp <= 0) ENTITY::RESET_ENTITY_ALPHA(e);
@@ -157,6 +156,63 @@ void letGo() {
     g_ped = Ped{};
 }
 
+// What moves you (fly_keys.h, 0.15.7): one that still read as held when the last flight ended doesn't count until it's let go.
+struct Mover { int vk; const char* name; flykeys::Input in; };
+Mover g_keys[] = {{'W', "W", {}}, {'S', "S", {}}, {'A', "A", {}}, {'D', "D", {}}, {VK_SPACE, "Space", {}}, {'E', "E", {}}, {VK_CONTROL, "Ctrl", {}}, {'Q', "Q", {}}};
+flykeys::Input g_rt, g_lt;
+int g_heldLines = 0;
+
+bool inFront() {
+#if defined(_WIN32) && defined(_MSC_VER)
+    DWORD pid = 0;
+    if (HWND fg = GetForegroundWindow()) GetWindowThreadProcessId(fg, &pid);
+    return pid == GetCurrentProcessId();
+#else
+    return true;
+#endif
+}
+void triggers(int* rt, int* lt) {
+    util::Pad pad;
+    const bool any = util::padState(&pad);
+    *rt = any ? pad.rightTrigger : 0, *lt = any ? pad.leftTrigger : 0;
+}
+// Every frame, in flight or not: what has been let go counts again.
+void watchKeys() {
+    if (!inFront()) return;
+    for (Mover& k : g_keys) k.in.seen(ui::keyHeld(k.vk));
+    if (!g_rt.carried() && !g_lt.carried()) return;
+    int rt, lt;
+    triggers(&rt, &lt);
+    g_rt.seen(flykeys::trigger(rt) > 0), g_lt.seen(flykeys::trigger(lt) > 0);
+}
+void flightKeys(bool on) {
+    int rt, lt;
+    triggers(&rt, &lt);
+    auto set = [on](flykeys::Input& in, bool held) { on ? in.started(held) : in.stopped(held); };
+    for (Mover& k : g_keys) set(k.in, ui::keyHeld(k.vk));
+    set(g_rt, flykeys::trigger(rt) > 0), set(g_lt, flykeys::trigger(lt) > 0);
+}
+float moves(int vk) {
+    for (const Mover& k : g_keys)
+        if (k.vk == vk) return k.in.counts(ui::keyHeld(vk)) ? 1.f : 0.f;
+    return 0.f;
+}
+// Up or down for 5 s without a break: the log says what it was, a few times per run (who reads as held, when nobody holds it).
+void sayLongHeld(double now, int rt, int lt) {
+    auto say = [&](flykeys::Input& in, bool held, const char* name) {
+        if (!in.longHeld(held, now, 5.) || g_heldLines >= 12) return;
+        ++g_heldLines;
+        util::Pad hid{};
+        const bool pad = pads::readHid(&hid, nullptr);
+        util::log("noclip: up or down for 5 s by %s (R2 %d, L2 %d; Kerosene's own pad reader %s: R2 %d, L2 %d)", name, rt, lt,
+                  pad ? "reads one" : "has none", int(hid.rightTrigger), int(hid.leftTrigger));
+    };
+    for (Mover& k : g_keys)
+        if (k.vk == VK_SPACE || k.vk == 'E' || k.vk == VK_CONTROL || k.vk == 'Q') say(k.in, k.in.counts(ui::keyHeld(k.vk)), k.name);
+    say(g_rt, g_rt.counts(flykeys::trigger(rt) > 0), "R2");
+    say(g_lt, g_lt.counts(flykeys::trigger(lt) > 0), "L2");
+}
+
 void start() {
     Ped me = game::me();
     if (!me.valid()) return;
@@ -165,6 +221,7 @@ void start() {
     if (v.valid()) grab(v, me);
     else grab(me, Ped{});
     g_rig = {};
+    flightKeys(true);
     g_on = true;
     saveState(true);
 }
@@ -173,6 +230,7 @@ void stop() {
     if (!g_on) return;
     camfeel::report("noclip", g_rig, "the game's own camera");
     letGo();
+    flightKeys(false);
     g_on = false;
     g_stepKey = g_stepPad = 0;
     saveSpeed();
@@ -197,22 +255,24 @@ void fly(double now, float dt) {
     if (game::dist(at, g_last) > 3.0f) g_pos = at;
 
     Vector3 gr = CAM::GET_GAMEPLAY_CAM_ROT(2);
-    const float yaw = toRad(gr.z), pitch = toRad(gr.x);
+    const float yaw = gr.z, pitch = gr.x;  // radians
     float fwd = 0, side = 0, up = 0;
     // The menu doesn't use these keys or the sticks, so you can fly with it open (not while typing in it).
     if (!ui::textInputActive()) {
-        fwd += (ui::keyDown('W') ? 1.f : 0.f) - (ui::keyDown('S') ? 1.f : 0.f);
-        side += (ui::keyDown('D') ? 1.f : 0.f) - (ui::keyDown('A') ? 1.f : 0.f);
-        up += ((ui::keyDown(VK_SPACE) || ui::keyDown('E')) ? 1.f : 0.f) - ((ui::keyDown(VK_CONTROL) || ui::keyDown('Q')) ? 1.f : 0.f);
+        fwd += moves('W') - moves('S');
+        side += moves('D') - moves('A');
+        up += std::max(moves(VK_SPACE), moves('E')) - std::max(moves(VK_CONTROL), moves('Q'));
     }
-    util::Pad pad;
+    util::Pad pad{};
     if (util::padState(&pad)) {
         float px, py;
         cammotion::stick(float(pad.lx) / 32767.f, float(pad.ly) / 32767.f, 0.16f, &px, &py);
         fwd += py;
         side += px;
-        up += float(pad.rightTrigger) / 255.f - float(pad.leftTrigger) / 255.f;
+        const float rt = flykeys::trigger(pad.rightTrigger), lt = flykeys::trigger(pad.leftTrigger);
+        up += (g_rt.counts(rt > 0) ? rt : 0.f) - (g_lt.counts(lt > 0) ? lt : 0.f);
     }
+    sayLongHeld(now, pad.rightTrigger, pad.leftTrigger);
     fwd = std::max(-1.f, std::min(1.f, fwd));
     side = std::max(-1.f, std::min(1.f, side));
     up = std::max(-1.f, std::min(1.f, up));
@@ -315,6 +375,7 @@ void tick(double now, float dt) {
         util::notify("Noclip off: the freecam is on");
     }
     endLanding(now);
+    watchKeys();
     if (now >= g_saveAt) saveSpeed();
     if (g_want && !g_on) start();
     if (!g_want && g_on) stop();

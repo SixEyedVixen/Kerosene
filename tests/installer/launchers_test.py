@@ -1,5 +1,5 @@
 # Tests for release/install.bat and update.bat with the launchers added in 0.15.0: Coroq, DarlingLucia, Nerr 7, VIctory
-# Bogdy, Vodka's forks, darner's folders and bandaid's own zip.
+# Bogdy, Vodka's forks, darner's folders and bandaid's own zip; the ones after that (Suspect, Leila... EngineHook, CNF 2.0) too.
 # Fake launcher folders under %TEMP%, with LOCALAPPDATA, APPDATA and the user folder pointed there: nothing real is touched.
 #   python tests/installer/launchers_test.py [part of a test's name]
 # run-tests.cmd has the tests for every other launcher and for update.bat.
@@ -11,7 +11,7 @@ def zipd(d,larp):
     w(d+r'\mods\Kerosene.asi',b'NEW KEROSENE-VERSION:0.15.0-alpha: [Kerosene] Despawn Previous'); w(d+r'\mods\ViceHook.dll',b'NEWVH'); w(d+r'\mods\Kerosene\banner.png')
     if larp: w(d+r'\bin\xinput1_4.dll',b'LOADER')
 def env(r,**k):
-    e={k_:v for k_,v in os.environ.items() if not k_.upper().startswith(('DARNER','COROQ','SUSPECT','VICTORY'))}
+    e={k_:v for k_,v in os.environ.items() if not k_.upper().startswith(('DARNER','COROQ','SUSPECT','VICTORY','ENGINEHOOK'))}
     for n in ('la','ra','home','tmp'): os.makedirs(r+'\\'+n,exist_ok=True)
     e.update(LOCALAPPDATA=r+r'\la',APPDATA=r+r'\ra',USERPROFILE=r+r'\home',TEMP=r+r'\tmp',TMP=r+r'\tmp',ONEDRIVE='',KEROSENE_LARP_SEARCH=r+r'\home',KEROSENE_TEST_CLOSED='1',KEROSENE_TEST_OTHER_PADS='0',PATH=r'C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0'); e.pop('NoDefaultCurrentDirectoryInExePath',None); e.update(k); return e
 # Each run has a console of its own: the one this was started from may be on another code page (the release script's is on
@@ -255,9 +255,9 @@ def feed(r):
                 for x in fs: Z.write(a+'\\'+x,os.path.relpath(a+'\\'+x,d))
     s='Kerosene-%s-SHA256SUMS.txt'%v; w(f+'\\'+s,''.join(hashlib.sha256(open(f+'\\'+n,'rb').read()).hexdigest()+'  '+n+'\r\n' for n in names)); names.append(s)
     w(f+r'\github.json',json.dumps([{'tag_name':'v'+v,'draft':False,'prerelease':False,'assets':[{'name':n,'size':os.path.getsize(f+'\\'+n),'browser_download_url':f+'\\'+n} for n in names]}]))
-def update(r,bat,*a,cwd=None):
+def update(r,bat,*a,cwd=None,procs='kerosene-test-game.exe'):
     c='""'+bat+'" '+' '.join('"%s"'%x if '\\' in x else x for x in a)+' /nopause"'
-    p=subprocess.run('cmd /d /c '+c,env=env(r,KEROSENE_UPDATE_FEED=r+r'\feed',KEROSENE_UPDATE_PROCS='kerosene-test-game.exe',KEROSENE_TEST_NO_BROWSER='1'),cwd=cwd,input=b'',capture_output=True,timeout=110,creationflags=subprocess.CREATE_NO_WINDOW); return p.returncode,(p.stdout+p.stderr).decode('mbcs')
+    p=subprocess.run('cmd /d /c '+c,env=env(r,KEROSENE_UPDATE_FEED=r+r'\feed',KEROSENE_UPDATE_PROCS=procs,KEROSENE_TEST_NO_BROWSER='1'),cwd=cwd,input=b'',capture_output=True,timeout=110,creationflags=subprocess.CREATE_NO_WINDOW); return p.returncode,(p.stdout+p.stderr).decode('mbcs')
 def aged(m):
     w(m+r'\Kerosene.asi',b'OLD KEROSENE-VERSION:0.14.5-alpha: [Kerosene] Despawn Previous')
 @test
@@ -378,21 +378,78 @@ def own_folders():
     # clancy-larp, Mandy, vcrr, Kestrel Next, ReVIve: %LOCALAPPDATA%\\<theirs>\\mods, by word, program, folder and by itself
     out=[]
     for i,(word,name,home,exe,starter,key) in enumerate((('clancy','clancy-larp','clancy',r'bin\clancy.exe','Clancy Launcher.exe','F4, or F6'),('mandy','Mandy','leonida','leonida.exe','mandy-launcher.exe','F2'),('vcrr','vcrr','vcrr',r'bin\vcrr.exe','vcrr-launcher.exe','F4'),
-            ('kestrel','Kestrel Next','kestrel-next','kestrel-next.exe','start-kestrel-next.cmd','F4'),('revive','ReVIve','VictoryX','revive-runtime.exe','revive.exe','F4'))):
+            ('kestrel','Kestrel Next','kestrel-next','kestrel-next.exe','start-kestrel-next.cmd','F4'),('revive','ReVIve','ReVIve','revive-runtime.exe','revive.exe','F4'))):
         larp=i%2; r,z=base('ow%d ^&(x)'%i,larp); d=r+r'\home\Games\it'; w(d+'\\'+exe); w(d+'\\'+starter); H=r+'\\la\\'+home+r'\mods'
-        for n,a in enumerate((word,d,d+'\\'+exe,d+'\\'+starter,H)):
-            if n<4: shutil.rmtree(r+'\\la\\'+home,ignore_errors=True)
-            rc,o=run(r,z,a,'/y'); out+=[(word+' given %d'%n,rc==0 and has(H+r'\Kerosene.asi') and has(H+r'\ViceHook.dll') and 'menu with '+key in o and not has(d+r'\mods') or print(o))]
-        rc,o=run(r,z,'/list'); out+=[(word+' listed','KEROSENE-INSTALL|'+name+'|any|'+word+'|'+H+'|' in o or print(o))]
-        rc,o=run(r,z,'/which',d); out+=[(word+' which','|'+name+'|any|'+word+'|' in o or print(o))]
-        r,z=base('ox%d'%i,larp); w(r+'\\la\\'+home+r'\data\x'); rc,o=run(r,z,'/y'); out+=[(word+' found by its folder',rc==0 and has(r+'\\la\\'+home+r'\mods\Kerosene.asi') or print(o))]
+        V=word=='vcrr'  # its own folder, once that's known: its Native engine reads no other
+        for n,a in enumerate((word,H,d,d+'\\'+exe,d+'\\'+starter)):
+            shutil.rmtree(r+'\\la\\'+home,ignore_errors=True); shutil.rmtree(d+r'\mods',ignore_errors=True); M=d+r'\mods' if V and n>1 else H; N=H if M!=H else d+r'\mods'
+            rc,o=run(r,z,a,'/y'); out+=[(word+' given %d'%n,rc==0 and has(M+r'\Kerosene.asi') and has(M+r'\ViceHook.dll') and 'menu with '+key in o and not has(N) and (word=='kestrel')==('start-kestrel-classic.cmd' in o) and (V and n<2)==("Playing vcrr's Native" in o) or print(o))]
+        A=d if V else word
+        rc,o=run(r,z,'/list'); out+=[(word+' listed','KEROSENE-INSTALL|'+name+'|any|'+A+'|'+M+'|' in o and o.count('|'+name+'|')==1 or print(o))]
+        rc,o=run(r,z,'/which',d); out+=[(word+' which','|'+name+'|any|'+A+'|'+M+'|' in o or print(o))]
+        r,z=base('ox%d'%i,larp); w(r+'\\la\\'+home+(r'\launcher.toml' if word=='revive' else r'\data\x')); rc,o=run(r,z,'/y'); out+=[(word+' found by its folder',rc==0 and has(r+'\\la\\'+home+r'\mods\Kerosene.asi') or print(o))]
         r,z=base('oy%d ^&(x)'%i,1); d=r+r'\home\Games\it'; w(d+'\\'+exe); M=d+r'\mods'; w(M+r'\Kerosene.asi',b'OLD KEROSENE-VERSION:0.14.0-alpha:'); w(M+r'\ViceHook.dll'); rc,o=run(r,z,'/y')
-        out+=[(word+' found by its program, and the copy it loads first is updated',rc==0 and has(r+'\\la\\'+home+r'\mods\Kerosene.asi') and open(M+r'\Kerosene.asi','rb').read().startswith(b'NEW') or print(o))]
+        out+=[(word+' found by its program, and the copy it loads first is updated',rc==0 and has(r+'\\la\\'+home+r'\mods\Kerosene.asi')==(not V) and open(M+r'\Kerosene.asi','rb').read().startswith(b'NEW') or print(o))]
     r,z=base('oz',1); feed(r)
     for a in ('clancy','mandy'): run(r,z,a,'/y')
     for h in ('clancy','leonida'): aged(r+'\\la\\'+h+r'\mods')
     rc,o=update(r,r+r'\feed\p1\update.bat','/y'); out+=[('update.bat',rc==0 and 'Updated clancy-larp' in o and 'Updated Mandy' in o or print(o))]
     r,z=base('oq',1); d=r+r'\home\larp'; w(d+r'\bin\larp.exe'); w(r+r'\la\clancy\x\y'); rc,o=run(r,z,inp='1A'); out+=[('larp and clancy-larp together',has(d+r'\bin\xinput1_4.dll') and has(d+r'\mods\Kerosene.asi') and has(r+r'\la\clancy\mods\Kerosene.asi') and not has(r+r'\la\clancy\bin') or print(o))]
+    return out
+@test
+def own_moved():
+    # Launchers that read another folder since: ReVIve (VictoryX\\mods until 2026-12-31), vcrr (its Native engine: only its own folder)
+    out=[]; OLD=b'OLD KEROSENE-VERSION:0.14.5-alpha: [Kerosene] Despawn Previous'
+    def was(m): w(m+r'\Kerosene.asi',OLD); w(m+r'\ViceHook.dll',b'OLDVH'); w(m+r'\ViceHook.ini','vh'); w(m+r'\Kerosene\settings.ini','mine')
+    def new(m): return (rb(m+r'\Kerosene.asi') or b'').startswith(b'NEW') and rb(m+r'\ViceHook.dll')==b'NEWVH' and has(m+r'\Kerosene\version.txt')
+    for n,mark in (('mva',()),('mvb',(r'\la\ReVIve\launcher.toml',))):
+        r,z=base(n+' ^&(x)',1); feed(r); X=r+r'\la\VictoryX\mods'; R=r+r'\la\ReVIve\mods'; was(X)
+        for f in mark: w(r+f)
+        w(r+r'\la\Kerosene\installs.txt','ReVIve|any|revive|'+X+'\r\n')
+        rc,o=run(r,z,'/list'); out+=[(n+' the old place is listed while the new one is empty','KEROSENE-INSTALL|ReVIve|any|revive|'+X+'|0.14.5-alpha' in o and o.count('|ReVIve|')==1 or print(o))]
+        rc,o=update(r,r+r'\feed\p1\update.bat','/y'); out+=[(n+' updated in both, with the settings',rc==0 and 'Updated ReVIve' in o and new(R) and new(X) and rb(R+r'\Kerosene\settings.ini')==b'mine' and rb(R+r'\ViceHook.ini')==b'vh' and rb(X+r'\Kerosene\settings.ini')==b'mine' or print(o))]
+        w(R+r'\Kerosene\settings.ini','newer'); rc,o=run(r,z,'revive','/y'); out+=[(n+' its own settings stay',rc==0 and rb(R+r'\Kerosene\settings.ini')==b'newer' and "are kept" not in o or print(o))]
+        rc,o=run(r,z,'/list'); out+=[(n+' then the new place','|revive|'+R+'|' in o or print(o))]
+    for n,f,both in (('mvc',r'\la\VictoryX\launcher.toml',1),('mvd',r'\la\ReVIve\state.json',0)):
+        r,z=base(n,1); w(r+r'\la\VictoryX\game\x'); w(r+f); rc,o=run(r,z,'/y'); out+=[(n+' a new install, and the old place only while nothing says it is a newer one',rc==0 and new(r+r'\la\ReVIve\mods') and new(r+r'\la\VictoryX\mods')==bool(both) or print(o))]
+    # the other ReVIve: said, and nothing is put anywhere
+    for n,larp in (('mve',1),('mvf',0)):
+        for a in ('',r'\ReVIve-Launcher.exe'):
+            r,z=base(n+str(len(a)),larp); d=r+r'\home\far\it'; w(d+r'\ReVIve-Launcher.exe'); w(d+r'\target\release\victory.exe'); w(r+r'\la\ReVIve\data\x'); rc,o=run(r,z,d+a,'/y')
+            out+=[(n+a+' the other ReVIve',rc==1 and o.count('by Jrjy3')==1 and not has(r+r'\la\ReVIve\mods') and not has(d+r'\mods') and not has(r+r'\la\VictoryX') or print(o))]
+    # vcrr: the copy in AppData stays as new, its settings go along, and a folder far away is remembered
+    r,z=base('mvg ^&(x)',1); feed(r); L=r+r'\la\vcrr\mods'; was(L); d=r+r'\home\Games\vcrr 1'; w(d+r'\bin\vcrr.exe'); w(d+r'\bin\vcrr-game.exe'); w(d+r'\vcrr-launcher.exe')
+    rc,o=run(r,z,'/list'); out+=[('vcrr: what is there now is listed','|vcrr|any|'+d+'|'+L+'|0.14.5-alpha' in o and o.count('|vcrr|')==1 or print(o))]
+    rc,o=update(r,r+r'\feed\p1\update.bat','/y'); out+=[('vcrr updated in both',rc==0 and 'Updated vcrr' in o and new(L) and new(d+r'\mods') and rb(d+r'\mods\Kerosene\settings.ini')==b'mine' or print(o))]
+    r,z=base('mvh',1); feed(r); d=r+r'\far away\vcrr'; w(d+r'\bin\vcrr.exe'); w(d+r'\vcrr-launcher.exe'); w(r+r'\la\vcrr\x'); rc,o=run(r,z,d+r'\vcrr-launcher.exe','/y')
+    aged(d+r'\mods'); rc,o=update(r,r+r'\feed\p1\update.bat','/y'); out+=[('vcrr remembered',rc==0 and new(d+r'\mods') and not has(r+r'\la\vcrr\mods') or print(o))]
+    return out
+@test
+def vodka_moved():
+    # Tequila where Americas Launcher puts it, and a copy switched off in the launcher of Vodka's family
+    out=[]; r,z=base('vma',1); d=r+r'\la\tequila-n'; w(d+r'\tequila.exe'); rc,o=run(r,z,'/y'); out+=[('tequila-n found',rc==0 and has(d+r'\mods\Kerosene.asi') and has(d+r'\xinput1_4.dll') or print(o))]
+    for n,x,keys in (('vmb','vodka.exe','F5 to F10'),('vmc','vodka-continued.exe','F5 to F11'),('vmd','tequila.exe','F1, F3 and F5 to F12')):
+        r,z=base(n,1); d=r+r'\home\it'; w(d+'\\'+x); M=d+r'\mods'; w(M+r'\Kerosene.asi.disabled',b'OFF'); w(M+r'\ViceHook.dll.disabled',b'OFFVH'); w(M+r'\other.asi.disabled'); rc,o=run(r,z,d,'/y')
+        bk=[rb(os.path.join(p,f)) for p,_,fs in os.walk(d+r'\Kerosene-backup') for f in fs]; out+=[(n+' switched on again',rc==0 and has(M+r'\Kerosene.asi') and not has(M+r'\Kerosene.asi.disabled') and not has(M+r'\ViceHook.dll.disabled') and has(M+r'\other.asi.disabled') and {b'OFF',b'OFFVH'}<=set(bk) and keys in o or print(o,bk))]
+    return out
+@test
+def coroq_portable():
+    out=[]
+    for n,sub_,portable in (('cqa',('Roaming',),1),('cqb ^&(x)',('Local',),1),('cqc',(),1),('cqd',('other',),0)):
+        for larp in (0,1):
+            r,z=base(n+str(larp),larp); d=r+r'\far\Coroq 1'; w(d+r'\Coroq.exe'); w(d+r'\native\coroq-engine.exe'); os.makedirs(d+r'\portable')
+            for s in sub_: os.makedirs(d+r'\portable'+'\\'+s)
+            cset(r,COROQ); before=rb(r+r'\ra\Coroq\settings'); S=d+r'\portable\Roaming\Coroq\settings'; M=(d+r'\portable\Local' if portable else r+r'\la')+r'\Coroq\kerosene'
+            if sub_==('Roaming',): w(S,before)
+            rc,o=run(r,z,d+(r'\Coroq.exe' if larp else ''),'/y')
+            out+=[(n+' goes in the right place',rc==0 and has(M+r'\Kerosene.asi') and (rb(r+r'\ra\Coroq\settings')==before)==bool(portable) and has(r+r'\la\Coroq\kerosene')==(not portable) or print(o))]
+            if sub_==('Roaming',): out+=[(n+' switched on',json.loads(rb(S).decode('utf-8'))['scriptHooks']==[M+r'\ViceHook.dll'] and 'Switched on in Coroq' in o or print(o))]
+            elif portable: out+=[(n+' start it once first','ONE MORE STEP: start Coroq once' in o or print(o))]
+            rc,o=run(r,z,'/list'); out+=[(n+' listed','KEROSENE-INSTALL|Coroq|any|'+(d if portable else 'coroq')+'|'+M+'|' in o or print(o))]
+            rc,o=run(r,z,'/which',d); out+=[(n+' which','KEROSENE-INSTALL|Coroq|any|'+(d if portable else 'coroq')+'|'+M+'|' in o or print(o))]
+            rc,o=run(r,z,'coroq','/y'); out+=[(n+' the word is the one in AppData',rc==0 and has(r+r'\la\Coroq\kerosene\Kerosene.asi') or print(o))]
+    r,z=base('cqe',1); d=r+r'\far\Coroq'; w(d+r'\Coroq.exe'); w(d+r'\native\coroq-engine.exe'); w(d+r'\portable\Roaming\Coroq\settings',json.dumps(COROQ)); cset(r,COROQ); rc,o=run(r,z,d,'/y',COROQ_PORTABLE='0'); out+=[('switched off in Windows',rc==0 and not has(d+r'\portable\Local') and has(r+r'\la\Coroq\kerosene\Kerosene.asi') or print(o))]
+    feed(r); run(r,z,d,'/y'); aged(d+r'\portable\Local\Coroq\kerosene'); rc,o=update(r,r+r'\feed\p1\update.bat','/y'); out+=[('updated',rc==0 and (rb(d+r'\portable\Local\Coroq\kerosene\Kerosene.asi') or b'').startswith(b'NEW') or print(o))]
     return out
 @test
 def any_other():
@@ -408,6 +465,144 @@ def any_other():
     r,z=base('aq',1); d=r+r'\home\far\it'; w(d+r'\it.exe',E); w(d+r'\xinput1_4.dll',b'VISE'); w(d+r'\vise_core.dll'); rc,o=run(r,z,d,inp='N'); out+=[('another loader stays on No',open(d+r'\xinput1_4.dll','rb').read()==b'VISE' and not has(d+r'\mods') or print(o))]
     r,z=base('ar',0); d=r+r'\home\far\it'; w(d+r'\it.exe',E); rc,o=run(r,z,d,'/y'); out+=[('the other zip says so',rc==1 and 'larp.zip' in o and not has(d+r'\mods') or print(o))]
     r,z=base('as',1); w(r+r'\home\Desktop\it\it.exe',E); rc,o=run(r,z,'/y'); out+=[('never by itself',rc==1 or print(o))]
+    return out
+EHF=('Kerosene.asi','ViceHook.dll',r'Kerosene\banner.png',r'Kerosene\version.txt')
+def ehook(d,x=b'MZ xinput1_4.dll xgameruntime.dll'): w(d+r'\enginehook.exe',x); w(d+r'\data\enginehook.toml')
+@test
+def enginehook_all():
+    # 0.15.7: mods beside enginehook.exe, from both zips, with no loader (its program would pass for "any other launcher")
+    out=[]
+    for larp in (0,1):
+        for n,arg in (('ea',''),('eb ^&(q)!',r'\enginehook.exe'),('ec','\\'),('ed',r'\mods'),('ee',r'\data'),('ef',r'\data\mods')):
+            r,z=base(n+str(larp),larp); d=r+r'\home\far\Engine Hook ^&(1)'; ehook(d); os.makedirs(d+r'\data\mods')
+            if arg==r'\mods': os.makedirs(d+arg)
+            rc,o=run(r,z,d+arg,'/y'); out+=[(n+' %d in'%larp,rc==0 and all(has(d+'\\mods\\'+f) for f in EHF) and not has(d+r'\xinput1_4.dll') and not os.listdir(d+r'\data\mods') or print(o)),(n+' %d says'%larp,'menu with F4 (EngineHook keeps F6 to F12' in o and 'Its Mods page turns' in o and 'ONE MORE' not in o and ' is installed.' in o or print(o))]
+            rc,o=run(r,z,'/list'); out+=[(n+' %d listed'%larp,o.count('KEROSENE-INSTALL|')==1 and 'KEROSENE-INSTALL|EngineHook|any|'+d+'|'+d+r'\mods|' in o or print(o))]
+            rc,o=run(r,z,'/which',d+arg); out+=[(n+' %d which'%larp,'KEROSENE-INSTALL|EngineHook|any|'+d+'|'+d+r'\mods|' in o or print(o))]
+        # found by itself, from the list, by the folder asked for, and where it was before
+        r,z=base('eg%d'%larp,larp); d=r+r'\home\Desktop\launchers\EH'; ehook(d); rc,o=run(r,z,'/y'); out+=[('%d found by itself'%larp,rc==0 and has(d+r'\mods\Kerosene.asi') or print(o))]
+        r,z=base('eh%d'%larp,larp); d=r+r'\home\Desktop\EH'; ehook(d); cset(r,COROQ); rc,o=run(r,z,inp='1A'); out+=[('%d with Coroq from the list'%larp,'EngineHook: "'+d in o and has(d+r'\mods\Kerosene.asi') and has(r+r'\la\Coroq\kerosene\Kerosene.asi') or print(o))]
+        r,z=base('ei%d'%larp,larp); d=r+r'\far away\EH'; ehook(d); rc,o=run(r,z,inp='2'+d+'\r\n'); out+=[('%d pasted'%larp,'enginehook.exe' in o and has(d+r'\mods\Kerosene.asi') or print(o))]
+        rc,o=run(r,z,'/y'); out+=[('%d remembered'%larp,rc==0 and d in o or print(o))]
+    r,z=base('ej',0); d=r+r'\home\Desktop\EH'; ehook(d); os.makedirs(r+r'\la\victory'); rc,o=run(r,z,'/y'); out+=[('/y keeps to VIctory',has(r+r'\la\victory\mods\Kerosene.asi') and not has(d+r'\mods') or print(o))]
+    return out
+@test
+def enginehook_more():
+    out=[]; old=b'MZ\0\0'+'ProductName\0ViceHook\0'.encode('utf-16-le')
+    for larp in (0,1):
+        # what was there: switched off on its Mods page, a copy in data\\mods, our loader, settings, another mod
+        r,z=base('ek%d'%larp,larp); d=r+r'\home\EH'; ehook(d); M=d+r'\mods'; D=d+r'\data\mods'
+        for f in (r'\Kerosene.asi.disabled',r'\ViceHook.dll.disabled',r'\theirs.asi.disabled',r'\theirs.asi'): w(M+f)
+        w(M+r'\Kerosene\settings.ini','mine'); w(D+r'\Kerosene.asi'); w(D+r'\ViceHook.dll'); w(D+r'\their mod\mod.toml'); w(d+r'\xinput1_4.dll',old); rc,o=run(r,z,d,'/y')
+        out+=[('%d on again'%larp,rc==0 and has(M+r'\Kerosene.asi') and not has(M+r'\Kerosene.asi.disabled') and not has(M+r'\ViceHook.dll.disabled') and has(M+r'\theirs.asi.disabled') and has(M+r'\theirs.asi') or print(o)),
+              ('%d data mods'%larp,os.listdir(D)==['their mod'] or print(o)),('%d loader out'%larp,not has(d+r'\xinput1_4.dll') and 'loader beside enginehook.exe' in o or print(o)),('%d settings'%larp,open(M+r'\Kerosene\settings.ini').read()=='mine')]
+        r,z=base('el%d'%larp,larp); d=r+r'\home\EH'; ehook(d); w(d+r'\xinput1_4.dll',b'MZ VISE'); rc,o=run(r,z,d,'/y'); out+=[("%d another mod's loader stays"%larp,rc==0 and has(d+r'\xinput1_4.dll') or print(o))]
+        # mods held off after a game that ended badly: said, and its mark left alone
+        for n,e in (('em',{}),('en',{'ENGINEHOOK_HOME':'x'})):
+            r,z=base(n+str(larp),larp); d=r+r'\home\EH'; ehook(d); H=d+r'\data'
+            if e: H=r+r'\its data'; e={'ENGINEHOOK_HOME':H}
+            w(H+r'\mods\.enginehook\held-off',b''); rc,o=run(r,z,d,'/y',**e); out+=[(n+' %d held off'%larp,rc==0 and 'ONE MORE STEP: EngineHook keeps all mods off now' in o and 'Not finished yet' in o and has(H+r'\mods\.enginehook\held-off') or print(o))]
+    # another launcher in the same folder: the folder is that one's, enginehook.exe named is this one
+    r,z=base('eo',1); d=r+r'\home\both'; ehook(d); w(d+r'\vodka.exe'); rc,o=run(r,z,d,'/y'); out+=[('Vodka beside it is meant',rc==0 and has(d+r'\xinput1_4.dll') and 'Vodka' in o or print(o))]
+    r,z=base('ep',1); d=r+r'\home\both'; ehook(d); w(d+r'\vodka.exe'); rc,o=run(r,z,d+r'\enginehook.exe','/y'); out+=[('its program named',rc==0 and has(d+r'\mods\Kerosene.asi') and not has(d+r'\xinput1_4.dll') or print(o))]
+    r,z=base('eq',0); d=r+r'\home\both'; ehook(d); w(d+r'\darner.exe'); rc,o=run(r,z,d,'/y'); out+=[('darner beside it is meant',rc==0 and has(r+r'\la\darner\mods\Kerosene.asi') and not has(d+r'\mods') or print(o))]
+    rc,o=run(r,z,d+r'\enginehook.exe','/y'); out+=[('its program named, darner beside it',rc==0 and has(d+r'\mods\Kerosene.asi') or print(o)),('and both are listed',run(r,z,'/list')[1].count('KEROSENE-INSTALL|')==2)]
+    r,z=base('er',1); feed(r); d=r+r'\home\EH'; ehook(d); run(r,z,d,'/y'); M=d+r'\mods'; w(M+r'\Kerosene\settings.ini','mine'); aged(M); rc,o=update(r,r+r'\feed\p1\update.bat','/y')
+    out+=[('update.bat',rc==0 and 'Updated EngineHook' in o and 'menu F4' in o and open(M+r'\Kerosene.asi','rb').read().startswith(b'NEW') and open(M+r'\Kerosene\settings.ini').read()=='mine' or print(o))]
+    aged(M); w(d+r'\data\mods\.enginehook\held-off'); rc,o=update(r,r+r'\feed\p1\update.bat','/y'); out+=[('update.bat says mods are off',rc==0 and 'Not finished yet' in o or print(o))]
+    return out
+@test
+def enginehook_running():
+    # The launcher and the game are the same program: only "enginehook.exe play" stops an install. A copy of cmd.exe stands in.
+    out=[]
+    for n,args,stops in (('ga','play /d /k',True),('gb','play --no-mods /d /k',True),('gc','/d /k',False),('gd','prepare play /d /k',False)):
+        r,z=base(n,1); feed(r); d=r+r'\home\EH (1)'; ehook(d,open(r'C:\Windows\System32\cmd.exe','rb').read()); e=env(r)
+        p=subprocess.Popen('"'+d+'\\enginehook.exe" '+args,env=e,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW)
+        try:
+            rc,o=run(r,z,d,'/y',KEROSENE_TEST_CLOSED=''); out+=[(n+(' stops' if stops else ' goes on'),(rc==1 and "EngineHook's game is running" in o and 'own\r\n  window' not in o and not has(d+r'\mods') if stops else rc==0 and has(d+r'\mods\Kerosene.asi')) or print(o))]
+            r2,z2=base(n+'x',1); d2=r2+r'\home\EH'; ehook(d2); rc,o=run(r2,z2,d2,'/y',KEROSENE_TEST_CLOSED=''); out+=[(n+' another copy of EngineHook is free',rc==0 and has(d2+r'\mods\Kerosene.asi') or print(o))]
+            if stops: aged(d+r'\mods'); rc,o=update(r,r+r'\feed\p1\update.bat','/y',procs='enginehook-play'); out+=[(n+' update.bat stops',rc==1 and "EngineHook's game is running" in o and open(d+r'\mods\Kerosene.asi','rb').read().startswith(b'OLD') or print(o))]
+        finally: p.kill(); p.wait()
+    return out
+# ---- CNF 2.0 (0.15.7): bin\cnf.exe loads no mods itself, but it does load xinput1_4.dll: laid out like larp -------------
+CNFB=b'MZ xgameruntime.dll XINPUT1_4.dll'
+def cnf(d,b=CNFB):
+    w(d+r'\bin\cnf.exe',b); w(d+r'\bin\SDL3.dll',b'THEIRS'); w(d+r'\launch.cmd'); w(d+r'\configure.cmd'); w(d+r'\README.txt'); os.makedirs(d+r'\logs',exist_ok=True)
+def rb(p): return open(p,'rb').read() if has(p) else None
+@test
+def cnf_all():
+    out=[]
+    for n,arg in (('cnf-na',''),('cnf-nb ^&(q)!',r'\bin\cnf.exe'),('cnf-nc','\\'),('cnf-nd',r'\launch.cmd'),('cnf-ne',r'\bin'),('cnf-nf',r'\mods'),('cnf-ng',r'\configure.cmd')):
+        r,z=base(n,1); w(z+r'\sdl3\SDL3.dll',b'OURS'); d=r+r'\home\far\CNF 2 ^&(1)'; cnf(d); M=d+r'\mods'
+        if arg==r'\mods': os.makedirs(M)
+        rc,o=run(r,z,d+arg,'/y')
+        out+=[(n+' in',rc==0 and all(has(M+'\\'+f) for f in ('Kerosene.asi','ViceHook.dll',r'Kerosene\banner.png',r'Kerosene\version.txt')) and rb(d+r'\bin\xinput1_4.dll')==b'LOADER' and not has(d+r'\bin\mods') or print(o)),
+              (n+' its SDL3 stays',rb(d+r'\bin\SDL3.dll')==b'THEIRS'),(n+' says','menu with F7 (CNF keeps F10 and F11' in o and "isn't a launcher" not in o and ' is installed.' in o or print(o)),
+              (n+' noted',rb(r+r'\la\Kerosene\installs.txt').decode('utf-8').strip()=='CNF|larp|'+d+'|'+M or print(o))]
+        rc,o=run(r,z,'/list'); out+=[(n+' listed',o.count('KEROSENE-INSTALL|')==1 and 'KEROSENE-INSTALL|CNF|larp|'+d+'|'+M+'|' in o or print(o))]
+        rc,o=run(r,z,'/which',d+arg); out+=[(n+' which','KEROSENE-INSTALL|CNF|larp|'+d+'|'+M+'|' in o or print(o))]
+    # found by itself, from the list beside another one, by the folder asked for, and where it was before
+    r,z=base('cnf-nh',1); d=r+r'\home\Desktop\launchers\cnf-ee424ca0e9'; cnf(d); rc,o=run(r,z,'/y'); out+=[('found by itself',rc==0 and 'Found CNF:' in o and has(d+r'\mods\Kerosene.asi') or print(o))]
+    r,z=base('cnf-ni',1); d=r+r'\home\Desktop\CNF'; cnf(d); L=r+r'\home\Desktop\larp'; w(L+r'\bin\larp.exe'); rc,o=run(r,z,inp='1A'); out+=[('with the older CNF from the list','CNF: "'+d in o and 'larp: "'+L in o and has(d+r'\bin\xinput1_4.dll') and has(L+r'\bin\xinput1_4.dll') and 'menu with F4' in o and 'menu with F7' in o or print(o))]
+    r,z=base('cnf-nj',1); d=r+r'\far away\CNF'; cnf(d); rc,o=run(r,z,inp='2"'+d+'\\launch.cmd"\r\n'); out+=[('dragged in','CNF 2.0' in o and has(d+r'\mods\Kerosene.asi') or print(o))]
+    rc,o=run(r,z,'/y'); out+=[('remembered',rc==0 and d in o or print(o))]
+    r,z=base('cnf-nn',1); d=r+r'\la\cnf'; w(d+r'\game.txt','C:\\x.exe'); rc,o=run(r,z,'/y'); out+=[('its settings folder alone is nothing',rc==1 and not has(d+r'\mods') or print(o))]
+    cnf(d); rc,o=run(r,z,'/y'); out+=[('from Americas Launcher',rc==0 and 'Found CNF:' in o and has(d+r'\mods\Kerosene.asi') and rb(d+r'\bin\xinput1_4.dll')==b'LOADER' or print(o))]
+    r,z=base('cnf-no',1); d=r+r'\home\far\cnf'; cnf(d,b'MZ'); w(d+r'\series-x.cmd')
+    for a in ('',r'\bin\cnf.exe'): rc,o=run(r,z,d+a,'/y'); out+=[('another cnf'+a,rc==1 and not has(d+r'\mods') and not has(d+r'\bin\xinput1_4.dll') or print(o))]
+    rc,o=run(r,z,'/y'); out+=[('nor by itself',rc==1 and not has(d+r'\mods') or print(o))]
+    # the zip extracted into CNF's folder
+    r,z=base('cnf-nk',1); d=r+r'\far\CNF'; cnf(d); shutil.copytree(z,d,dirs_exist_ok=True); rc,o=run(r,d,'/y'); out+=[('extracted into it',rc==0 and "CNF's folder" in o and rb(d+r'\bin\xinput1_4.dll')==b'LOADER' and has(d+r'\mods\Kerosene\version.txt') or print(o))]
+    r,z=base('cnf-nl',1); d=r+r'\far\CNF'; cnf(d); z2=d+r'\Kerosene-larp'; shutil.copytree(z,z2); rc,o=run(r,z2,'/y'); out+=[('extracted into a folder in it',rc==0 and has(d+r'\mods\Kerosene.asi') or print(o))]
+    # the other zip
+    for a in ('',r'\bin\cnf.exe',r'\launch.cmd'):
+        r,z=base('cnf-nm%d'%len(a),0); d=r+r'\home\CNF'; cnf(d); rc,o=run(r,z,d+a,'/y'); out+=[('other zip says so '+a,rc==1 and '-larp.zip: extract it' in o and not has(d+r'\mods') or print(o))]
+    return out
+@test
+def cnf_mods():
+    out=[]; old=b'MZ\0\0'+'ProductName\0ViceHook\0'.encode('utf-16-le')
+    # which mods folder: the one above bin, unless Kerosene, or the only mods folder, is in bin
+    for n,have,want in (('oa',(r'mods\other.asi',),'mods'),('ob',(r'bin\mods\other.asi',),r'bin\mods'),('oc',(r'mods\other.asi',r'bin\mods\other.asi'),'mods'),('od',(r'mods\other.asi',r'bin\mods\ViceHook.dll'),r'bin\mods'),('oe',(r'mods\ViceHook.dll',r'bin\mods\ViceHook.dll'),'mods')):
+        r,z=base(n,1); d=r+r'\home\CNF'; cnf(d)
+        for f in have: w(d+'\\'+f)
+        rc,o=run(r,z,d,'/y'); other='mods' if want!='mods' else r'bin\mods'
+        out+=[(n+' '+want,rc==0 and has(d+'\\'+want+r'\Kerosene.asi') and not has(d+'\\'+other+r'\Kerosene.asi') and all(has(d+'\\'+f) for f in have) or print(o)),(n+' listed',d+'\\'+want+'|' in run(r,z,'/list')[1]),(n+' which',d+'\\'+want+'|' in run(r,z,'/which',d)[1])]
+    # cnf.exe in a folder that isn't called bin: mods beside it, or above it when ViceHook is there (the loader starts that one)
+    r,z=base('of',1); d=r+r'\home\far\flat'; w(d+r'\cnf.exe',CNFB); rc,o=run(r,z,d,'/y'); out+=[('flat',rc==0 and has(d+r'\mods\Kerosene.asi') and has(d+r'\xinput1_4.dll') or print(o)),('flat listed','|'+d+'|'+d+r'\mods|' in run(r,z,'/list')[1])]
+    r,z=base('og',1); d=r+r'\home\far\flat'; w(d+r'\cnf.exe',CNFB); w(r+r'\home\far\mods\ViceHook.dll'); rc,o=run(r,z,d+r'\cnf.exe','/y'); out+=[('flat, mods above',rc==0 and has(r+r'\home\far\mods\Kerosene.asi') and not has(d+r'\mods') or print(o))]
+    # Kerosene put where nothing loads it; settings; the old files in the backup
+    r,z=base('oh',1); d=r+r'\home\CNF'; cnf(d); M=d+r'\mods'; w(M+r'\Kerosene.asi',b'OLD'); w(M+r'\ViceHook.dll',b'OLDVH'); w(M+r'\Kerosene\settings.ini','mine'); w(d+r'\bin\Kerosene.asi'); w(d+r'\ViceHook.dll'); w(d+r'\bin\xinput1_4.dll',b'OLDLOADER'); rc,o=run(r,z,d,'/y')
+    bk=[os.path.join(p,f) for p,_,fs in os.walk(d+r'\Kerosene-backup') for f in fs]
+    out+=[('over an older one',rc==0 and rb(d+r'\bin\xinput1_4.dll')==b'LOADER' and rb(M+r'\Kerosene.asi').startswith(b'NEW') and rb(M+r'\Kerosene\settings.ini')==b'mine' and not has(d+r'\bin\Kerosene.asi') and not has(d+r'\ViceHook.dll') or print(o)),
+          ('backup',{b'OLD',b'OLDVH',b'OLDLOADER'}<={rb(f) for f in bk} or print(o,bk))]
+    # another mod's file where the loader goes: asked first, and saved
+    r,z=base('oi',1); d=r+r'\home\CNF'; cnf(d); w(d+r'\bin\xinput1_4.dll',b'VISE'); w(d+r'\bin\vise_core.dll'); rc,o=run(r,z,inp='1YN'); out+=[('no: nothing changes',"isn't ViceHook's loader" in o and "VISE's" in o and rb(d+r'\bin\xinput1_4.dll')==b'VISE' and not has(d+r'\mods') or print(o))]
+    rc,o=run(r,z,inp='1YY'); out+=[('yes: saved',rb(d+r'\bin\xinput1_4.dll')==b'LOADER' and any(rb(os.path.join(p,f))==b'VISE' for p,_,fs in os.walk(d+r'\Kerosene-backup') for f in fs) or print(o))]
+    # another launcher in the same folder is the one meant, cnf.exe named is this one
+    r,z=base('oj',1); d=r+r'\home\both'; cnf(d); w(d+r'\bin\larp.exe'); rc,o=run(r,z,d,'/y'); out+=[('larp beside it is meant',rc==0 and 'menu with F4' in o or print(o))]
+    rc,o=run(r,z,d+r'\bin\cnf.exe','/y'); out+=[('its program named',rc==0 and 'menu with F7' in o or print(o))]
+    r,z=base('ok',0); d=r+r'\home\both'; cnf(d); w(d+r'\darner.exe'); rc,o=run(r,z,d,'/y'); out+=[('darner beside it is meant',rc==0 and has(r+r'\la\darner\mods\Kerosene.asi') and not has(d+r'\mods') or print(o))]
+    return out
+@test
+def cnf_update():
+    out=[]
+    # installed by this version, and as 0.15.5 and 0.15.6 noted it ("any other launcher", with its bin folder)
+    for n,row in (('pa',None),('pb','cnf|larp|%s\\bin|%s\\mods')):
+        r,z=base(n,1); feed(r); d=r+r'\far\CNF (1)'; cnf(d); M=d+r'\mods'; run(r,z,d,'/y'); w(M+r'\Kerosene\settings.ini','mine')
+        if row: w(r+r'\la\Kerosene\installs.txt',row%(d,d)+'\r\n')
+        aged(M); w(d+r'\bin\xinput1_4.dll',b'OLDLOADER'); rc,o=run(r,z,'/list'); out+=[(n+' listed once',o.count('KEROSENE-INSTALL|')==1 and 'KEROSENE-INSTALL|CNF|larp|'+d+'|'+M+'|' in o or print(o))]
+        rc,o=update(r,r+r'\feed\p1\update.bat','/y')
+        out+=[(n+' updated',rc==0 and 'Updated CNF' in o and 'menu F7' in o and rb(M+r'\Kerosene.asi').startswith(b'NEW') and rb(M+r'\Kerosene\settings.ini')==b'mine' and rb(d+r'\bin\xinput1_4.dll')!=b'OLDLOADER' or print(o)),
+              (n+' noted once',rb(r+r'\la\Kerosene\installs.txt').decode('utf-8').strip()=='CNF|larp|'+d+'|'+M)]
+    # the game running: a copy of cmd.exe stands in for cnf.exe
+    r,z=base('pc',1); feed(r); d=r+r'\home\CNF'; cnf(d,open(r'C:\Windows\System32\cmd.exe','rb').read()); p=subprocess.Popen('"'+d+'\\bin\\cnf.exe" /d /k',env=env(r),stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW)
+    try:
+        rc,o=run(r,z,d,'/y',KEROSENE_TEST_CLOSED=''); out+=[('running: stops',rc==1 and 'cnf.exe is running' in o and not has(d+r'\mods') and not has(d+r'\bin\xinput1_4.dll') or print(o))]
+        # Its window open is enough to find it, wherever it is. The search through this PC's folders is left out here.
+        b=rb(z+r'\install.bat'); assert b.count(b'\r\n:larp_scan\r\n')==1; w(z+r'\install.bat',b.replace(b'\r\n:larp_scan\r\n',b'\r\n:larp_scan\r\nexit /b 0\r\n'))
+        rc,o=run(r,z,inp='1Q',KEROSENE_LARP_SEARCH=''); out+=[('found by its window',d in o and 'CNF' in o[o.index('Looking for'):].split('\n',1)[1] or print(o))]
+        M=d+r'\mods'; w(M+r'\Kerosene.asi'); aged(M); w(r+r'\la\Kerosene\installs.txt','CNF|larp|'+d+'|'+M+'\r\n'); rc,o=update(r,r+r'\feed\p1\update.bat','/y',procs='cnf.exe'); out+=[('update.bat stops',rc==1 and 'cnf.exe is running' in o and rb(M+r'\Kerosene.asi').startswith(b'OLD') or print(o))]
+    finally: p.kill(); p.wait()
     return out
 if len(sys.argv)>1: T=[f for f in T if _re.search(sys.argv[1],f.__name__)]
 F=0;P=0

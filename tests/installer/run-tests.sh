@@ -703,6 +703,205 @@ same "$FEED/src-larp/mods/Kerosene.asi" "$V/mods/Kerosene.asi" "U14 updated"
 same "$FEED/src-larp/bin/xinput1_4.dll" "$V/xinput1_4.dll" "U14 its loader updated"
 has "$V/mods/Kerosene/settings.ini" "mine" "U14 settings kept"
 
+# =============================== EngineHook (0.15.7) ===============================
+# mods beside enginehook.exe, from both zips, with no loader.
+ehook_dir() { mkdir -p "$1/data/mods"; printf 'MZ' > "$1/enginehook.exe"; }
+for zip in zip_vd zip_larp; do
+  for a in "" "/enginehook.exe" "/mods" "/data" "/data/mods"; do
+    reset; $zip "$Z"; E="$ROOT/far/Engine Hook (1)"; ehook_dir "$E"; [ "$a" = "/mods" ] && mkdir -p "$E/mods"
+    run "$Z" "$E$a" -y
+    rc 0 "H1 $zip EngineHook$a: succeeds"
+    same "$Z/mods/Kerosene.asi" "$E/mods/Kerosene.asi" "H1 $zip EngineHook$a: installed beside enginehook.exe"
+    missing "$E/xinput1_4.dll" "H1 $zip EngineHook$a: no loader"
+    missing "$E/data/mods/Kerosene.asi" "H1 $zip EngineHook$a: nothing in data/mods"
+    says "menu with F4 (EngineHook keeps F6 to F12" "H1 $zip EngineHook$a: says its keys"
+    says "Its Mods page" "H1 $zip EngineHook$a: says what a crash does"
+    has "$DATA/installs.txt" "EngineHook|any|$E" "H1 $zip EngineHook$a: remembered"
+    run "$Z" --list
+    says "KEROSENE-INSTALL|EngineHook|any|$E|$E/mods|" "H1 $zip EngineHook$a: listed"
+    run "$Z" --which "$E$a"
+    says "KEROSENE-INSTALL|EngineHook|any|$E|$E/mods|" "H1 $zip EngineHook$a: named"
+  done
+  reset; $zip "$Z"; E="$GAMES/EH"; ehook_dir "$E"
+  run "$Z" -y
+  rc 0 "H2 $zip: found by itself"
+  exists "$E/mods/Kerosene.asi" "H2 $zip: installed"
+  reset; $zip "$Z"; E="$GAMES/EH"; ehook_dir "$E"; mkdir -p "$E/mods/Kerosene" "$E/data/mods/.enginehook"
+  printf 'x' > "$E/mods/Kerosene.asi.disabled"; printf 'x' > "$E/mods/theirs.asi.disabled"; printf 'mine' > "$E/mods/Kerosene/settings.ini"
+  printf 'x' > "$E/data/mods/Kerosene.asi"; printf 'ViceHook' > "$E/xinput1_4.dll"; printf '' > "$E/data/mods/.enginehook/held-off"
+  run "$Z" "$E" -y
+  rc 0 "H3 $zip: over what was there"
+  missing "$E/mods/Kerosene.asi.disabled" "H3 $zip: the switched-off copy is out"
+  exists "$E/mods/theirs.asi.disabled" "H3 $zip: another mod's stays"
+  missing "$E/data/mods/Kerosene.asi" "H3 $zip: the copy in data/mods is out"
+  missing "$E/xinput1_4.dll" "H3 $zip: our loader is out"
+  has "$E/mods/Kerosene/settings.ini" "mine" "H3 $zip: settings kept"
+  says "ONE MORE STEP: EngineHook keeps all mods off now" "H3 $zip: says that mods are off"
+  exists "$E/data/mods/.enginehook/held-off" "H3 $zip: and leaves that to the player"
+  reset; $zip "$Z"; E="$GAMES/EH"; ehook_dir "$E"; RUNNING_NOW="enginehook-play"
+  run "$Z" "$E" -y
+  rc 1 "H4 $zip: its game running: stops"
+  says "EngineHook's own window can stay open" "H4 $zip: says what to close"
+  missing "$E/mods" "H4 $zip: nothing changed"
+  RUNNING_NOW="enginehook.exe"
+  run "$Z" "$E" -y
+  rc 0 "H5 $zip: only its launcher open: goes on"
+done
+reset; zip_vd "$Z"; prefix p1; mkdir -p "$LOCAL/victory"; E="$GAMES/EH"; ehook_dir "$E"; INPUT='1\na\n'
+run "$Z"
+exists "$E/mods/Kerosene.asi" "H6 both from the list: EngineHook"
+exists "$LOCAL/victory/mods/Kerosene.asi" "H6 both from the list: VIctory"
+reset; zip_larp "$Z"; E="$GAMES/both"; ehook_dir "$E"; printf 'MZ' > "$E/vodka.exe"
+run "$Z" "$E" -y
+exists "$E/xinput1_4.dll" "H7 Vodka in the same folder is meant"
+reset; zip_larp "$Z"; E="$GAMES/both"; ehook_dir "$E"; printf 'MZ' > "$E/vodka.exe"
+run "$Z" "$E/enginehook.exe" -y
+missing "$E/xinput1_4.dll" "H7 enginehook.exe named: EngineHook"
+reset; zip_larp "$ROOT/zips/larp"; make_release 0.12.2; E="$GAMES/EH"; ehook_dir "$E"
+run "$ROOT/zips/larp" "$E" -y; printf 'mine' > "$E/mods/Kerosene/settings.ini"; RUNNING_NOW="enginehook-play"
+run_file "$E/mods/Kerosene/update.sh" -y
+rc 1 "H8 update.sh with its game running: stops"
+says "EngineHook's game is running" "H8 says so"
+RUNNING_NOW=""
+run_file "$E/mods/Kerosene/update.sh" -y
+rc 0 "H8 update.sh: succeeds"
+same "$FEED/src-larp/mods/Kerosene.asi" "$E/mods/Kerosene.asi" "H8 updated"
+has "$E/mods/Kerosene/settings.ini" "mine" "H8 settings kept"
+
+# =============================== CNF 2.0 (0.15.7): bin/cnf.exe with the loader, as larp ===============================
+cnf_dir() { mkdir -p "$1/bin" "$1/logs"; printf 'MZ xgameruntime.dll XINPUT1_4.dll' > "$1/bin/cnf.exe"; printf 'theirs' > "$1/bin/SDL3.dll"; printf '#!/bin/sh' > "$1/launch.sh"; printf 'x' > "$1/launch.cmd"; }
+for a in "" /bin/cnf.exe /launch.sh /bin /mods; do
+  reset; zip_larp "$Z"; C="$GAMES/far/CNF 2 (1)"; cnf_dir "$C"; [ "$a" = /mods ] && mkdir -p "$C/mods"
+  run "$Z" "$C$a" -y
+  rc 0 "J1 CNF$a: succeeds"
+  same "$Z/mods/Kerosene.asi" "$C/mods/Kerosene.asi" "J1 CNF$a: installed in its mods folder"
+  same "$Z/mods/ViceHook.dll" "$C/mods/ViceHook.dll" "J1 CNF$a: ViceHook too"
+  same "$Z/bin/xinput1_4.dll" "$C/bin/xinput1_4.dll" "J1 CNF$a: the loader beside cnf.exe"
+  has "$C/bin/SDL3.dll" "theirs" "J1 CNF$a: its own SDL3.dll stays"
+  says "menu with F7 (CNF keeps F10 and F11" "J1 CNF$a: says its keys"
+  says "./launch.sh" "J1 CNF$a: says how to start it when Kerosene doesn't"
+  has "$DATA/installs.txt" "CNF|larp|$C|$C/mods" "J1 CNF$a: remembered"
+  run "$Z" --list
+  says "KEROSENE-INSTALL|CNF|larp|$C|$C/mods|" "J1 CNF$a: listed"
+  run "$Z" --which "$C$a"
+  says "KEROSENE-INSTALL|CNF|larp|$C|$C/mods|" "J1 CNF$a: named"
+done
+reset; zip_larp "$Z"; C="$GAMES/cnf-ee424ca0e9"; cnf_dir "$C"
+run "$Z" -y
+rc 0 "J2 found by itself"
+exists "$C/mods/Kerosene.asi" "J2 installed"
+reset; zip_larp "$Z"; C="$GAMES/CNF"; cnf_dir "$C"; larp_dir "$GAMES/larp"; INPUT='1\na\n'
+run "$Z"
+same "$Z/bin/xinput1_4.dll" "$C/bin/xinput1_4.dll" "J2 both from the list: CNF 2.0"
+same "$Z/bin/xinput1_4.dll" "$GAMES/larp/bin/xinput1_4.dll" "J2 both from the list: the older CNF's larp.exe"
+reset; zip_larp "$Z"; C="$GAMES/CNF"; cnf_dir "$C"; mkdir -p "$C/bin/mods"; printf 'x' > "$C/bin/mods/ViceHook.dll"
+run "$Z" "$C" -y
+exists "$C/bin/mods/Kerosene.asi" "J3 ViceHook in bin/mods: Kerosene goes there"
+missing "$C/mods" "J3 no second mods folder"
+run "$Z" --list
+says "KEROSENE-INSTALL|CNF|larp|$C|$C/bin/mods|" "J3 listed"
+reset; zip_larp "$Z"; C="$GAMES/CNF"; cnf_dir "$C"; printf 'another mod' > "$C/bin/xinput1_4.dll"; INPUT='1\ny\nn\n'
+run "$Z"
+says "isn't ViceHook's loader" "J4 another mod's xinput1_4.dll: asks"
+has "$C/bin/xinput1_4.dll" "another mod" "J4 no: it stays"
+missing "$C/mods" "J4 no: nothing changed"
+run "$Z" "$C" -y
+backup_has "$C" "xinput1_4.dll" "J4 yes: it's in the backup"
+reset; zip_larp "$Z"; C="$GAMES/CNF"; cnf_dir "$C"; RUNNING_NOW="cnf.exe"
+run "$Z" "$C" -y
+rc 1 "J5 the game running: stops"
+missing "$C/mods" "J5 nothing changed"
+reset; zip_vd "$Z"; C="$GAMES/CNF"; cnf_dir "$C"
+run "$Z" "$C" -y
+rc 1 "J6 the other zip: stops"
+says "-larp.zip" "J6 names the larp zip"
+reset; zip_larp "$Z"; C="$GAMES/both"; cnf_dir "$C"; printf 'MZ' > "$C/bin/larp.exe"
+run "$Z" "$C" -y
+says "menu with F4" "J7 larp in the same folder is meant"
+run "$Z" "$C/bin/cnf.exe" -y
+says "menu with F7" "J7 cnf.exe named: CNF"
+# update.sh, with the note this version makes and the one 0.15.5 and 0.15.6 made on Windows ("cnf", with its bin folder)
+for row in new old; do
+  reset; zip_larp "$ROOT/zips/larp"; make_release 0.12.2; C="$GAMES/CNF"; cnf_dir "$C"
+  run "$ROOT/zips/larp" "$C" -y; printf 'mine' > "$C/mods/Kerosene/settings.ini"
+  [ "$row" = old ] && printf 'cnf|larp|%s/bin|%s/mods\n' "$C" "$C" > "$DATA/installs.txt"
+  RUNNING_NOW="cnf.exe"
+  run_file "$C/mods/Kerosene/update.sh" -y
+  rc 1 "J8 $row: update.sh with its game running: stops"
+  RUNNING_NOW=""
+  run_file "$C/mods/Kerosene/update.sh" -y
+  rc 0 "J8 $row: update.sh: succeeds"
+  says "menu F7" "J8 $row: says its key"
+  same "$FEED/src-larp/mods/Kerosene.asi" "$C/mods/Kerosene.asi" "J8 $row: updated"
+  same "$FEED/src-larp/bin/xinput1_4.dll" "$C/bin/xinput1_4.dll" "J8 $row: the loader too"
+  has "$C/mods/Kerosene/settings.ini" "mine" "J8 $row: settings kept"
+done
+# A running program is found by its command line: cnf.exe is started by a bare name from its bin folder.
+reset; zip_larp "$Z"; C="$ROOT/away/CNF"; cnf_dir "$C"; cp "$(command -v sleep)" "$C/bin/cnf.exe"; chmod +x "$C/bin/cnf.exe"
+(cd "$C/bin" && exec -a cnf.exe ./cnf.exe 30) & CPID=$!
+sleep 0.3
+env -u WINEPREFIX HOME="$ROOT/home" XDG_DATA_HOME="$ROOT/data" bash "$Z/install.sh" "$C" -y > "$OUT" 2>&1; RC=$?
+rc 1 "J9 really running: stops"
+says "cnf.exe is running" "J9 says so"
+missing "$C/mods" "J9 nothing changed"
+kill "$CPID"; wait "$CPID" 2>/dev/null
+
+# =============================== Launchers that changed since ===============================
+# K1 bandaid's own zip (0.0.4): bin/larp.exe beside Bandaid.exe, laid out like larp
+reset; zip_larp "$Z"; B="$GAMES/Bandaid-004"; larp_dir "$B"; printf 'MZ' > "$B/Bandaid.exe"
+run "$Z" -y
+rc 0 "K1 bandaid 0.0.4: succeeds"
+exists "$B/mods/Kerosene.asi" "K1 in its mods folder"
+exists "$B/bin/xinput1_4.dll" "K1 the loader beside larp.exe"
+missing "$B/xinput1_4.dll" "K1 and not beside Bandaid.exe"
+# K2 Nerr 7: runtime/kerosene, switched on in options.ini, no loader
+n7() { N="$GAMES/Nerr 7"; mkdir -p "$N/runtime/bin"; printf 'MZ' > "$N/Nerr.exe"; printf 'MZ' > "$N/runtime/bin/hustler.exe"; printf 'MZ' > "$N/runtime/bin/hustler_game.dll"; }
+reset; zip_larp "$Z"; n7; printf 'console_model = series-x\r\ntrainer = off\r\nrain_fix = on\r\n' > "$N/runtime/options.ini"
+run "$Z" "$N" -y
+rc 0 "K2 Nerr 7: succeeds"
+exists "$N/runtime/kerosene/Kerosene.asi" "K2 in runtime/kerosene"
+missing "$N/runtime/mods" "K2 not in runtime/mods"
+missing "$N/runtime/bin/xinput1_4.dll" "K2 no loader"
+if [ "$(cat "$N/runtime/options.ini")" = "$(printf 'console_model = series-x\r\ntrainer = kerosene\r\nrain_fix = on\r\n')" ]; then ok "K2 switched on, the rest stays"; else bad "K2 switched on, the rest stays" "$(cat -A "$N/runtime/options.ini")"; fi
+backup_has "$N/runtime" options.ini "K2 the old options are saved"
+has "$DATA/installs.txt" "Nerr 7|larp|$N/runtime|$N/runtime/kerosene" "K2 remembered as Nerr 7"
+says "F11" "K2 says the menu key"
+run "$Z" --list
+says "KEROSENE-INSTALL|Nerr 7|larp|$N/runtime|$N/runtime/kerosene|" "K2 listed"
+run "$Z" --which "$N/runtime/kerosene"
+says "KEROSENE-INSTALL|Nerr 7|larp|$N/runtime|$N/runtime/kerosene|" "K2 which, by its mods folder"
+run "$Z" "$N" -y
+says "Kerosene is on in Nerr's settings." "K2 again: on already"
+if [ "$(grep -c trainer "$N/runtime/options.ini")" = 1 ]; then ok "K2 again: one line"; else bad "K2 again: one line"; fi
+# K3 Nerr 7 over an install laid out as for larp, found by itself, with no options yet
+reset; zip_larp "$Z"; n7; larp_dir "$N/runtime"; mkdir -p "$N/runtime/mods/Kerosene"; printf 'mine' > "$N/runtime/mods/Kerosene/settings.ini"; cp "$Z/mods/Kerosene.asi" "$Z/mods/ViceHook.dll" "$N/runtime/mods/"; cp "$Z/bin/xinput1_4.dll" "$N/runtime/bin/"
+run "$Z" -y
+rc 0 "K3 over an older layout: succeeds"
+has "$N/runtime/kerosene/Kerosene/settings.ini" "mine" "K3 the settings come along"
+missing "$N/runtime/mods/Kerosene.asi" "K3 the older copy goes"
+missing "$N/runtime/mods/ViceHook.dll" "K3 and its ViceHook"
+missing "$N/runtime/bin/xinput1_4.dll" "K3 and the loader"
+has "$N/runtime/options.ini" "trainer = kerosene" "K3 switched on in a new options.ini"
+# K4 options without that line, and without a last newline
+reset; zip_larp "$Z"; n7; printf 'a = 1' > "$N/runtime/options.ini"
+run "$Z" "$N/Nerr.exe" -y
+rc 0 "K4 by its program: succeeds"
+if [ "$(cat "$N/runtime/options.ini")" = "$(printf 'a = 1\ntrainer = kerosene')" ]; then ok "K4 the line is added"; else bad "K4 the line is added" "$(cat -A "$N/runtime/options.ini")"; fi
+# K5 a copy switched off in Vodka Continued's launcher, which calls one beside the new file a conflict
+reset; zip_larp "$Z"; V="$GAMES/vc"; mkdir -p "$V/mods"; printf 'MZ' > "$V/vodka-continued.exe"; printf 'OFF' > "$V/mods/Kerosene.asi.disabled"; printf 'x' > "$V/mods/other.asi.disabled"
+run "$Z" "$V" -y
+rc 0 "K5 Vodka Continued: succeeds"
+missing "$V/mods/Kerosene.asi.disabled" "K5 the switched-off copy goes"
+exists "$V/mods/other.asi.disabled" "K5 another mod's stays"
+says "F5 to F11" "K5 its own keys"
+# K6 the older cnf of another maker, which loads mods by itself: not taken for CNF 2.0
+reset; zip_larp "$Z"; C="$GAMES/other-cnf"; mkdir -p "$C/bin"; printf 'MZ' > "$C/bin/cnf.exe"; printf 'x' > "$C/series-x.cmd"
+run "$Z" "$C/bin/cnf.exe" -y
+rc 1 "K6 another cnf: stops"
+missing "$C/mods" "K6 nothing changed"
+run "$Z" --list
+saysnt "KEROSENE-INSTALL" "K6 nor listed"
+
 # =============================== The scripts themselves ===============================
 for f in "$INSTALLER" "$UPDATER"; do
   n="$(basename -- "$f")"

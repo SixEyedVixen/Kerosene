@@ -49,8 +49,9 @@ void saveState(bool on) {
     ini.save(util::dataDir() + kStateFile, "# Kerosene runtime state (used to recover after a hot reload)\n");
 }
 
-float toGame(float deg) { return game::rotIsDegrees() ? deg : deg * 0.01745329252f; }
-float toDeg(float v) { return game::rotIsDegrees() ? v : v * 57.2957795f; }
+// The freecam's angles are degrees, the game's radians.
+float toGame(float deg) { return deg * 0.01745329252f; }
+float toDeg(float rad) { return rad * 57.2957795f; }
 float wrap180(float a) {
     while (a > 180.f) a -= 360.f;
     while (a < -180.f) a += 360.f;
@@ -171,7 +172,7 @@ void move(float dt) {
     if (!typing) {
         fwd += (ui::keyDown('W') ? 1.f : 0.f) - (ui::keyDown('S') ? 1.f : 0.f);
         side += (ui::keyDown('D') ? 1.f : 0.f) - (ui::keyDown('A') ? 1.f : 0.f);
-        up += ((ui::keyDown(VK_SPACE) || ui::keyDown('E')) ? 1.f : 0.f) - ((ui::keyDown(VK_CONTROL) || ui::keyDown('Q')) ? 1.f : 0.f);
+        up += ((ui::keyHeld(VK_SPACE) || ui::keyHeld('E')) ? 1.f : 0.f) - ((ui::keyHeld(VK_CONTROL) || ui::keyHeld('Q')) ? 1.f : 0.f);
     }
     const float zoom = typing ? 0.f : (ui::keyDown('X') ? 40.f : 0.f) - (ui::keyDown('Z') ? 40.f : 0.f);
     if (const float d = g_rig.zoom.step(zoom, dt, 0.12f)) g_fov = std::clamp(g_fov + d, 10.f, 120.f);

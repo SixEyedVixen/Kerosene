@@ -2349,13 +2349,13 @@ const OwnReader kOwnReaders[] = {
     // larp-dilih; darner (checked in its darner.exe); VIctory-NVIDIA's forks (kilo-nvidia).
     {"PlayStation pad connected", kSonyBits, {"LARP_DUALSENSE", "DARNER_DUALSENSE", "VICTORY_DUALSENSE", "SUSPECT_DUALSENSE",
                                               "SUSPECT_NATIVE_DUALSENSE", "LEILA_DUALSENSE", "CLANCY_DUALSENSE", "LEONIDA_DUALSENSE",
-                                              "VCRR_DUALSENSE", "KN_DUALSENSE", "VICTORYX_DUALSENSE"},
+                                              "VCRR_DUALSENSE", "KN_DUALSENSE", "VICTORYX_DUALSENSE", "ENGINEHOOK_DUALSENSE"},
      "a PlayStation reader of its own (larp's, as in LarpCity, larp-amd, MiniXS, Vodka, larp-dilih and darner)"},
     // foxhound's (crates/victory-hle/src/modules/gameinput/hid.rs), and Ocean Drive's if it kept it from foxhound.
     {"a Sony pad on raw HID", kSonyBits, {"VICTORY_HID_PADS", nullptr, nullptr},
      "a PlayStation reader of its own (foxhound's)"},
     // darner's and kilo-nvidia's generic HID reader: other pads, Switch Pro included (by its Nintendo layout).
-    {"generic pad disconnected", 1u << kSwitchPro, {"DARNER_GENERIC_PADS", "VICTORY_GENERIC_PADS", "SUSPECT_NATIVE_GENERIC_PADS"},
+    {"generic pad disconnected", 1u << kSwitchPro, {"DARNER_GENERIC_PADS", "VICTORY_GENERIC_PADS", "SUSPECT_NATIVE_GENERIC_PADS", "ENGINEHOOK_GENERIC_PADS"},
      "a generic pad reader of its own (darner's), which reads Switch Pro pads"},
 };
 constexpr int kOwnReaderCount = int(sizeof(kOwnReaders) / sizeof(kOwnReaders[0]));

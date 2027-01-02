@@ -331,10 +331,11 @@ exit /b 0
 
 rem ---- The game must be closed: its files can't be replaced while it runs ---------------------------
 :closed
-set "PROCS=suspect-classic.exe suspect-classic-znver5.exe victory-suspect.exe victory-suspect-znver5.exe suspect-native.exe victory-suspect-native.exe leila.exe clancy.exe clancy-native.exe clancy-game.exe leonida.exe leonida-native.exe leonida-native-game.exe vcrr.exe kestrel-next.exe revive-runtime.exe shadder-native.exe shadder-classic.exe victory.exe foxhound.exe OceanDrive.exe darner.exe larp.exe larp-znver5.exe vodka.exe vodka-continued.exe tequila.exe victory-amd.exe MiniXS.exe bandaid.exe Shadder.exe shadder-v10-engine.exe shadder-v11-engine.exe shadder-v12-engine.exe shadder-legacy-engine.exe shadder-nort-engine.exe Coroq.exe coroq-desktop.exe coroq-cli.exe coroq-engine.exe coroq-engine-znver4.exe coroq-engine-znver5.exe coroq-watch.exe DarlingLucia.exe Nerr.exe hustler.exe "Nerr Launcher.exe" "DarlingLucia Launcher.exe" bandaid-launcher.exe"
+set "PROCS=suspect-classic.exe suspect-classic-znver5.exe victory-suspect.exe victory-suspect-znver5.exe suspect-native.exe victory-suspect-native.exe leila.exe clancy.exe clancy-native.exe clancy-game.exe leonida.exe leonida-native.exe leonida-native-game.exe vcrr.exe vcrr-game.exe kestrel-next.exe Kestrel-Native.exe revive-runtime.exe shadder-native.exe shadder-classic.exe victory.exe foxhound.exe OceanDrive.exe darner.exe larp.exe larp-znver5.exe cnf.exe vodka.exe vodka-continued.exe tequila.exe victory-amd.exe MiniXS.exe bandaid.exe Shadder.exe shadder-v10-engine.exe shadder-v11-engine.exe shadder-v12-engine.exe shadder-legacy-engine.exe shadder-nort-engine.exe Coroq.exe coroq-desktop.exe coroq-cli.exe coroq-engine.exe coroq-engine-znver4.exe coroq-engine-znver5.exe coroq-watch.exe DarlingLucia.exe Nerr.exe hustler.exe "Nerr Launcher.exe" "DarlingLucia Launcher.exe" bandaid-launcher.exe"
 if defined KEROSENE_UPDATE_PROCS set "PROCS=%KEROSENE_UPDATE_PROCS%"
 set "RUNNING="
 for %%E in (%PROCS%) do tasklist /nh /fi "imagename eq %%~E" 2>nul | find /i ".exe" >nul && set "RUNNING=%%~E"
+if not defined RUNNING call :enginehook_game
 if not defined RUNNING exit /b 0
 echo  %RUNNING% is running. Close the game first: Kerosene's files can't be replaced while it runs.
 if defined YES set "RC=1" & exit /b 1
@@ -342,6 +343,12 @@ echo  Close it, then press a key here to go on (or close this window to stop).
 pause >nul
 echo.
 goto closed
+rem EngineHook's launcher and its game are both enginehook.exe: only "enginehook.exe play" is the game (0.15.7).
+:enginehook_game
+if defined KEROSENE_UPDATE_PROCS if not "%KEROSENE_UPDATE_PROCS%"=="enginehook-play" exit /b 0
+tasklist /nh /fi "imagename eq enginehook.exe" 2>nul | find /i "enginehook.exe" >nul || exit /b 0
+for /f "delims=" %%P in ('powershell -NoProfile -NonInteractive -Command "foreach ($p in @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.Name -ieq 'enginehook.exe' })) { if ([string]$p.CommandLine -match 'enginehook(\.exe)?\x22?\s+play(\s|$)') { 'game' } }" 2^>nul') do set "RUNNING=EngineHook's game"
+exit /b 0
 
 rem ---- The newest release with both zips and its SHA-256 list (REL_*): GitHub, else git.kerosene.gg -------
 rem Releases are listed (not just "latest", which leaves out pre-releases), and the highest version wins.
@@ -651,6 +658,8 @@ if "%~1"=="Coroq" set "KEY=F7"
 if "%~1"=="DarlingLucia" set "KEY=F9"
 if "%~1"=="Suspect" set "KEY=F6 with Suspect Native, F4 with Suspect Classic"
 if "%~1"=="Leila" set "KEY=F3"
+if "%~1"=="EngineHook" set "KEY=F4"
+if "%~1"=="CNF" set "KEY=F7"
 if "%~1"=="Mandy" set "KEY=F2"
 if "%~1"=="clancy-larp" set "KEY=F4, F6 in its native version"
 if "%~1"=="mods folder" set "KEY=F7, F6 under darner"

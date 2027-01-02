@@ -275,7 +275,7 @@ void revealMap() {
     g_revealAsked = -100;
     g_revealing = true;
     util::notify("Revealing the map...");
-    jobs::post("Revealing the map", [] {
+    const bool queued = jobs::post("Revealing the map", [] {
         const double started = util::now();
         int sent = 0, frames = 0;
         double sliceEnd = util::now() + kFrameBudget;
@@ -294,6 +294,7 @@ void revealMap() {
         util::notify("Map revealed: open the pause map");
         g_revealing = false;
     });
+    if (!queued) g_revealing = false;  // 0.15.7: the queue was full: it can be tried again
 }
 
 // ---- time & weather ----

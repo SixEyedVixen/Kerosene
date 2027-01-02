@@ -12,6 +12,7 @@
 // page (Search All), and kept from everything else while open (the game window's key messages too); rows named by where
 // they are (RowRef, each page's chain of links) for Favorites and Search All; / and = as the menu's keys.
 #include "kerosene.h"
+#include "vhx.h"
 #include "tap_rescue.h"
 #include "kept_keys.h"
 #include "window_chain.h"
@@ -2144,6 +2145,13 @@ const int kAutoMandy[] = {VK_F2, VK_SCROLL, VK_END, VK_F11, VK_F12, 0, 0, 0, 0, 
 // Pause is ViceHook's reload in that folder (shadderInsertTick), so Clean Recording has Delete: not while Spooner Mode is on
 // (spooner::ownsKey).
 const int kAutoShadderNative[] = {VK_F4, VK_DELETE, VK_F2, VK_HOME, VK_END, 0, 0, 0, 0, 0, VK_SCROLL, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0};
+// EngineHook (SavageCore/EngineHook, 0.15.7; read in its source and 3.5.1's settings, 2027-01-01): F6 records frame times, F7
+// vehicle camera, F8 lets the mouse go, F9 its performance display, F10 its settings, F11 full screen, F12 screenshots, [ and ]
+// mouse speed. The player can change them in its launcher. So Tequila's keys fit: none of them is one of these, or Spooner's own.
+const int kAutoEngineHook[] = {VK_F4, VK_SCROLL, VK_F2, VK_HOME, VK_END, 0, 0, 0, 0, 0, VK_PAUSE, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0};
+// CNF 2.0 (0.15.7; its README.txt, and played, 2027-01-01): a new program, cnf.exe, not the larp.exe of before. F10 shows its
+// performance overlay (Shift+F10 another preset), F11 its options (RB+Up on a pad); both can be changed there. VIctory's keys but Noclip.
+const int kAutoCnf[] = {VK_F7, VK_F8, VK_F9, VK_HOME, VK_F5, 0, 0, 0, 0, 0, VK_F6, 0, 0, 0, VK_OEM_PLUS, VK_OEM_PERIOD, VK_OEM_COMMA, 0};
 // Teleport to Waypoint, Undo Last Teleport, Auto Drive (0.11.0, akarakalp's #92 and #94), Vehicle Jump (0.11.0,
 // Gamen0ut's #72: its F3 under larp is larp's clean recording key now, and larp has no F key left) and Restore Original
 // Character (0.11.0, issue #41) and Take Screenshot (0.15.0, #305) have no automatic key (0 above) on any layer (Spooner Mode, 0.12.0, Kyuhl's #106, has one:
@@ -2159,7 +2167,8 @@ static_assert(std::size(kHotkeyLabels) == size_t(Hotkey::Count) && std::size(kHo
                   std::size(kAutoSuspect) == size_t(Hotkey::Count) && std::size(kAutoSuspectNative) == size_t(Hotkey::Count) &&
                   std::size(kAutoLeila) == size_t(Hotkey::Count) && std::size(kAutoMandy) == size_t(Hotkey::Count) &&
                   std::size(kAutoBogdyDeluxe) == size_t(Hotkey::Count) && std::size(kAutoShadderNative) == size_t(Hotkey::Count) &&
-                  std::size(kAutoTequila) == size_t(Hotkey::Count),
+                  std::size(kAutoTequila) == size_t(Hotkey::Count) && std::size(kAutoEngineHook) == size_t(Hotkey::Count) &&
+                  std::size(kAutoCnf) == size_t(Hotkey::Count),
               "every hotkey table has one entry per ui::Hotkey");
 static_assert(size_t(Hotkey::Count) <= sizeof(Settings::keys) / sizeof(int), "Settings::keys holds every hotkey");
 // Where an automatic hotkey goes when its key is taken (by a key you picked for another hotkey): the first free one.
@@ -2309,6 +2318,9 @@ Layer layer() {
         // 0.15.5: Suspect's engines (suspect-native.exe, suspect-classic.exe, before 3.0.0 victory-suspect*.exe) and Leila.
         if (_wcsnicmp(name, L"suspect", 7) == 0 || _wcsnicmp(name, L"victory-suspect", 15) == 0) return Layer::Suspect;
         if (_wcsnicmp(name, L"leila", 5) == 0) return Layer::Leila;
+        // 0.15.7: EngineHook's launcher and its game are the same program (the game is "enginehook.exe play").
+        if (_wcsnicmp(name, L"enginehook", 10) == 0) return Layer::EngineHook;
+        if (_wcsnicmp(name, L"cnf", 3) == 0) return Layer::Cnf;  // CNF 2.0 (0.15.7)
         // 0.15.5: forks of larp with its keys, and Mandy (keys of its own below). clancy-larp's native engine is darner's, keys too.
         if (_wcsnicmp(name, L"clancy", 6) == 0) return inNativeFolder(folder) ? Layer::Darner : Layer::Larp;
         for (const wchar_t* fork : {L"leonida", L"vcrr", L"kestrel-next", L"revive-runtime"})
@@ -2403,6 +2415,8 @@ const char* layerName() {
         case Layer::DarlingLucia: return "DarlingLucia";
         case Layer::Suspect: return underSuspectNative() ? "Suspect Native" : "Suspect Classic";
         case Layer::Leila: return "Leila";
+        case Layer::EngineHook: return "EngineHook";
+        case Layer::Cnf: return "CNF 2.0";
         default: return "VIctory";
     }
 }
@@ -2517,6 +2531,23 @@ bool reservedKey(int vk, std::string* who) {
                 return true;
             }
     }
+    if (layer() == Layer::Cnf && (vk == VK_F10 || vk == VK_F11)) {  // 0.15.7
+        if (who) *who = vk == VK_F10 ? "CNF's performance overlay" : "CNF's options menu";
+        return true;
+    }
+    if (layer() == Layer::EngineHook) {  // 0.15.7
+        static const Taken kEngineHook[] = {
+            {VK_F6, "EngineHook's frame time recording"}, {VK_F7, "EngineHook's vehicle camera"},
+            {VK_F8, "EngineHook's mouse release"}, {VK_F9, "EngineHook's performance display"},
+            {VK_F10, "EngineHook's settings menu"}, {VK_F11, "EngineHook's full screen"},
+            {VK_F12, "EngineHook's screenshot"}, {VK_OEM_4, "EngineHook's mouse speed"},
+            {VK_OEM_6, "EngineHook's mouse speed"}, {0, nullptr}};
+        for (const Taken* t = kEngineHook; t->vk; ++t)
+            if (t->vk == vk) {
+                if (who) *who = t->who;
+                return true;
+            }
+    }
     if (layer() == Layer::Larp) {
         static const Taken kLarp[] = {
             {VK_F2, "the mouse release in GIMZZY's larp"}, {VK_F5, "larp's force on-foot toggle"},
@@ -2615,6 +2646,8 @@ int autoHotkey(Hotkey h) {
         case Layer::DarlingLucia: return kAutoLucia[int(h)];
         case Layer::Suspect: return (underSuspectNative() ? kAutoSuspectNative : kAutoSuspect)[int(h)];
         case Layer::Leila: return kAutoLeila[int(h)];
+        case Layer::EngineHook: return kAutoEngineHook[int(h)];
+        case Layer::Cnf: return kAutoCnf[int(h)];
         default: return kAutoVictory[int(h)];
     }
 }
@@ -3018,6 +3051,19 @@ static void captureTick(double now) {
 }
 
 bool keyDown(int vk) { return vk > 0 && vk < 256 && g_down[vk]; }
+// 0.15.7: and Windows agrees (ViceHook 0.32's keyIsDown, which also knows a key that's kept from the game). Under VISE ViceHook.dll is a bridge.
+bool keyHeld(int vk) {
+    if (!keyDown(vk)) return false;
+#if defined(_WIN32) && defined(_MSC_VER)
+    using Fn = BOOL (*)(int);
+    static const Fn held = [] {
+        HMODULE vh = vhx::viseBridge() ? nullptr : GetModuleHandleW(L"ViceHook.dll");
+        return vh ? reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(vh, "keyIsDown"))) : nullptr;
+    }();
+    if (held) return held(vk) != FALSE;
+#endif
+    return true;
+}
 bool padReading(util::Pad* out) { *out = g_padRaw; return g_padRawAny; }
 int padBitsNow() { return g_padNow; }
 int padBitsPrev() { return g_padPrev; }
@@ -3335,7 +3381,8 @@ static HWND overlayWindow(double now) {
 static void overlayWatch(double now, bool open) {
     static double s_hiddenSince = 0;
     static bool s_logged = false;
-    if (!open) { s_hiddenSince = 0; s_logged = false; return; }
+    // VISE's bridge draws on the game's HUD without a separate ViceHookOverlay window (#639).
+    if (!open || vhx::viseBridge()) { s_hiddenSince = 0; s_logged = false; return; }
     HWND fg = GetForegroundWindow();
     DWORD pid = 0;
     if (fg) GetWindowThreadProcessId(fg, &pid);

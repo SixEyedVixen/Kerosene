@@ -272,10 +272,7 @@ namespace screen {
 bool project(Vec3 w, float* x, float* y) { return game::worldToScreen(toVector3(w), x, y); }
 Vec3 cameraPosition() { return toVec3(CAM::GET_FINAL_RENDERED_CAM_COORD()); }
 Vec3 gameplayCameraPosition() { return toVec3(CAM::GET_GAMEPLAY_CAM_COORD()); }
-float cameraYaw() {
-    const Vector3 r = CAM::GET_FINAL_RENDERED_CAM_ROT(2);
-    return game::rotIsDegrees() ? r.z * 0.01745329252f : r.z;  // the units game.cpp learns in game
-}
+float cameraYaw() { return CAM::GET_FINAL_RENDERED_CAM_ROT(2).z; }
 }  // namespace screen
 
 // ---- entity ----------------------------------------------------------------------------------

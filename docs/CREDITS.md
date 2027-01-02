@@ -21,20 +21,23 @@ each one is in.
   on, switching it and taking it off whole; #486 and #492 in 0.15.5, the sound hooks' memory freed only once the game's threads are
   out of it, and no part calls on a vehicle that can't hold parts, both found by reading the code and measured or simulated;
   in 0.15.5 also #490, saved vehicles back with every part, #494, children always keep their clothes, #495, Add All for one kind of clothing,
-  #523, Match PC Clock, Faster Clock and Random Weather, and #536, Pause Mission Timers;
+  #523, Match PC Clock, Faster Clock and Random Weather, and #536, Pause Mission Timers; #491 in 0.15.7, the old copy of Kerosene gone right after a reload;
   #476, the simulator's repairs those checks were run with),
-  [A6uh](https://github.com/A6uh) (#533 and #548 in 0.15.5: the B that closes the menu, and pad combos kept from the game on native layers; #591, the Linux build that didn't link),
+  [A6uh](https://github.com/A6uh) (#533 and #548 in 0.15.5: the B that closes the menu, and pad combos kept from the game on native layers; #591, the Linux build that didn't link; #658 in 0.15.7, the camera's angles always in radians, so Noclip,
+  Freecam and Spooner Mode can't go the wrong way),
+  [krsy](https://github.com/krsy) (#663 in 0.15.7, Pause Mission Timers with VISE, played there),
+  [RageMC](https://github.com/RageMC) (#180, one of the two who found why Body Shape stopped after a plugin reload, fixed in 0.15.7),
   [molotovah](https://github.com/molotovah) (#625 in 0.15.5, Suspect Classic's own F11 and End, and hotkeys on Spooner Mode's keys, played on Suspect),
   [DineshSolanki](https://github.com/DineshSolanki) (#575 in 0.15.5, Customize Weapons finding the gun you hold),
   [timorjay](https://github.com/timorjay) (#577 in 0.15.5, hiding the startup notification, in Chinese too),
   [sadlynotbased](https://github.com/sadlynotbased) (#444 in 0.15.5, the saved character looks read from memory that was already freed),
   [Infiexe](https://github.com/Infiexe) (#551 in 0.15.5: the crash after about a thousand pieces of clothing, with where the game keeps them and how to let them go, the crash on
-  a 65th piece on one person, found in game, and Put Clothes Back leaving some off),
+  a 65th piece on one person, found in game, and Put Clothes Back leaving some off; #457, the other who found why Body Shape stopped after a plugin reload, fixed in 0.15.7),
   [UnexpectedRobot](https://github.com/UnexpectedRobot) (#558 in 0.15.5: the menu's key presses kept from the game's window in native builds, the cause and the
   way to do it; written anew, for the keyboard only), with [DarthPotato](https://github.com/DarthPotato)'s finding on Anachronic that VISE needs those presses,
   [vulcan-raven](https://github.com/vulcan-raven) (#646 in 0.15.6, Mod Shop Anywhere on Tequila 1.0: where the game keeps its short-lived script objects, with the test, played on Tequila),
   [Ruslik31](https://github.com/Ruslik31) (#614 and #616 in 0.15.6, the crash with KERO Radio on VISE: the station added again and again, with the logs, the fix and its test),
-  [3150214587](https://github.com/3150214587) (#610 in 0.15.6, Search All and the Turkish İ, I, ı and i, with the test),
+  [3150214587](https://github.com/3150214587) (#610 in 0.15.6, Search All and the Turkish İ, I, ı and i, with the test; #681 in 0.15.7, no false overlay warning in the log on VISE; #666, which vehicles have the tire grip that Full Upgrade put on every car),
   [chendaleiQ](https://github.com/chendaleiQ) (#181, Auto Drive along the GPS route: reading the route, which 0.15.5 slows down for bends with; the recovery when the route doesn't
   take the car closer, and the drive loop's checks after backing out and on a style change),
   [xuanwoa](https://github.com/xuanwoa) (#15, the translation system and Chinese),
@@ -121,7 +124,11 @@ each one is in.
   (#49, #23: larp keys, Vehicle Mods), [lemonteaau](https://github.com/lemonteaau) (#16, No Ragdoll; #103, Favorites' All Switches On / Off),
   [dschmidt10](https://github.com/dschmidt10) (#26, Character Looks), [nvianin](https://github.com/nvianin) (#1, wardrobe
   for any ped), [arcalone](https://github.com/arcalone) (#13, Take Off Everything).
-- Reports and ideas: [king-linxi](https://github.com/king-linxi) (#17, the Item Spawner, collectibles and unique weapon
+- Reports and ideas: [MaRCoilBRaZ](https://github.com/MaRCoilBRaZ) (#686, Auto Drive's false crashes, with every case from the log),
+  [CalegarisFotoeFilme](https://github.com/CalegarisFotoeFilme) (#665, the tire grip from Full Upgrade),
+  [ArmaObie](https://github.com/ArmaObie) (#655, Wyman's task that can't go on when you own all clothes already),
+  [SardinasA](https://github.com/SardinasA) (#639, the false overlay warning with VISE),
+  [king-linxi](https://github.com/king-linxi) (#17, the Item Spawner, collectibles and unique weapon
   variants; on Discord 3060ti), [Lenny4250gh](https://github.com/Lenny4250gh) (#147, a search bar: Search All),
   [wy2503240700-source](https://github.com/wy2503240700-source) (#195, No Spread and GTA V-style gunplay) and
   [sshihabb007](https://github.com/sshihabb007) (#214, No Recoil), HassanHitman88 (Discord: weapon attachments and
@@ -139,7 +146,7 @@ each one is in.
   why Cash & Bank locked next to WardrobeStudio),
   [XIYBHK](https://github.com/XIYBHK) (#332, keyboard and pad kept from the game after typing: the simulator test and a diagnostic build
   that found it),
-  [esurfing-BYG](https://github.com/esurfing-BYG) (#432, how a given gun stays in the weapon locker, tried in game),
+  [esurfing-BYG](https://github.com/esurfing-BYG) (#432, how a given gun stays in the weapon locker, tried in game, and why Noclip went the wrong way, fixed in 0.15.7),
   [xiaochen2025y-cyber](https://github.com/xiaochen2025y-cyber) (#454 in 0.15.5, the emptied inventory after a checkpoint retry, with the log that led to it, and that it also happens without a retry),
   [Kaidan-29](https://github.com/Kaidan-29) (#317, saved outfits' Extra Pieces after a restart, with logs; #546, outfits that forgot tucked in and rolled up),
   [gabbeaudin017](https://github.com/gabbeaudin017) (#215, Infinite Consumables), [Runixzan](https://github.com/Runixzan)
@@ -148,7 +155,7 @@ each one is in.
   [Deptrai154](https://github.com/Deptrai154) (#306, NPC clothes coming out dark, with a log and picture),
   [yace0](https://github.com/yace0) (#265, the Vodka launcher's greyed-out switch),
   [xrnrvn](https://github.com/xrnrvn) and [SanderH89](https://github.com/SanderH89) (#335, the menu missing quick
-  presses: the log with the scripts' frames a second, and the last version that felt right),
+  presses: the log with the scripts' frames a second, and the last version that felt right; SanderH89 also #667, story missions that can't go on when you own all clothes, warned about since 0.15.7),
   [Reversitory](https://github.com/Reversitory) (#386 in 0.14.5, an Xbox pad pressing A twice and skipping rows when
   the frame rate drops, with the log lines of the 0 to 16 ms taps that gave it away),
   [MOMON128](https://github.com/MOMON128) (#384 in 0.14.5, Auto Repair doing nothing with Indestructible on: the log
@@ -185,7 +192,7 @@ each one is in.
   [Runixzan](https://github.com/Runixzan) (#572, Auto Drive driving into the car in front) and [ezioeen1900](https://github.com/ezioeen1900) (what the log of #351 shows), in 0.15.5,
   [willbasic](https://github.com/willbasic) (#250, adding clothes by kind), [t0et0e](https://github.com/t0et0e) (#569, the game's time following the PC's),
   [Screamir](https://github.com/Screamir) (#573, hiding the ready message) and [RoseYerka](https://github.com/RoseYerka) (#566, the drivetrain's shift buttons on darner), in 0.15.5,
-  [IAmZT90](https://github.com/IAmZT90) (#475, Coroq), [Randomx6hype](https://github.com/Randomx6hype) (#568) and [SHambles1](https://github.com/SHambles1) (#588): clancy-larp, in 0.15.5,
+  [IAmZT90](https://github.com/IAmZT90) (#475, Coroq), [Randomx6hype](https://github.com/Randomx6hype) (#568) and [SHambles1](https://github.com/SHambles1) (#588): clancy-larp, in 0.15.5, [mokkamokacaffe](https://github.com/mokkamokacaffe) (#685): CNF 2.0, in 0.15.7,
   [abdelrahmanfv-dotcom](https://github.com/abdelrahmanfv-dotcom) (#471, tattoos all marked as worn) and [yk730166-create](https://github.com/yk730166-create) (#624, the arrow keys in Vodka Continued 1.1.4), in 0.15.5,
   [IAmZT90](https://github.com/IAmZT90) (#644, the weather that changed back, with a log and a video), [jonaaa20](https://github.com/jonaaa20) (#638, Mod Shop Anywhere on Tequila 1.0, with a log) and
   [tw1st31337](https://github.com/tw1st31337) (#637, the same on Coroq, whose log showed two copies of Kerosene), [RadicalInquisitor](https://github.com/RadicalInquisitor) (#617, health and stamina worn out by the training locks, with the cause

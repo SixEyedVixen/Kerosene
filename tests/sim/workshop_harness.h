@@ -28,5 +28,6 @@ struct WsHarness {
     std::function<uint64_t()> playerId, playerModel;
     std::function<void(bool)> playerDead;  // the player dead (or alive again)
     std::function<void(int)> wanted;       // the wanted level now
+    std::function<unsigned char*()> image;  // blocklist_test.cpp (0.15.7): a stand-in for the game's image, for its mission flag
 };
 bool workshopTest(int phase, WsHarness& h);  // workshop_test.cpp; false: no fixture

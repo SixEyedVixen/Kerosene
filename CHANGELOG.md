@@ -5,6 +5,65 @@ Kerosene was called Vice VI up to 0.4.2-alpha; entries before 0.5.0 use the old 
 Versions follow MAJOR.MINOR.PATCH with a tag while in development (`-alpha`, `-beta`). The version lives in
 `src/version.h`; bump it and add an entry here for every build you hand out.
 
+## 0.15.7-alpha (2027-01-01)
+
+**Extra protection for your mods folder, EngineHook and CNF 2.0 support, and fixes for Noclip, Auto Drive, Body Shape and Full Upgrade.**
+
+<!-- highlights: Extra protection: Block Known Bad Files keeps files known to be bad out of your mods folder. Nothing is deleted, and nothing about you is sent | Works on two more launchers: EngineHook (either zip, menu on F4) and CNF 2.0 (larp zip, menu on F7) | Noclip stops when you let go, and Noclip and Freecam go where you look (A6uh, #658) | Auto Drive no longer crawls after it brakes hard (#686, #572) | Full Upgrade picks only tire grips made for your vehicle (#665; 3150214587, #666) | Body Shape keeps working after a plugin reload (RageMC, #180; Infiexe, #457) | Pause Mission Timers works with VISE (krsy, #663; #661) | Add All to Wardrobe reminds you to save first (#667, #655) -->
+
+Thanks to [A6uh](https://github.com/A6uh), [krsy](https://github.com/krsy), [maqrashi](https://github.com/maqrashi), [3150214587](https://github.com/3150214587), [RageMC](https://github.com/RageMC) and [Infiexe](https://github.com/Infiexe) for their work on these fixes, and to everyone who sent a report.
+
+### Added
+
+- **Extra protection for your mods folder** (*Settings > Advanced > Block Known Bad Files*, on by default): files known to be bad are kept out, at the start and while you play. They're
+  moved to `Kerosene\quarantine\`, never deleted, and **Blocked Files** shows what was moved and why. If one was confirmed malware, a page tells you what to do. The Workshop checks its
+  downloads the same way.
+  The signed list comes from kerosene.gg at the start and every 3 hours, also with the Workshop off, and is compared on your PC: nothing about you or your files is sent. It isn't a virus
+  scanner: it knows only files that are on the list, and one that was there before you started the game may have run once. You can switch it off there.
+- **EngineHook is supported**, with either zip. The menu is on **F4**, and Kerosene's hotkeys keep off EngineHook's own. After a crash EngineHook keeps all mods off until you turn them on
+  again on its Mods page.
+- **CNF 2.0 is supported** (`cnf.exe`; [#685](https://github.com/ACDevkit/Kerosene/issues/685)), with the larp zip. The menu is on **F7**. Each CNF build is a new folder, so install again after a new one. ViceHook makes no copies of your saves
+  there, so keep one yourself.
+- **`SECURITY.md`**: how to check your download, what Kerosene connects to, and how to report a problem privately.
+
+### Fixed
+
+- **Noclip stops when you let go**, and no longer keeps going up by itself.
+- **Noclip, Freecam and Spooner Mode go where you look**, every time you play ([#658](https://github.com/ACDevkit/Kerosene/pull/658) by [A6uh](https://github.com/A6uh); [#432](https://github.com/ACDevkit/Kerosene/issues/432)).
+- **Auto Drive no longer crawls after it brakes hard**: it took its own braking for a crash ([#686](https://github.com/ACDevkit/Kerosene/issues/686), [#572](https://github.com/ACDevkit/Kerosene/issues/572)).
+- **Full Upgrade picks only tire grips made for your vehicle** ([#665](https://github.com/ACDevkit/Kerosene/issues/665); found by [3150214587](https://github.com/3150214587), [#666](https://github.com/ACDevkit/Kerosene/pull/666)). If your car slides since an earlier Full Upgrade, choose the upgrade or
+  Stock again in Mod Shop Anywhere.
+- **Body Shape keeps working after a plugin reload** (found by [RageMC](https://github.com/RageMC), [#180](https://github.com/ACDevkit/Kerosene/pull/180), and [Infiexe](https://github.com/Infiexe), [#457](https://github.com/ACDevkit/Kerosene/pull/457)).
+- **Pause Mission Timers works with VISE** ([#663](https://github.com/ACDevkit/Kerosene/pull/663) by [krsy](https://github.com/krsy); [#661](https://github.com/ACDevkit/Kerosene/issues/661)).
+- **The installers know where ReVIve, vcrr, Coroq and Tequila keep their mods now**, and on Linux Nerr 7 and bandaid 0.0.4.
+- **Your saved outfits are kept** when another program has their file open.
+- **A plugin reload is clean after Vehicle Pictures**: the old copy leaves right away ([#491](https://github.com/ACDevkit/Kerosene/pull/491) by [maqrashi](https://github.com/maqrashi)).
+- **No false overlay warning in the log with VISE** ([#681](https://github.com/ACDevkit/Kerosene/pull/681) by [3150214587](https://github.com/3150214587); [#639](https://github.com/ACDevkit/Kerosene/issues/639)).
+- **Reveal Map** can be tried again when Kerosene was busy.
+
+### Changed
+
+- **ViceHook 0.40.1 in both zips** (0.15.6 had 0.38.1). [It supports EngineHook and CNF 2.0](https://github.com/0x000NULL/vicehook/releases/tag/v0.40.1), and mods run in every frame in the city.
+- **Add All to Wardrobe reminds you to save first** ([#667](https://github.com/ACDevkit/Kerosene/issues/667), [#655](https://github.com/ACDevkit/Kerosene/issues/655)): some story missions have you buy clothes, and can't go on when you own them all.
+
+### Developer notes
+
+- `src/blocklist.cpp`, `src/blocklist_menu.cpp`; the list's format and the design are in `docs/WORKSHOP.md`. `net::Request` has a limit for the whole request and can be ended from
+  another thread. Without internet everything works as before: tested with no network, no such name, refused, silent, slow and lying servers, on Windows and under Wine.
+- EngineHook is `ui::Layer::EngineHook`, by its program's name. Its launcher and its game are both `enginehook.exe`; only `enginehook.exe play` counts as the game. It needs
+  ViceHook 0.40.1 or newer ([vicehook #131](https://github.com/0x000NULL/vicehook/pull/131)): with an older one the game closes at the start. `tests/hotkey_tables_test.py` checks every launcher's automatic keys against
+  the keys it keeps for itself.
+- CNF 2.0 is `ui::Layer::Cnf`, by its program's name, and counts as the larp zip for the Workshop.
+- **Built with ViceHook 0.40.1's SDK.**
+- The simulator compiles again: its stand-in for windows.h lacked calls the source uses by now.
+- **Played in game:** EngineHook 3.5.1 (the menu, Noclip, the Detached Freecam, Auto Drive, Full Upgrade, Body Shape, Add All's reminder, and Block Known Bad Files' switch and its work without
+  internet) and CNF 2.0, build ee424ca0e9 (the menu and Noclip). Pause Mission Timers was played by krsy. Moving a file and the other fixes were tested outside the game only.
+- Automatic hotkeys on EngineHook: menu F4, Clean Recording Scroll Lock, Ghost Observer F2, Noclip Home, First Person End, Spooner Mode Pause; it keeps F6 to F12, [ and ]. On CNF 2.0: menu F7, Clean
+  Recording F8, Ghost Observer F9, Noclip Home, First Person F5, Spooner Mode F6; it keeps F10 and F11.
+- A file is told by its exact content, never by its name. One that was there when the game started may have run once before it's moved.
+- The camera's angles are always radians now, so the Camera Rotation Units row in Diagnostics is gone. Export Diagnostic Log has a part on known bad files.
+- Jrjy3's launcher, also called ReVIve, isn't the supported one: the installer says so.
+
 ## 0.15.6-alpha (2026-12-30)
 
 **Mod Shop Anywhere opens on Tequila 1.0, and with a second Kerosene in the game, without the big FPS drop. The weather you pick stays on launchers

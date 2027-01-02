@@ -7,9 +7,8 @@
 // script gets a clock that stands still, goes on, or catches up (script_clock.h). The world, people, physics and the script
 // engine's own waits go on.
 //
-// Only the game's own scripts get that clock: they're run by the game, so they ask from inside its image. ViceHook calls
-// natives from its own DLL, so Kerosene (Grip, Brake Power, the drivetrain), its addons and other plugins have the game's
-// time as ever.
+// Only the game's own scripts get that clock. They ask from the game's image or through VISE's script tracer (see
+// scriptAsk). Kerosene (Grip, Brake Power, the drivetrain), its addons and other plugins keep the game's time.
 //
 //  - On: the scripts' clock stands still, and whatever a script times waits with it. That can't stay so for good: it goes
 //    off by itself when the mission is over, after 10 minutes without a mission and after 30 in any case, and it isn't
@@ -30,6 +29,7 @@
 
 #if defined(_WIN32) && defined(_MSC_VER)
 #include <intrin.h>
+#include <psapi.h>
 #endif
 
 extern HMODULE g_module;  // main.cpp
@@ -84,9 +84,32 @@ void answer(int i, void* context, bool script) {
 }
 #if defined(_WIN32) && defined(_MSC_VER)
 uintptr_t image() { return reinterpret_cast<uintptr_t>(getGameBase()); }
-bool inGame(const void* caller) { return reinterpret_cast<uintptr_t>(caller) - image() < kImageSize; }
-void onTimer(void* context) { answer(0, context, inGame(_ReturnAddress())); }
-void onPlain(void* context) { answer(1, context, inGame(_ReturnAddress())); }
+const MODULEINFO& viseCore() {
+    static const MODULEINFO info = [] {
+        MODULEINFO m{};
+        if (vhx::viseBridge()) {
+            HMODULE core = GetModuleHandleW(L"vise_core.dll");
+            if (core && GetModuleInformation(GetCurrentProcess(), core, &m, sizeof m)) return m;
+        }
+        return MODULEINFO{};
+    }();
+    return info;
+}
+bool scriptAsk(const void* caller, const void* context) {
+    const uintptr_t at = reinterpret_cast<uintptr_t>(caller);
+    if (at - image() < kImageSize) return true;
+    const MODULEINFO& core = viseCore();
+    if (at - reinterpret_cast<uintptr_t>(core.lpBaseOfDll) >= core.SizeOfImage) return false;
+
+    // VISE's trace_script_call forwards the interpreter's context. For these two zero-argument natives the result
+    // goes in the same slot as the arguments. VISE's live_gta6_native_trampoline uses separate buffers for plugins,
+    // including our own clock samples in tick(). Both paths can have a return address in vise_core.dll.
+    const auto* c = static_cast<const uint8_t*>(context);
+    return *reinterpret_cast<const int32_t*>(c + 16) == 0 &&
+           *reinterpret_cast<uint64_t* const*>(c) == *reinterpret_cast<uint64_t* const*>(c + 8);
+}
+void onTimer(void* context) { answer(0, context, scriptAsk(_ReturnAddress(), context)); }
+void onPlain(void* context) { answer(1, context, scriptAsk(_ReturnAddress(), context)); }
 bool missionRuns() { return *reinterpret_cast<const volatile uint8_t*>(image() + kMissionFlag) != 0; }
 #else
 uintptr_t image() { return 0; }
@@ -117,6 +140,9 @@ void takeOut() {
 bool putIn() {
     const vhx::Calls& vh = vhx::calls();
     if (!vh.hookInstall || !vh.hookRemove) return false;
+#if defined(_WIN32) && defined(_MSC_VER)
+    viseCore();  // resolve the module before either hook can run on a script thread
+#endif
     g_rule = &g_first;
     g_watch = scriptclock::Watch();  // the last pause can have ended without a turn (off, at once)
     for (Clock& k : g_clocks) {

@@ -228,7 +228,7 @@ inline LONG CompareFileTime(const FILETIME* a, const FILETIME* b) { return a->dw
 typedef void* HANDLE;
 BOOL ReadProcessMemory(HANDLE, const void*, void*, size_t, size_t*);  // the simulated GPS route (sim.cpp)
 #define INVALID_HANDLE_VALUE ((HANDLE)(intptr_t)-1)
-struct WIN32_FIND_DATAW { DWORD dwFileAttributes; wchar_t cFileName[260]; };
+struct WIN32_FIND_DATAW { DWORD dwFileAttributes; wchar_t cFileName[260]; DWORD nFileSizeHigh = 0, nFileSizeLow = 0; FILETIME ftLastWriteTime; };
 // 0.13.5: a real search ("dir\\*.ini", "dir\\*"), so theme files (Kerosene\\themes, an addon's, the Workshop's) are found.
 struct SimFind { std::vector<std::string> names; std::string dir; size_t next = 0; };
 inline bool simFindNext(SimFind* f, WIN32_FIND_DATAW* d) {
@@ -238,7 +238,11 @@ inline bool simFindNext(SimFind* f, WIN32_FIND_DATAW* d) {
     for (; i < n.size() && i < 259; ++i) d->cFileName[i] = (unsigned char)n[i];
     d->cFileName[i] = 0;
     struct stat st;
-    d->dwFileAttributes = stat((f->dir + n).c_str(), &st) == 0 && S_ISDIR(st.st_mode) ? FILE_ATTRIBUTE_DIRECTORY : 0;
+    const bool there = stat((f->dir + n).c_str(), &st) == 0;
+    d->dwFileAttributes = there && S_ISDIR(st.st_mode) ? FILE_ATTRIBUTE_DIRECTORY : 0;
+    d->nFileSizeHigh = there ? DWORD(uint64_t(st.st_size) >> 32) : 0;
+    d->nFileSizeLow = there ? DWORD(st.st_size) : 0;
+    d->ftLastWriteTime.dwLowDateTime = there ? DWORD(st.st_mtime) : 0;
     return true;
 }
 inline HANDLE FindFirstFileW(const wchar_t* pattern, WIN32_FIND_DATAW* d) {
@@ -312,3 +316,57 @@ inline LONG RegSetValueExA(HKEY, const char* name, DWORD, DWORD, const BYTE* dat
     return ERROR_SUCCESS;
 }
 inline LONG RegCloseKey(HKEY) { return ERROR_SUCCESS; }
+
+// What the screenshots, KERO Radio's songs, addon files, undo and Match PC Clock ask for (0.15.5). One thread here: a
+// background thread doesn't start (CreateThread says no), which every caller has to live with anyway.
+#include <ctime>
+#include <strings.h>
+typedef const wchar_t* LPCWSTR;
+typedef DWORD (*LPTHREAD_START_ROUTINE)(void*);
+#define __except(x) catch (...)  // libstdc++ has __try
+#define sscanf_s sscanf          // only where it reads numbers
+#define GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT 2
+#define GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS 4
+#define STACK_SIZE_PARAM_IS_A_RESERVATION 0x10000
+#define GENERIC_READ 0x80000000
+#define FILE_READ_ATTRIBUTES 0x80
+#define FILE_SHARE_READ 1
+#define FILE_SHARE_WRITE 2
+#define FILE_SHARE_DELETE 4
+#define OPEN_EXISTING 3
+#define FILE_FLAG_BACKUP_SEMANTICS 0x02000000
+struct SYSTEMTIME { WORD wYear, wMonth, wDayOfWeek, wDay, wHour, wMinute, wSecond, wMilliseconds; };
+inline void GetLocalTime(SYSTEMTIME* t) {
+    const time_t now = time(nullptr);
+    struct tm l; localtime_r(&now, &l);
+    *t = {WORD(l.tm_year + 1900), WORD(l.tm_mon + 1), WORD(l.tm_wday), WORD(l.tm_mday), WORD(l.tm_hour), WORD(l.tm_min), WORD(l.tm_sec), 0};
+}
+inline uint64_t GetTickCount64() { return uint64_t(g_simTime * 1000); }
+inline DWORD GetCurrentThreadId() { return 1; }
+inline void Sleep(DWORD) {}
+inline SHORT GetAsyncKeyState(int) { return 0; }
+inline BOOL GetModuleHandleExW(DWORD, LPCWSTR, HMODULE* m) { *m = (HMODULE)0x7777; return 1; }
+inline BOOL FreeLibrary(HMODULE) { return 1; }
+inline void FreeLibraryAndExitThread(HMODULE, DWORD) {}
+inline HANDLE CreateThread(void*, size_t, LPTHREAD_START_ROUTINE, void*, DWORD, DWORD*) { return nullptr; }
+inline int _wcsicmp(const wchar_t* a, const wchar_t* b) { return _wcsnicmp(a, b, size_t(-1)); }
+inline int _strnicmp(const char* a, const char* b, size_t n) { return strncasecmp(a, b, n); }
+// A file handle is only the path it was opened by: enough for where a path really leads.
+struct BY_HANDLE_FILE_INFORMATION { DWORD dwFileAttributes; };
+inline HANDLE CreateFileW(LPCWSTR p, DWORD, DWORD, void*, DWORD, DWORD, HANDLE) {
+    char real[4096];
+    return realpath(simPath(p).c_str(), real) ? (HANDLE) new std::string(real) : INVALID_HANDLE_VALUE;
+}
+inline BOOL GetFileInformationByHandle(HANDLE h, BY_HANDLE_FILE_INFORMATION* i) {
+    struct stat st;
+    if (stat(((std::string*)h)->c_str(), &st) != 0) return 0;
+    i->dwFileAttributes = S_ISDIR(st.st_mode) ? FILE_ATTRIBUTE_DIRECTORY : 0;
+    return 1;
+}
+inline DWORD GetFinalPathNameByHandleW(HANDLE h, wchar_t* out, DWORD n, DWORD) {
+    const std::string& s = *(std::string*)h;
+    if (s.size() >= n) return DWORD(s.size() + 1);
+    for (size_t i = 0; i <= s.size(); ++i) out[i] = s[i] == '/' ? L'\\' : (wchar_t)(unsigned char)s[i];
+    return DWORD(s.size());
+}
+inline BOOL CloseHandle(HANDLE h) { delete (std::string*)h; return 1; }

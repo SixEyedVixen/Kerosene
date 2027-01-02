@@ -67,7 +67,12 @@ int main() {
 
     check(nextSpeed(25, 9, 25, 0.75f) == 9 && nextSpeed(9, 25, 25, 0.75f) == 9.75f && nextSpeed(24.8f, kNoLimit, 25, 0.75f) == 25 &&
           nextSpeed(25, kNoLimit, 20, 0.75f) == 20, "slower at once, faster step by step, never over yours");
-    check(crashed(20, 12) && !crashed(20, 17) && !crashed(3, 0), "a hit, not braking");
+    check(crashed(20, 12, 0.25) && !crashed(20, 17, 0.25) && !crashed(3, 0, 0.25), "a hit, not braking");
+    // #686's log: km/h before and after, a check apart
+    check(!crashed(148 / 3.6f, 129 / 3.6f, 0.26) && !crashed(127 / 3.6f, 105 / 3.6f, 0.25) && !crashed(91 / 3.6f, 71 / 3.6f, 0.27),
+          "the driver's hardest braking is no hit");
+    check(!crashed(60, 49, 0.45) && crashed(87 / 3.6f, 28 / 3.6f, 0.26), "nor in a check that came late; its real hits are");
+    check(!crashed(20, 17, 0.01), "two checks close together");
     {
         const Push how{6.5f, 4.f};
         auto one = [&](Pt at, Pt vel, float speed) { return traffic({0, 0}, north, speed, {{at, vel}}, how).limit; };

@@ -30,6 +30,7 @@
 // Kerosene's module, as the update check does; it ends after 5 s idle, or when a plugin reload starts a new copy). It touches no game state and no menu state: each
 // task's result goes back to the UI fiber, which applies it. The simulator runs the tasks in tick(), in order.
 #include "kerosene.h"
+#include "blocklist.h"
 #include "search_text.h"
 #include "version.h"
 #include "workshop_keys.inc"
@@ -113,6 +114,7 @@ bool g_cacheLoaded = false, g_cacheLoading = false;
 struct Record {
     std::string id, type, version, name, source = "workshop", when;
     std::vector<File> files;  // mods-relative paths, backslashes
+    std::vector<std::string> blocked;  // (0.15.7) those of them that were known bad files and were moved away (blocklist.cpp)
     bool autoUpdate = true;
 };
 std::map<std::string, Record> g_installed;
@@ -317,7 +319,10 @@ std::string targetOf(const Item& it, const std::string& path, bool preview = fal
 }
 bool newer(const std::string& a, const std::string& b) { return updates::newer(a, b); }
 // The Kerosene download this game runs: "victory-darner" or "larp" (the website's two zips and its listings' targets).
-const char* myTarget() { return ui::layer() == ui::Layer::Larp || ui::layer() == ui::Layer::Vodka || ui::layer() == ui::Layer::Shadder ? "larp" : "victory-darner"; }
+const char* myTarget() {
+    const ui::Layer l = ui::layer();
+    return l == ui::Layer::Larp || l == ui::Layer::Vodka || l == ui::Layer::Shadder || l == ui::Layer::Cnf ? "larp" : "victory-darner";
+}
 // No targets: made for either. Only a warning: the author may just not have said.
 bool madeForThis(const Item& it) {
     return it.targets.empty() || std::find(it.targets.begin(), it.targets.end(), myTarget()) != it.targets.end();
@@ -431,6 +436,7 @@ bool request(const std::string& rel, net::Request* r) {
 }
 
 // ---- the keys this build trusts (workshop_keys.inc; the simulator: KEROSENE_SIM_WORKSHOP_KEY) --------------------------
+using workshop::signedBy;  // below, for blocklist.cpp too
 std::vector<std::array<uint8_t, 32>> trustedKeys() {
     std::vector<std::array<uint8_t, 32>> out;
     std::array<uint8_t, 32> k;
@@ -442,20 +448,13 @@ std::vector<std::array<uint8_t, 32>> trustedKeys() {
 #endif
     return out;
 }
-bool signedBy(const std::string& index, const std::string& sigText) {
-    std::string s = util::trim(sigText);
-    uint8_t sig[64];
-    if (!wcrypto::unhex(s, sig, 64)) return false;
-    for (const auto& k : trustedKeys())
-        if (wcrypto::ed25519Verify(sig, reinterpret_cast<const uint8_t*>(index.data()), index.size(), k.data())) return true;
-    return false;
-}
 
 // index.json's text to a Catalog: the signature is checked by the caller. log: the items skipped and why.
 bool parseCatalog(const std::string& text, Catalog* out, std::string* err, std::vector<std::string>* log) {
     json::Value v;
     if (!json::parse(text, &v, err)) return false;
-    if (v.type != json::Value::Object || v.n("kerosene_workshop") != 1) return *err = "not a Kerosene Workshop catalog", false;
+    // (0.15.7) The list of bad files has the same key (blocklist.cpp): one can't be passed off as the other.
+    if (v.type != json::Value::Object || v.n("kerosene_workshop") != 1 || v.get("kerosene_blocklist")) return *err = "not a Kerosene Workshop catalog", false;
     Catalog c;
     c.loaded = true;
     c.sequence = uint64_t(std::max(0.0, v.n("sequence")));
@@ -654,6 +653,8 @@ void loadInstalled() {
                 ok = false;
             r.files.push_back(fl);
         }
+        for (const json::Value& b : kv.second.list("blocked"))
+            if (b.type == json::Value::String) r.blocked.push_back(b.str);
         if (!ok) {
             util::log("workshop: installed.json: %s skipped (not as the Workshop writes it)", r.id.c_str());
             continue;
@@ -685,6 +686,11 @@ void saveInstalled() {
             files.arr.push_back(fo);
         }
         o.set("files", files);
+        if (!r.blocked.empty()) {
+            json::Value blocked = json::Value::array();
+            for (const std::string& b : r.blocked) blocked.arr.push_back(json::Value::string(b));
+            o.set("blocked", blocked);
+        }
         items.set(r.id, o);
     }
     root.set("items", items);
@@ -1359,6 +1365,7 @@ void beginRefresh(const Job& job) {
             for (auto& kv : g_installed) {
                 const Record& r = kv.second;
                 if (!hasUpdate(r) || revokedFor(r.id, findItem(r.id)->version)) continue;
+                if (!r.blocked.empty()) continue;  // (0.15.7) a bad file came with it: only when the player asks for it
                 const bool autoOk = g_autoFlags[r.id] && (r.type == "theme" ? g_cfg.autoThemes : g_cfg.autoAddons);
                 if (autoOk) {
                     Job j;
@@ -1442,6 +1449,9 @@ void beginInstall(const Job& job) {
     for (const File& f : plan.item.files) {
         Plan::F pf;
         pf.pkg = f;
+        std::string bad;
+        if (blocklist::blocked(f.sha, &bad))  // (0.15.7)
+            return fail(util::fmt(i18n::tr("%s has a known bad file in it (%s): not installed. %s").c_str(), plan.item.name.c_str(), f.path.c_str(), bad.c_str()));
         pf.target = targetOf(plan.item, f.path, plan.preview);
         if (pf.target.empty()) return fail(util::fmt("%s has a file with nowhere to go (%s)", plan.item.name.c_str(), f.path.c_str()));
         targets.insert(util::lower(pf.target));
@@ -1453,7 +1463,7 @@ void beginInstall(const Job& job) {
             for (const File& o : plan.old.files)  // the same file already in place: not downloaded again
                 if (util::lower(o.path) == util::lower(pf.target)) {
                     pf.oldSha = o.sha;
-                    if (!o.sha.empty() && o.sha == f.sha) pf.fetch = false;
+                    if (!o.sha.empty() && o.sha == f.sha && plan.old.blocked.empty()) pf.fetch = false;  // moved away: fetched again
                 }
             pf.config = plan.item.addon() && configFile(pf.target) && exists(abs);
         }
@@ -1522,6 +1532,11 @@ void beginInstall(const Job& job) {
             }
             if (a.bytes != f.size || wcrypto::hex(a.sha256, 32) != f.sha) {
                 o->err = util::fmt("%s isn't the file the catalog lists (its hash or size differs): nothing was installed", f.path.c_str());
+                rmtree(staging);
+                return;
+            }
+            if (blocklist::blocked(f.sha)) {  // a newer list came while it was downloaded
+                o->err = util::fmt("%s is a known bad file: nothing was installed", f.path.c_str());
                 rmtree(staging);
                 return;
             }
@@ -1965,6 +1980,7 @@ std::string rowState(const std::string& id) {
     if (busyWith(id)) return g_busy && g_current.id == id ? progressText() : i18n::tr("Waiting");
     const Record* r = findRecord(id);
     if (!r) return manualCopy(id) ? i18n::tr("Installed by hand") : std::string();
+    if (!r->blocked.empty()) return i18n::tr("Known bad file moved");
     if (revokedFor(id, r->version)) return i18n::tr("Taken off the Workshop");
     if (hasUpdate(*r)) return i18n::tr("Update");
     if (g_reloadPending.count(id)) return i18n::tr("Reload to start");
@@ -2186,6 +2202,9 @@ void buildItemPage(ui::Menu& m) {
     const Revoked* rvInstalled = rec ? revokedFor(id, rec->version) : nullptr;
 
     const size_t first = m.items.size();
+    if (rec && !rec->blocked.empty())
+        m.link("A Known Bad File Was Moved", blocklist::page(), util::fmt(i18n::tr("The file %s of this item was found to be on the list of known bad files. Kerosene moved "
+                                                                                   "it out of the mods folder, so this item isn't whole.").c_str(), blocklist::showable(rec->blocked[0], 120).c_str()));
     // What you can do, first.
     if (busyWith(id)) {
         m.info(g_busy && g_current.id == id ? "Working" : "Waiting", "This item is being installed, updated or removed.",
@@ -2421,6 +2440,8 @@ void buildSettingsPage(ui::Menu& m) {
             trimPictures();
         })
         .noSave()
+        .link("Blocked Files", blocklist::page(), "Known bad files that were moved out of the mods folder. Their list is asked for while the Workshop is off too: "
+              "its own switch is Settings > Advanced > Block Known Bad Files.")
         .action("Clear Cache", "Deletes the saved list and the pictures. Nothing installed is touched.", [] {
             auto t = std::make_shared<Task>();
             const std::wstring dir = wsDir() + L"cache\\";
@@ -2630,6 +2651,32 @@ bool openItem(const std::string& id) {
     if (!ui::isOpen()) ui::open();
     ui::push(g_item);
     return true;
+}
+bool signedBy(const std::string& bytes, const std::string& sigHex) {
+    uint8_t sig[64];
+    if (!wcrypto::unhex(util::trim(sigHex), sig, 64)) return false;
+    for (const auto& k : trustedKeys())
+        if (wcrypto::ed25519Verify(sig, reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size(), k.data())) return true;
+    return false;
+}
+void fileBlocked(const std::string& path, bool gone) {
+    loadInstalled();
+    const std::string l = util::lower(path);
+    bool any = false;
+    for (auto& kv : g_installed) {
+        Record& r = kv.second;
+        for (const File& f : r.files) {
+            if (util::lower(f.path) != l) continue;
+            r.blocked.erase(std::remove_if(r.blocked.begin(), r.blocked.end(), [&](const std::string& b) { return util::lower(b) == l; }), r.blocked.end());
+            if (gone) r.blocked.push_back(f.path);
+            if (gone) g_reloadPending.erase(r.id);  // nothing of it would start
+            any = true;
+            break;
+        }
+    }
+    if (!any) return;
+    saveInstalled();
+    ui::refresh();
 }
 std::string diagnosticSummary() {
     std::string out = util::fmt("  enabled=%s installed=%zu\n", active() ? "yes" : "no", g_installed.size());

@@ -4929,6 +4929,11 @@ void switchOff(const std::string& id, const std::string& why) {
         g_pageDirty = true;
     }
 }
+bool switchOffModule(uint64_t base, const std::string& why) {
+    for (size_t i = 0; i < g_addons.size(); ++i)
+        if (g_addons[i]->mod.base == base && notRunningButKnown(*g_addons[i])) return switchOff(g_addons[i]->info.id, why), true;
+    return false;
+}
 void forgetSwitch(const std::string& id) {
     const auto it = std::find(g_cfg.off.begin(), g_cfg.off.end(), id);
     if (it == g_cfg.off.end()) return;

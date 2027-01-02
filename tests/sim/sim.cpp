@@ -131,7 +131,7 @@ static void dropCombat(uint64_t p) { g_target.erase(p); g_shooting.erase(p);  //
 static float g_camYaw = 30.f, g_camPitch = -8.f;  // gameplay cam, degrees
 static std::map<int, uint32_t> g_cams; static int g_nextCam = 3, g_activeCam = -1; static bool g_renderScript = false;
 static float g_camPos[3] = {0, 0, 0};
-static float g_camRot[3] = {0, 0, 0};  // 0.12.0: the script camera's pitch and heading (SET_CAM_ROT)
+static float g_camRot[3] = {0, 0, 0};  // 0.12.0: the script camera's pitch and heading (SET_CAM_ROT), degrees
 static int g_groundCalls = 0;
 static float g_simGround = NAN;  // a run's own ground height (the Super Jump run's Explosive Landing); NAN: as before
 static std::map<uint64_t, uint32_t> g_applied;  // vehicle -> the preset applied to it
@@ -1047,14 +1047,14 @@ uint64_t* nativeCall() {
             const int hp = g_hp.count(id) ? g_hp[id] : 200; g_hp[id] = std::max(0, hp - int(c[4])); break; } }
     else if (n == "GET_ENTITY_PLAYER_IS_FREE_AIMING_AT" && g_simAimPed) { uint64_t* o = (uint64_t*)E(1); o[0] = g_simAimPed; o[1] = 0xBEEF; g_ret[0] = 1; }
     else if (n == "GET_ENTITY_PLAYER_IS_FREE_AIMING_AT") { uint64_t* o = (uint64_t*)E(1); for (auto& [id, e] : W) if (e.kind == 0 && id != PLAYER && !e.deleted) { o[0] = id; o[1] = 0xBEEF; g_ret[0] = 1; break; } }
-    else if (n == "GET_GAMEPLAY_CAM_ROT") retVec(g_camPitch, 0, g_camYaw);
+    else if (n == "GET_GAMEPLAY_CAM_ROT") retVec(g_camPitch * 0.0174533f, 0, g_camYaw * 0.0174533f);  // radians, as the game
     else if (n == "GET_GAMEPLAY_CAM_COORD") { Ent& p = W[PLAYER]; float k = 0.0174533f; float fx = -std::sin(g_camYaw * k) * std::cos(g_camPitch * k), fy = std::cos(g_camYaw * k) * std::cos(g_camPitch * k), fz = std::sin(g_camPitch * k);
         retVec(p.x + 0.4f * 0 - fx * 4.f, p.y - fy * 4.f, p.z + 0.4f - fz * 4.f); }
     else if (n == "IS_GAMEPLAY_CAM_RENDERING") g_ret[0] = !g_renderScript;
     else if (n == "CREATE_CAMERA") { ++g_camsMade; int h = g_nextCam++; g_cams[h] = uint32_t(E(0)); g_ret[0] = uint64_t(h); }
     else if (n == "SET_CAM_ACTIVE") { if (E(1)) g_activeCam = int(E(0)); }
     else if (n == "SET_CAM_COORD") { g_camPos[0] = fcell(c[1]); g_camPos[1] = fcell(c[1], 1); g_camPos[2] = fcell(c[2]); }
-    else if (n == "SET_CAM_ROT") { g_camRot[0] = fcell(c[1]); g_camRot[2] = fcell(c[2]); }
+    else if (n == "SET_CAM_ROT") { g_camRot[0] = fcell(c[1]) * 57.29578f; g_camRot[2] = fcell(c[2]) * 57.29578f; }
     else if (n == "RENDER_SCRIPT_CAMS") g_renderScript = E(0) && g_activeCam >= 0 && g_cams[g_activeCam] == joaat("DEFAULT_SCRIPTED_FLY_CAMERA");
     else if (n == "IS_CAM_RENDERING") g_ret[0] = g_renderScript && int(E(0)) == g_activeCam;
     else if (n == "DESTROY_CAM") { if (int(E(0)) == g_activeCam) { g_activeCam = -1; } g_cams.erase(int(E(0))); }
@@ -1824,6 +1824,7 @@ static int ejectionRun(int phase) {
 // 1.0.2.1's Windows code (here) it says it isn't available and stays off.
 static std::vector<void (*)()> g_simUnloadHandlers;  // ViceHook runs every one, in the order registered
 static void simUnloadRegister(HMODULE, void (*h)()) { if (h) g_simUnloadHandlers.push_back(h); }
+static std::vector<std::string> simTexts();
 static int indoorRun() {
     printf("== 0.14.0 Sprint Indoors (#296) and No Restricted Areas (#290)\n");
     W[PLAYER].model = PLAYER_KEY;
@@ -1835,6 +1836,21 @@ static int indoorRun() {
     auto press = [](const char* label) { const bool ok = selectRow(label, 120); tap(VK_RETURN); frames(3); return ok; };
     auto back = [] { tap(VK_BACK); frames(3); };
     CHECK(g_simUnloadHandlers.size() >= 2, "unload handlers registered: Sprint Indoors and the drivetrain (%d)", int(g_simUnloadHandlers.size()));
+    tap(VK_F7); frames(10);
+    // 0.15.1: Vehicle Pictures' thread holds Kerosene.asi, so a reload ends it through the unload handlers too. Without the
+    // picture file the thread says so on every card it's asked for, and a card nobody works on goes on loading.
+    unsetenv("KEROSENE_SIM_TTPF");
+    auto answered = [](const char* row) {
+        bool said = false;
+        for (int i = selectRow(row, 60) ? 0 : 200; i < 200 && !said; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            for (const std::string& t : simTexts()) said |= t.rfind("The game's picture", 0) == 0;
+        }
+        return said;
+    };
+    CHECK(open("Spawner") && open("Vehicle Spawner") && open("Super") && answered("Emerus") && answered("Furia"),
+          "Vehicle Pictures: its thread answers the cards");
+    for (int i = 0; i < 4; ++i) back();
     tap(VK_F7); frames(10);
     CHECK(open("Player") && open("Movement") && selectRow("Sprint Indoors", 60), "Player > Movement > Sprint Indoors");
     g_simInterior = 7; frames(30);
@@ -1890,6 +1906,10 @@ static int indoorRun() {
           "outside the 1.0.2.1 Windows code: says it isn't available");
     CHECK(!simRemembered().count("remember.world.No Restricted Areas") || simRemembered()["remember.world.No Restricted Areas"] != "1",
           "and stays off (not saved on)");
+    for (int i = 0; i < 4; ++i) back();
+    tap(VK_F7); frames(10);
+    CHECK(open("Spawner") && open("Vehicle Spawner") && open("Super") && selectRow("Thrax", 60) && !answered("Thrax"),
+          "Vehicle Pictures: the unload handler above ended its thread");
     CHECK(g_argMismatch.empty(), "native cell counts match NativeDB");
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
@@ -6915,6 +6935,15 @@ static int workshopRun(int phase) {
     printf("\n%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }
+// 0.15.7: known bad files (KEROSENE_SIM_BLOCKLIST=1 to 4): blocklist_test.cpp
+bool blocklistTest(int phase, WsHarness& h);
+static int blocklistRun(int phase) {
+    WsHarness h;
+    fillHarness(h);
+    if (!blocklistTest(phase, h)) printf("known bad files: no fixture (KEROSENE_SIM_WORKSHOP_FIXTURE): skipped\n");
+    printf("\n%d passed, %d failed\n", g_pass, g_fail);
+    return g_fail ? 1 : 0;
+}
 // 0.13.5: the API Test addon (KEROSENE_SIM_APITEST=1): apitest_test.cpp
 bool apitestTest(WsHarness& h);
 static int apitestRun() {
@@ -6985,6 +7014,7 @@ static int themeRun() {
     return g_fail ? 1 : 0;
 }
 static void fillHarness(WsHarness& h) {
+    h.image = [] { return wfMakeImage(); };
     h.root = g_root;
     h.frames = [](int n) { frames(n); };
     h.tap = [](int vk) { tap(vk); };
@@ -7576,6 +7606,7 @@ int main() {
     if (getenv("KEROSENE_SIM_LOCKER")) return lockerRun();  // 0.15.5: #432
     if (getenv("KEROSENE_SIM_VPIC")) return vpicRun();
     if (const char* ws = getenv("KEROSENE_SIM_WORKSHOP")) return workshopRun(atoi(ws));
+    if (const char* bl = getenv("KEROSENE_SIM_BLOCKLIST")) return blocklistRun(atoi(bl));
     if (getenv("KEROSENE_SIM_HUD")) return hudRun();
     if (getenv("KEROSENE_SIM_THEME")) return themeRun();
     if (getenv("KEROSENE_SIM_INPUT")) return inputRun();

@@ -452,7 +452,7 @@ void govern(const Ped& me, const Vehicle& v, const Vector3& at, float speed, dou
     }
     g_last[g_lastN++ % 12] = {now, speed, g_given, g_ahead.known ? g_ahead.off : -1.f, at.x, at.y, g_why};
     // (a check that came late, the game standing for a moment, says nothing)
-    if (now - g_checkWas < 0.5 && driverules::crashed(g_speedWas, speed)) {
+    if (now - g_checkWas < 0.5 && driverules::crashed(g_speedWas, speed, now - g_checkWas)) {
         g_hitAt = now, g_easyUntil = now + 4.0;
         note("autodrive: hit something at %.0f, %.0f: %.0f km/h to %.0f", at.x, at.y, g_speedWas * 3.6f, speed * 3.6f);
         for (int i = std::max(0, g_lastN - 12); i < g_lastN; ++i) {

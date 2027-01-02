@@ -74,6 +74,7 @@ bool fileExists(const std::wstring& p);
 std::wstring moduleDir();                      // folder of Kerosene.asi (the mods folder)
 std::wstring dataDir();                        // <mods>\Kerosene\  (created on first use)
 std::vector<std::string> readLines(const std::wstring& path);
+std::vector<std::string> readLines(const std::wstring& path, bool* unread);  // unread: the file is there but can't be read
 bool writeFile(const std::wstring& path, const std::string& text);
 // The same, by a short-lived thread (0.11.1): the game's frame doesn't wait for the disk (or antivirus). Until it is
 // on disk, readLines and fileExists already see the new text, and a writeFile of the same file replaces it.
@@ -105,6 +106,7 @@ int padFamily();  // the face-button style of the pad pressed last: 0 Xbox (A/B)
 // key=value file with [no sections]; keeps unknown keys when saving.
 struct Ini {
     std::vector<std::pair<std::string, std::string>> kv;
+    bool unread = false;  // after load: the file is there but couldn't be read (kv is empty then)
     bool load(const std::wstring& path);
     bool save(const std::wstring& path, const char* header) const;
     void saveSoon(const std::wstring& path, const char* header) const;  // by writeFileSoon
@@ -431,6 +433,7 @@ void shutdownInput();             // DllMain's detach: the game window's key mes
 // Input as ViceHook reports it to plugins (keeps working while the game's input is blocked).
 void onKeyboard(DWORD key, WORD repeats, BYTE scan, BOOL ext, BOOL alt, BOOL wasDown, BOOL isUp);
 bool keyDown(int vk);
+bool keyHeld(int vk);  // 0.15.7: keyDown, and Windows says so too: for what keeps going while a key is held (Noclip, the freecam)
 bool keyPressed(int vk);  // went down this frame
 // 0.13.5 (addon API 1.3, input.cpp): the pad as pollPad read it this frame (false: none, or the game isn't in front),
 // its buttons as the menu sees them (LT / RT bits too) this frame and last, whether the last press was on a pad, and
@@ -555,7 +558,7 @@ bool vhKeysChangeable();                    // this ViceHook.dll can change them
 bool vhSetKey(int which, int vk);           // false: this ViceHook can't, or refused it
 bool vhReload();                            // ViceHook reloads every plugin after this frame (Kerosene too); false: can't
 bool vhReloadable();                        // this ViceHook.dll can reload plugins on request (Reset Kerosene)
-enum class Layer : uint8_t { Victory, Darner, Larp, Vodka, Shadder, Coroq, DarlingLucia, Suspect, Leila };  // Shadder: 0.13.1; the last two: 0.15.0
+enum class Layer : uint8_t { Victory, Darner, Larp, Vodka, Shadder, Coroq, DarlingLucia, Suspect, Leila, EngineHook, Cnf };  // Shadder: 0.13.1; Suspect, Leila: 0.15.0; EngineHook, Cnf (CNF 2.0): 0.15.7
 Layer layer();                              // the layer the game runs in, by its program's name
 bool underShadderNative();                  // SHADDER Native: its game runs in engine\native\tequila.exe (0.15.5)
 bool onDarnersEngine();                     // darner, or a launcher whose native engine is built on it (0.15.5)

@@ -1051,6 +1051,17 @@ uint32_t bestStage(const std::vector<uint32_t>& parts) {
     return ranked ? item : 0;
 }
 
+// 0.15.7 (#665): a grip is a piece of a set of tires and doesn't fit every car. By the figures Grip 27 is the best of them all, and
+// only a bicycle and a motorcycle have it: cars slid with it. So only the grips the game lists for this model, in any of its kits;
+// a model with none keeps the one its tires came with.
+std::vector<uint32_t> modelGrips() {
+    std::vector<uint32_t> out;
+    for (const std::vector<uint32_t>* from : {&listed(kSlotGrip), &modelParts(kSlotGrip)})
+        for (uint32_t item : *from)
+            if (vperf::measured(item) && std::find(out.begin(), out.end(), item) == out.end()) out.push_back(item);
+    return out;
+}
+
 // What goes in each slot. False: the parts list can't be read.
 bool upgradeParts(const Vehicle& v, bool rated, vperf::Goal goal, std::map<uint32_t, uint32_t>* out) {
     const Car& c = car(true);
@@ -1062,11 +1073,13 @@ bool upgradeParts(const Vehicle& v, bool rated, vperf::Goal goal, std::map<uint3
         const bool engine = !listed(kSlotEngine).empty();
         std::vector<vperf::Choice> choices;
         for (uint32_t s : vperf::slots()) {
-            const bool any = s == kSlotGrip || s == kSlotHandling || s == kSlotAero;  // nothing to see, and they fit every car
+            const bool grip = s == kSlotGrip;
+            const bool any = s == kSlotHandling || s == kSlotAero;                    // nothing to see, and they fit every car
             const bool air = s == kSlotAirFilter || s == kSlotManifold;               // the same, for a car with an engine
-            if (!any && !air && !upgradeSlot(s)) continue;                            // spoilers and windows are looks
+            if (!any && !air && !grip && !upgradeSlot(s)) continue;                   // spoilers and windows are looks
             std::vector<uint32_t> from;
-            if (!any)
+            if (grip) from = modelGrips();
+            else if (!any)
                 for (uint32_t item : listed(s))
                     if (vperf::measured(item) && !isSetup(item)) from.push_back(item);
             if (any || (air && engine && from.empty())) from = vperf::partsOf(s);
@@ -1082,7 +1095,7 @@ bool upgradeParts(const Vehicle& v, bool rated, vperf::Goal goal, std::map<uint3
     }
     for (uint32_t s : c.slots) {
         if (!upgradeSlot(s) || listed(s).empty() || chosen.count(s)) continue;
-        if (s == kSlotHandling) continue;              // no stages: without the figures the one it has stays
+        if (s == kSlotHandling || s == kSlotGrip) continue;  // no stages: without the figures the one it has stays
         if (const uint32_t item = bestStage(listed(s)); item && !isSetup(item)) put[s] = item;
     }
     return true;
@@ -1725,6 +1738,12 @@ std::map<uint32_t, uint32_t> stockParts(const Vehicle& v, bool upgrades) {
     if (const Stock* s = stockOf(v, false))
         for (const auto& [slot, item] : s->items) if (!upgrades || upgradeSlot(slot)) out[slot] = item;
     return out;
+}
+bool ownGrips(const Vehicle& v, std::vector<uint32_t>* out) {
+    const Car& c = car(true);
+    if (!c.readable || c.model != game::modelOf(v)) return false;
+    *out = modelGrips();
+    return true;
 }
 // Mod Shop Anywhere's Extras tab: the parts of a full upgrade for each goal, and parts put on without a word (a preview).
 bool upgradePlan(const Vehicle& v, int goal, std::map<uint32_t, uint32_t>* out) {

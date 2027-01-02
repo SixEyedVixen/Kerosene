@@ -677,19 +677,27 @@ std::string installHook(int which) {
     util::log("bodyshape: %s hook in place at %p (stub %p, %d threads held for the write)", s.what, reinterpret_cast<void*>(target), static_cast<void*>(s.h->stub), r);
     return "";
 }
+void* g_mine[3] = {};  // the callbacks this copy of Kerosene put in
 void attach(int which, void (*cb)(uintptr_t)) {
     Hook* h = g_sites[which].h;
-    if (h && h->installed) InterlockedExchangePointer(&h->cb, reinterpret_cast<void*>(cb));
+    if (!h || !h->installed) return;
+    g_mine[which] = reinterpret_cast<void*>(cb);
+    InterlockedExchangePointer(&h->cb, g_mine[which]);
 }
+// 0.15.7 (found by RageMC, #180, and Infiexe, #457): only this copy's own callbacks. After a plugin reload the old copy can unload
+// seconds later than the new one started (its pad reader holds it), and cleared the new one's: face, fit, bounce and standing
+// stopped until the game was started again.
 void detachAll(bool wait) {
-    for (HookSite& s : g_sites) {
+    bool ours[3] = {};
+    for (int i = 0; i < 3; ++i) {
+        HookSite& s = g_sites[i];
         if (!s.h) s.h = findHook(s);
-        if (s.h) InterlockedExchangePointer(&s.h->cb, nullptr);
+        if (s.h && g_mine[i]) ours[i] = InterlockedCompareExchangePointer(&s.h->cb, nullptr, g_mine[i]) == g_mine[i];
     }
     if (!wait) return;
-    for (HookSite& s : g_sites)
-        if (s.h)
-            for (int i = 0; i < 2000 && s.h->busy > 0; ++i) Sleep(1);
+    for (int i = 0; i < 3; ++i)  // a newer copy's: busy is mostly its calls then, and one of ours ended long ago
+        if (g_sites[i].h && g_mine[i])
+            for (int n = 0; n < (ours[i] ? 2000 : 100) && g_sites[i].h->busy > 0; ++n) Sleep(1);
 }
 
 // ---- the skeleton ---------------------------------------------------------------------------

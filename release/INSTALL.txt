@@ -4,13 +4,13 @@ KEROSENE {VERSION}  -  install guide
 A story-mode mod menu for GTA VI (Xbox Series 1.0.2.1), for VIctory, foxhound, darner and Ocean Drive.
 Offline only. It never touches online play.
 
-Playing under larp (CNF), GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid or
-SHADDER? Download Kerosene-{VERSION}-larp.zip instead: it is laid out for larp and has its own install guide (with a
+Playing under larp (CNF), CNF 2.0, GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS,
+bandaid or SHADDER? Download Kerosene-{VERSION}-larp.zip instead: it is laid out for larp and has its own install guide (with a
 section for each).
 Playing under MiniXS (a fork of larp)? This zip works: run  install.bat minixs  (it installs into
 %LOCALAPPDATA%\larp\mods), or copy the "mods" folder's contents there by hand. In game the menu is on F4 (F5 is MiniXS's own force on-foot).
-Playing under Coroq, Suspect, Leila, DarlingLucia, VIctory Bogdy, clancy-larp, Mandy, vcrr, Kestrel Next or ReVIve?
-This zip works: see COROQ, SUSPECT, LEILA,
+Playing under Coroq, Suspect, Leila, EngineHook, DarlingLucia, VIctory Bogdy, clancy-larp, Mandy, vcrr, Kestrel Next or ReVIve?
+This zip works: see COROQ, SUSPECT, LEILA, ENGINEHOOK,
 DARLINGLUCIA AND BOGDY below.
 On Linux (Wine, Proton, Steam Deck)? This zip is for you too: run  bash install.sh  (see LINUX below).
 
@@ -69,6 +69,7 @@ INSTALL BY HAND (2 minutes)
       DarlingLucia:         F9
       Suspect:              F6 with Suspect Native, F4 with Suspect Classic
       Leila:                F3
+      EngineHook:           F4
       Mandy:                F2
       clancy-larp, vcrr, Kestrel Next, ReVIve:   F4   (clancy-larp's native version: F6)
       Controller:           RB + d-pad left   (PlayStation: R1 + left)
@@ -125,6 +126,7 @@ compatdata in every library, Flatpak and Snap Steam too, Lutris, Heroic, Bottles
 the prefix of a game that is running now), shows what it found and asks before installing. Not found? A layer makes
 its folder the first time it runs: start the game once, then run install.sh again while it runs. Or name the folder:
    bash install.sh ~/.local/share/Steam/steamapps/compatdata/<id>/pfx        (a Wine prefix)
+   bash install.sh ~/Games/EngineHook                                         (EngineHook: the folder with enginehook.exe)
    bash install.sh darner                                                     (darner, in whichever prefix has it)
    bash install.sh ".../pfx/drive_c/users/steamuser/AppData/Local/darner/mods" (a mods folder)
 To update later: bash update.sh (in the zip, and in the Kerosene folder of every install). Both need only bash and
@@ -215,8 +217,8 @@ Addons add their own pages to Kerosene's menu, under Addons on the main menu.
 - Using and making addons: https://kerosene.gg/addons/
 
 
-COROQ, SUSPECT, LEILA, DARLINGLUCIA AND BOGDY
----------------------------------------------
+COROQ, SUSPECT, LEILA, ENGINEHOOK, DARLINGLUCIA AND BOGDY
+---------------------------------------------------------
 
 Either Kerosene zip works for all of these. Close the launcher first, then run install.bat and press 1, or drag
 its .exe onto install.bat. Do it with a launcher that was started at least once: for Coroq and DarlingLucia
@@ -227,6 +229,7 @@ get one line under scriptHooks: ViceHook.dll there. If Coroq already starts a Vi
 beside that one. By hand: copy everything in this zip's "mods" folder into that folder, then pick its ViceHook.dll with
 Add a mod... on the game's Mods tab in Coroq.
 "Play once without mods" in Coroq starts the game without Kerosene, once.
+A portable Coroq (with a folder "portable" beside Coroq.exe) keeps its settings in there: drop its Coroq.exe on install.bat.
 
 Suspect (menu F6 with Suspect Native, F4 with Suspect Classic): Kerosene goes into the
 mods folder of Suspect's data folder, %LOCALAPPDATA%\Suspect\mods unless you moved it. Both engines load it from there.
@@ -235,15 +238,29 @@ By hand: Mods in Suspect opens that folder; copy everything in this zip's "mods"
 Leila (menu F3): Kerosene goes into %LOCALAPPDATA%\Leila\mods, which Leila reads wherever
 it is installed. By hand: copy everything in this zip's "mods" folder there. Leila's own mod menu is on F4.
 
+EngineHook (menu F4; new in 0.15.7): Kerosene goes into the mods folder beside enginehook.exe. install.bat makes that
+folder; give it EngineHook's folder if it isn't found by itself (press 2, or drop enginehook.exe on install.bat). Close the
+game first; EngineHook's own window can stay open. By hand: make a folder named mods beside enginehook.exe and copy
+everything in this zip's "mods" folder there. Not the mods folder inside its data folder: that one is for other mods.
+EngineHook keeps F6 to F12, [ and ] for itself (its settings can change them), so Kerosene's keys there are F4 menu,
+Scroll Lock clean recording, F2 Ghost Observer, Home Noclip, End First Person and Pause Spooner Mode.
+Kerosene gone after a crash? EngineHook keeps all mods off after a game that crashed or was force-closed: open its
+Mods page and turn them on again. Its log may say "Kerosene.asi did not load (error 126)": that's normal there, ViceHook
+starts Kerosene right after.
+
 clancy-larp, Mandy, vcrr, Kestrel Next and ReVIve (not played with Kerosene from this zip yet): each reads a mods folder of
 its own, wherever it is installed. install.bat finds them, or give it their name:
    install.bat clancy     %LOCALAPPDATA%\clancy\mods         menu F4 (F6 in its native version)
    install.bat mandy      %LOCALAPPDATA%\leonida\mods        menu F2 (its own trainer is on F4)
-   install.bat vcrr       %LOCALAPPDATA%\vcrr\mods           menu F4
-   install.bat kestrel    %LOCALAPPDATA%\kestrel-next\mods   menu F4
-   install.bat revive     %LOCALAPPDATA%\VictoryX\mods       menu F4
+   install.bat vcrr       %LOCALAPPDATA%\vcrr\mods           menu F4   (its Native version: see below)
+   install.bat kestrel    %LOCALAPPDATA%\kestrel-next\mods   menu F4   (start start-kestrel-classic.cmd)
+   install.bat revive     %LOCALAPPDATA%\ReVIve\mods         menu F4   (before 2026-12-31: VictoryX\mods)
 By hand: copy everything in this zip's "mods" folder there. Have Kerosene in a mods folder beside the launcher already?
 Give install.bat the launcher's folder, and that copy is updated too: the launcher loads that one first.
+vcrr 0.7 and newer have a Native version that only reads "mods" in vcrr's own folder. Drop vcrr-launcher.exe on install.bat:
+Kerosene goes there then, and both versions load it.
+Kestrel Next 0.40 starts its Native version, which keeps all mods off. For Kerosene, start the game with
+start-kestrel-classic.cmd. That version has its own saves.
 
 DarlingLucia (menu F9): Kerosene goes into Data\Mods beside "DarlingLucia Launcher.exe" (the portable zip), or
 %LOCALAPPDATA%\DarlingLucia\Mods (installed). By hand: copy everything in this zip's "mods" folder there and

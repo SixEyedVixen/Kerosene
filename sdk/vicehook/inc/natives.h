@@ -6,6 +6,8 @@
 //
 // confidence per native: verified-* = checked in game; corroborated / inferred-* = name
 // from code layout; guide = third-party name, unchecked; unnamed = _0x<id>.
+//
+// A native that takes a model's key is here twice: with Hash, and as a template for the whole 64-bit key.
 // Build: game_scarlett_master.exe 1.0.2.1 (PE timestamp 1794606036).
 #pragma once
 #include "nativecaller.h"
@@ -1190,10 +1192,13 @@ namespace ENTITY {
 	static inline void CLEAR_ENTITY_LAST_DAMAGE_ENTITY(Entity p0) { vh::invoke<void>(0xB23102F044E65382ull, p0); }
 	// corroborated, not checked in game
 	static inline void CREATE_MODEL_HIDE(Vector3 p0, float p1, Hash p2, BOOL p3, BOOL p4) { vh::invoke<void>(0x04C3BBD9F967B74Cull, p0, p1, p2, p3, p4); }
+	template <typename K2, vh::Keys<K2> = 0> inline void CREATE_MODEL_HIDE(Vector3 p0, float p1, K2 p2, BOOL p3, BOOL p4) { vh::invoke<void>(0x04C3BBD9F967B74Cull, p0, p1, vh::keyCell(p2), p3, p4); }
 	// corroborated, not checked in game
 	static inline void CREATE_MODEL_HIDE_EXCLUDING_SCRIPT_OBJECTS(Vector3 p0, float p1, Hash p2, BOOL p3) { vh::invoke<void>(0x65554E822EC9F6F5ull, p0, p1, p2, p3); }
+	template <typename K2, vh::Keys<K2> = 0> inline void CREATE_MODEL_HIDE_EXCLUDING_SCRIPT_OBJECTS(Vector3 p0, float p1, K2 p2, BOOL p3) { vh::invoke<void>(0x65554E822EC9F6F5ull, p0, p1, vh::keyCell(p2), p3); }
 	// corroborated, not checked in game
 	static inline void CREATE_MODEL_SWAP(Vector3 p0, float p1, Hash p2, Hash p3, BOOL p4) { vh::invoke<void>(0xDF490A53EF4DDE7Cull, p0, p1, p2, p3, p4); }
+	template <typename K2, typename K3, vh::Keys<K2, K3> = 0> inline void CREATE_MODEL_SWAP(Vector3 p0, float p1, K2 p2, K3 p3, BOOL p4) { vh::invoke<void>(0xDF490A53EF4DDE7Cull, p0, p1, vh::keyCell(p2), vh::keyCell(p3), p4); }
 	// corroborated, not checked in game
 	static inline void DELETE_ENTITY(Any p0) { vh::invoke<void>(0x42E65B68B32C7387ull, p0); }
 	// corroborated, not checked in game
@@ -1270,6 +1275,7 @@ namespace ENTITY {
 	static inline BOOL GET_IS_ANIMAL(Entity p0) { return vh::invoke<BOOL>(0x0BAB99D665EFF0E3ull, p0); }
 	// corroborated, not checked in game
 	static inline int GET_MATCHING_ENTITIES(int p0, int p1, int p2, int p3, Hash p4, Any p5) { return vh::invoke<int>(0xD6BD37C27B33065Eull, p0, p1, p2, p3, p4, p5); }
+	template <typename K4, vh::Keys<K4> = 0> inline int GET_MATCHING_ENTITIES(int p0, int p1, int p2, int p3, K4 p4, Any p5) { return vh::invoke<int>(0xD6BD37C27B33065Eull, p0, p1, p2, p3, vh::keyCell(p4), p5); }
 	// verified-high
 	static inline Vector3 GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS(Entity p0, Vector3 p1) { return vh::invoke<Vector3>(0xD3651963B68394E5ull, p0, p1); }
 	// verified-high
@@ -1338,6 +1344,7 @@ namespace ENTITY {
 	static inline BOOL IS_ENTITY_TOUCHING_ENTITY(Entity p0, Entity p1) { return vh::invoke<BOOL>(0xB3C37BDC65DCFB59ull, p0, p1); }
 	// corroborated, not checked in game
 	static inline BOOL IS_ENTITY_TOUCHING_MODEL(Entity p0, Hash p1) { return vh::invoke<BOOL>(0x21468974D51C1437ull, p0, p1); }
+	template <typename K1, vh::Keys<K1> = 0> inline BOOL IS_ENTITY_TOUCHING_MODEL(Entity p0, K1 p1) { return vh::invoke<BOOL>(0x21468974D51C1437ull, p0, vh::keyCell(p1)); }
 	// corroborated, not checked in game
 	static inline BOOL IS_ENTITY_UPRIGHT(Entity p0, float p1) { return vh::invoke<BOOL>(0x2B04D9A709095027ull, p0, p1); }
 	// corroborated, not checked in game
@@ -1352,12 +1359,15 @@ namespace ENTITY {
 	static inline BOOL IS_MAP_ENTITY_PINNED(int p0) { return vh::invoke<BOOL>(0x6AB078F6E00BBE28ull, p0); }
 	// corroborated, not checked in game
 	static inline int PIN_CLOSEST_MAP_ENTITY(Hash p0, Vector3 p1, int p2) { return vh::invoke<int>(0x75B661AD90CF97DAull, p0, p1, p2); }
+	template <typename K0, vh::Keys<K0> = 0> inline int PIN_CLOSEST_MAP_ENTITY(K0 p0, Vector3 p1, int p2) { return vh::invoke<int>(0x75B661AD90CF97DAull, vh::keyCell(p0), p1, p2); }
 	// corroborated, not checked in game
 	static inline BOOL PLACE_ENTITY_ON_GROUND_PROPERLY(Entity p0, BOOL p1) { return vh::invoke<BOOL>(0x6188D2D66A786EC4ull, p0, p1); }
 	// corroborated, not checked in game
 	static inline void REMOVE_MODEL_HIDE(Vector3 p0, float p1, Hash p2, BOOL p3) { vh::invoke<void>(0x8909DEC5C0C7567Aull, p0, p1, p2, p3); }
+	template <typename K2, vh::Keys<K2> = 0> inline void REMOVE_MODEL_HIDE(Vector3 p0, float p1, K2 p2, BOOL p3) { vh::invoke<void>(0x8909DEC5C0C7567Aull, p0, p1, vh::keyCell(p2), p3); }
 	// corroborated, not checked in game
 	static inline void REMOVE_MODEL_SWAP(Vector3 p0, float p1, Hash p2, Hash p3, BOOL p4) { vh::invoke<void>(0x5EB347E87DB1E3D9ull, p0, p1, p2, p3, p4); }
+	template <typename K2, typename K3, vh::Keys<K2, K3> = 0> inline void REMOVE_MODEL_SWAP(Vector3 p0, float p1, K2 p2, K3 p3, BOOL p4) { vh::invoke<void>(0x5EB347E87DB1E3D9ull, p0, p1, vh::keyCell(p2), vh::keyCell(p3), p4); }
 	// corroborated, not checked in game
 	static inline void RESET_ENTITY_ALPHA(Entity p0) { vh::invoke<void>(0xB88626548BB4610Bull, p0); }
 	// corroborated, not checked in game
@@ -1608,6 +1618,7 @@ namespace ENTITY {
 	static inline void VI_SET_ENTITY_TARGETTABLE(Entity p0, BOOL p1, int p2) { vh::invoke<void>(0x618BFCE29642D86Full, p0, p1, p2); }
 	// corroborated, not checked in game
 	static inline BOOL WOULD_ENTITY_BE_OCCLUDED(Hash p0, Vector3 p1, BOOL p2) { return vh::invoke<BOOL>(0x6C00D67ECAB9054Dull, p0, p1, p2); }
+	template <typename K0, vh::Keys<K0> = 0> inline BOOL WOULD_ENTITY_BE_OCCLUDED(K0 p0, Vector3 p1, BOOL p2) { return vh::invoke<BOOL>(0x6C00D67ECAB9054Dull, vh::keyCell(p0), p1, p2); }
 	// old name, now ENTITY::VI_IS_ENTITY_LAST_DAMAGED_BY_ENTITY
 	static inline BOOL _0x00536222C13D725E(Entity p0, Entity p1, BOOL p2, BOOL p3) { return vh::invoke<BOOL>(0x00536222C13D725Eull, p0, p1, p2, p3); }
 	// old name, now ENTITY::VI_GET_FACTION_COMPOUNDS
@@ -1979,6 +1990,7 @@ namespace EVENT {
 	static inline void SUPPRESS_SHOCKING_EVENTS_NEXT_FRAME() { vh::invoke<void>(0xB1B1B1967B66B052ull); }
 	// guide, not checked in game
 	static inline void _ADD_MODEL_TO_EVENT_MONITOR(Hash p0, BOOL p1, BOOL p2) { vh::invoke<void>(0x9BB568019F752C95ull, p0, p1, p2); }
+	template <typename K0, vh::Keys<K0> = 0> inline void _ADD_MODEL_TO_EVENT_MONITOR(K0 p0, BOOL p1, BOOL p2) { vh::invoke<void>(0x9BB568019F752C95ull, vh::keyCell(p0), p1, p2); }
 	// guide, not checked in game
 	static inline int _CREATE_SHOCKING_EVENT(Any p0) { return vh::invoke<int>(0xC465D7B835ECEA3Cull, p0); }
 	// guide, not checked in game
@@ -2933,6 +2945,7 @@ namespace MAP {
 	static inline int _0xD25677C4A0CFEB4F(int p0, int p1, Vector3 p2, BOOL p3, BOOL p4) { return vh::invoke<int>(0xD25677C4A0CFEB4Full, p0, p1, p2, p3, p4); }
 	// guide, not checked in game
 	static inline void _ADD_PROP_TO_MINIMAP(Hash p0, float p1, float p2, int p3, int p4) { vh::invoke<void>(0x57744004EC6DEFA2ull, p0, p1, p2, p3, p4); }
+	template <typename K0, vh::Keys<K0> = 0> inline void _ADD_PROP_TO_MINIMAP(K0 p0, float p1, float p2, int p3, int p4) { vh::invoke<void>(0x57744004EC6DEFA2ull, vh::keyCell(p0), p1, p2, p3, p4); }
 	// guide, not checked in game
 	static inline int _BLIP_ADD_FOR_STYLE(Hash p0) { return vh::invoke<int>(0x3D69D139C1A6C206ull, p0); }
 	// guide, not checked in game
@@ -2951,6 +2964,7 @@ namespace MAP {
 	static inline BOOL _IS_BLIP_ATTACHED_TO_ANY_ENTITY(int p0) { return vh::invoke<BOOL>(0x7072A1E116098987ull, p0); }
 	// guide, not checked in game
 	static inline void _REMOVE_PROP_FROM_MINIMAP(Hash p0) { vh::invoke<void>(0x5DD14C111FA80156ull, p0); }
+	template <typename K0, vh::Keys<K0> = 0> inline void _REMOVE_PROP_FROM_MINIMAP(K0 p0) { vh::invoke<void>(0x5DD14C111FA80156ull, vh::keyCell(p0)); }
 	// guide, not checked in game
 	static inline void _SET_MINIMAP_FOW_SHOULD_UPDATE(BOOL p0, Hash p1) { vh::invoke<void>(0x0815AC2C9CD55EF4ull, p0, p1); }
 	// guide, not checked in game
@@ -3004,6 +3018,7 @@ namespace MISC {
 	static inline BOOL GET_LINE_PLANE_INTERSECTION(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Any p4) { return vh::invoke<BOOL>(0x3BD7DA745495FB31ull, p0, p1, p2, p3, p4); }
 	// corroborated, not checked in game
 	static inline void GET_MODEL_DIMENSIONS(Hash p0, Any p1, Any p2) { vh::invoke<void>(0x2FAB58182347222Aull, p0, p1, p2); }
+	template <typename K0, vh::Keys<K0> = 0> inline void GET_MODEL_DIMENSIONS(K0 p0, Any p1, Any p2) { vh::invoke<void>(0x2FAB58182347222Aull, vh::keyCell(p0), p1, p2); }
 	// corroborated, not checked in game
 	static inline Hash GET_NEXT_WEATHER_TYPE_HASH_NAME() { return vh::invoke<Hash>(0x09D5557CAEFDE2C9ull); }
 	// corroborated, not checked in game
@@ -3588,10 +3603,12 @@ namespace OBJECT {
 	static inline void BLOCK_PICKUP_FROM_PLAYER_COLLECTION(Entity p0, BOOL p1) { vh::invoke<void>(0x8F449242470AF9DFull, p0, p1); }
 	// corroborated, not checked in game
 	static inline Entity CREATE_PICKUP(Hash p0, Vector3 p1, Hash p2, int p3, BOOL p4, Hash p5, int p6, float p7, Entity p8, int p9) { return vh::invoke<Entity>(0xC22A05A7045F73AFull, p0, p1, p2, p3, p4, p5, p6, p7, p8, p9); }
+	template <typename K5, vh::Keys<K5> = 0> inline Entity CREATE_PICKUP(Hash p0, Vector3 p1, Hash p2, int p3, BOOL p4, K5 p5, int p6, float p7, Entity p8, int p9) { return vh::invoke<Entity>(0xC22A05A7045F73AFull, p0, p1, p2, p3, p4, vh::keyCell(p5), p6, p7, p8, p9); }
 	// corroborated, not checked in game
 	static inline void DELETE_OBJECT(Any p0) { vh::invoke<void>(0x78DD3D9C6CE6EBD9ull, p0); }
 	// corroborated, not checked in game
 	static inline BOOL DOES_OBJECT_OF_TYPE_EXIST_AT_COORDS(Vector3 p0, float p1, Hash p2, BOOL p3) { return vh::invoke<BOOL>(0x0BE8DEC0405B71D0ull, p0, p1, p2, p3); }
+	template <typename K2, vh::Keys<K2> = 0> inline BOOL DOES_OBJECT_OF_TYPE_EXIST_AT_COORDS(Vector3 p0, float p1, K2 p2, BOOL p3) { return vh::invoke<BOOL>(0x0BE8DEC0405B71D0ull, p0, p1, vh::keyCell(p2), p3); }
 	// corroborated, not checked in game
 	static inline BOOL DOES_PICKUP_EXIST(Entity p0) { return vh::invoke<BOOL>(0x52BF8B2E503E358Aull, p0); }
 	// corroborated, not checked in game
@@ -3602,6 +3619,7 @@ namespace OBJECT {
 	static inline void FIX_OBJECT_FRAGMENT(Entity p0) { vh::invoke<void>(0xB83742EA063E97ECull, p0); }
 	// corroborated, not checked in game
 	static inline Entity GET_CLOSEST_OBJECT_OF_TYPE(Vector3 p0, float p1, Hash p2, BOOL p3, BOOL p4, BOOL p5) { return vh::invoke<Entity>(0xB6C9BC961EBC05DDull, p0, p1, p2, p3, p4, p5); }
+	template <typename K2, vh::Keys<K2> = 0> inline Entity GET_CLOSEST_OBJECT_OF_TYPE(Vector3 p0, float p1, K2 p2, BOOL p3, BOOL p4, BOOL p5) { return vh::invoke<Entity>(0xB6C9BC961EBC05DDull, p0, p1, vh::keyCell(p2), p3, p4, p5); }
 	// corroborated, not checked in game
 	static inline float GET_OBJECT_FRAGMENT_DAMAGE_HEALTH(Entity p0, BOOL p1, BOOL p2) { return vh::invoke<float>(0x6472FA69490402F8ull, p0, p1, p2); }
 	// inferred-medium, not checked in game
@@ -3616,6 +3634,7 @@ namespace OBJECT {
 	static inline void HIDE_PORTABLE_PICKUP_WHEN_DETACHED(Entity p0, BOOL p1) { vh::invoke<void>(0x832176EF02C98921ull, p0, p1); }
 	// corroborated, not checked in game
 	static inline BOOL IS_DOOR_CLOSED(Hash p0) { return vh::invoke<BOOL>(0xEEBA5EB63ACE1175ull, p0); }
+	template <typename K0, vh::Keys<K0> = 0> inline BOOL IS_DOOR_CLOSED(K0 p0) { return vh::invoke<BOOL>(0xEEBA5EB63ACE1175ull, vh::keyCell(p0)); }
 	// corroborated, not checked in game
 	static inline BOOL IS_POINT_IN_ANGLED_AREA(Entity p0, Vector3 p1, Vector3 p2, float p3, BOOL p4, BOOL p5) { return vh::invoke<BOOL>(0x77C1B37ED58F4517ull, p0, p1, p2, p3, p4, p5); }
 	// corroborated, not checked in game
@@ -3810,6 +3829,7 @@ namespace OBJECT {
 	static inline void _DAMAGE_OBJECT_FRAGMENT_BY_INDEX(Entity p0, int p1) { vh::invoke<void>(0x406466F555530CC3ull, p0, p1); }
 	// guide, not checked in game
 	static inline BOOL _DOOR_SYSTEM_CHECK_ACTION_FLAG(Hash p0, int p1) { return vh::invoke<BOOL>(0x4F3FC8D791D557F4ull, p0, p1); }
+	template <typename K0, vh::Keys<K0> = 0> inline BOOL _DOOR_SYSTEM_CHECK_ACTION_FLAG(K0 p0, int p1) { return vh::invoke<BOOL>(0x4F3FC8D791D557F4ull, vh::keyCell(p0), p1); }
 	// guide, not checked in game
 	static inline void _DOOR_SYSTEM_CLEAR_FORCED_OPEN_PLAYER(Any p0) { vh::invoke<void>(0x14F139BAADCF40CBull, p0); }
 	// guide, not checked in game
@@ -4263,6 +4283,7 @@ namespace PED {
 	static inline BOOL IS_PED_MALE(Entity p0) { return vh::invoke<BOOL>(0x8B7745B99260A055ull, p0); }
 	// corroborated, not checked in game
 	static inline BOOL IS_PED_MODEL(Entity p0, Hash p1) { return vh::invoke<BOOL>(0xCA75A408362AA4E5ull, p0, p1); }
+	template <typename K1, vh::Keys<K1> = 0> inline BOOL IS_PED_MODEL(Entity p0, K1 p1) { return vh::invoke<BOOL>(0xCA75A408362AA4E5ull, p0, vh::keyCell(p1)); }
 	// inferred-high, not checked in game
 	static inline BOOL IS_PED_ON_ANY_BIKE(Entity p0) { return vh::invoke<BOOL>(0x94C74948338D2A83ull, p0); }
 	// corroborated, not checked in game
@@ -5946,6 +5967,7 @@ namespace PLAYER {
 	static inline void SET_PLAYER_HEALTH_RECHARGE_MULTIPLIER(int p0, float p1) { vh::invoke<void>(0x14308F2177663DBBull, p0, p1); }
 	// corroborated, not checked in game
 	static inline void SET_PLAYER_MODEL(int p0, Hash p1, BOOL p2) { vh::invoke<void>(0x895CEAF912BFC7FFull, p0, p1, p2); }
+	template <typename K1, vh::Keys<K1> = 0> inline void SET_PLAYER_MODEL(int p0, K1 p1, BOOL p2) { vh::invoke<void>(0x895CEAF912BFC7FFull, p0, vh::keyCell(p1), p2); }
 	// corroborated, not checked in game
 	static inline void SET_PLAYER_SIMULATE_AIMING(int p0, BOOL p1) { vh::invoke<void>(0x7E33202D1FBB8210ull, p0, p1); }
 	// corroborated, not checked in game
@@ -7060,6 +7082,7 @@ namespace PLAYER {
 	static inline void _DISABLE_PLAYER_INTERACTIVE_FOCUS_PRESET(int p0, int p1) { vh::invoke<void>(0xBDA0EE0E3985B6EFull, p0, p1); }
 	// guide, not checked in game
 	static inline Hash _GET_CONSTRUCTED_DISCOVERED_CHARACTER_NAME(Hash p0, int p1, Hash p2) { return vh::invoke<Hash>(0xDC3E99DC717BEE65ull, p0, p1, p2); }
+	template <typename K0, vh::Keys<K0> = 0> inline Hash _GET_CONSTRUCTED_DISCOVERED_CHARACTER_NAME(K0 p0, int p1, Hash p2) { return vh::invoke<Hash>(0xDC3E99DC717BEE65ull, vh::keyCell(p0), p1, p2); }
 	// guide, not checked in game
 	static inline BOOL _GET_HAS_PLAYER_DISCOVERED_CHARACTER_NAME_SP(int p0, int p1, Hash p2) { return vh::invoke<BOOL>(0x84F88E65F88D0782ull, p0, p1, p2); }
 	// guide, not checked in game
@@ -7130,6 +7153,7 @@ namespace PROPSET {
 	static inline void _DELETE_PROP_SET(Entity p0, BOOL p1, BOOL p2) { vh::invoke<void>(0xAA26284BA753E8C5ull, p0, p1, p2); }
 	// guide, not checked in game
 	static inline int _GET_ENTITIES_FROM_PROP_SET(Entity p0, int p1, Hash p2, BOOL p3, BOOL p4) { return vh::invoke<int>(0x9F01F96A8C7D8E49ull, p0, p1, p2, p3, p4); }
+	template <typename K2, vh::Keys<K2> = 0> inline int _GET_ENTITIES_FROM_PROP_SET(Entity p0, int p1, K2 p2, BOOL p3, BOOL p4) { return vh::invoke<int>(0x9F01F96A8C7D8E49ull, p0, p1, vh::keyCell(p2), p3, p4); }
 	// guide, not checked in game
 	static inline Entity _GET_VEHICLE_PROP_SET(Entity p0, int p1) { return vh::invoke<Entity>(0x9FD7FC1A31D53290ull, p0, p1); }
 	// guide, not checked in game
@@ -7310,6 +7334,7 @@ namespace STREAMING {
 	static inline BOOL HAS_COLLISION_FOR_MODEL_LOADED(Hash p0, Entity p1) { return vh::invoke<BOOL>(0xAF22F749C8DEC91Cull, p0, p1); }
 	// corroborated, not checked in game
 	static inline BOOL HAS_MODEL_LOADED(Hash p0) { return vh::invoke<BOOL>(0x622A2E49ED7C4747ull, p0); }
+	template <typename K0, vh::Keys<K0> = 0> inline BOOL HAS_MODEL_LOADED(K0 p0) { return vh::invoke<BOOL>(0x622A2E49ED7C4747ull, vh::keyCell(p0)); }
 	// corroborated, not checked in game
 	static inline BOOL HAS_NAMED_PTFX_ASSET_LOADED(Hash p0) { return vh::invoke<BOOL>(0x6EC70A299A448D0Dull, p0); }
 	// inferred-medium, not checked in game
@@ -7322,12 +7347,16 @@ namespace STREAMING {
 	static inline BOOL IS_LOAD_SCENE_LOADED() { return vh::invoke<BOOL>(0xA3F8F868F6F608E4ull); }
 	// corroborated, not checked in game
 	static inline BOOL IS_MODEL_A_PED(Hash p0) { return vh::invoke<BOOL>(0x292E82253C0F6216ull, p0); }
+	template <typename K0, vh::Keys<K0> = 0> inline BOOL IS_MODEL_A_PED(K0 p0) { return vh::invoke<BOOL>(0x292E82253C0F6216ull, vh::keyCell(p0)); }
 	// corroborated, not checked in game
 	static inline BOOL IS_MODEL_A_VEHICLE(Hash p0) { return vh::invoke<BOOL>(0xD21824F5CAB09D98ull, p0); }
+	template <typename K0, vh::Keys<K0> = 0> inline BOOL IS_MODEL_A_VEHICLE(K0 p0) { return vh::invoke<BOOL>(0xD21824F5CAB09D98ull, vh::keyCell(p0)); }
 	// corroborated, not checked in game
 	static inline BOOL IS_MODEL_IN_CDIMAGE(Hash p0) { return vh::invoke<BOOL>(0x8E930071290C4928ull, p0); }
+	template <typename K0, vh::Keys<K0> = 0> inline BOOL IS_MODEL_IN_CDIMAGE(K0 p0) { return vh::invoke<BOOL>(0x8E930071290C4928ull, vh::keyCell(p0)); }
 	// corroborated, not checked in game
 	static inline BOOL IS_MODEL_VALID(Hash p0) { return vh::invoke<BOOL>(0xF848F103C6D37271ull, p0); }
+	template <typename K0, vh::Keys<K0> = 0> inline BOOL IS_MODEL_VALID(K0 p0) { return vh::invoke<BOOL>(0xF848F103C6D37271ull, vh::keyCell(p0)); }
 	// corroborated, not checked in game
 	static inline BOOL IS_PLAYER_SWITCH_IN_PROGRESS() { return vh::invoke<BOOL>(0xAD6886E212DF34E0ull); }
 	// inferred-medium, not checked in game
@@ -7360,6 +7389,7 @@ namespace STREAMING {
 	static inline void REQUEST_IPL_HASH(Any p0) { vh::invoke<void>(0x85651925A68983A5ull, p0); }
 	// corroborated, not checked in game
 	static inline void REQUEST_MODEL(Hash p0, BOOL p1) { vh::invoke<void>(0x9DB903CF05D701C5ull, p0, p1); }
+	template <typename K0, vh::Keys<K0> = 0> inline void REQUEST_MODEL(K0 p0, BOOL p1) { vh::invoke<void>(0x9DB903CF05D701C5ull, vh::keyCell(p0), p1); }
 	// corroborated, not checked in game
 	static inline void REQUEST_NAMED_PTFX_ASSET(Hash p0) { vh::invoke<void>(0x43F2B1700D4DCAC4ull, p0); }
 	// corroborated, not checked in game
@@ -7370,6 +7400,7 @@ namespace STREAMING {
 	static inline void SET_HD_AREA(Vector3 p0, float p1) { vh::invoke<void>(0x05CA34B247746FA5ull, p0, p1); }
 	// corroborated, not checked in game
 	static inline void SET_MODEL_AS_NO_LONGER_NEEDED(Hash p0) { vh::invoke<void>(0xD742B065B5269106ull, p0); }
+	template <typename K0, vh::Keys<K0> = 0> inline void SET_MODEL_AS_NO_LONGER_NEEDED(K0 p0) { vh::invoke<void>(0xD742B065B5269106ull, vh::keyCell(p0)); }
 	// inferred-medium, not checked in game
 	static inline void SET_PLAYER_SWITCH_OUTRO(Vector3 p0, Vector3 p1, float p2, float p3, int p4) { vh::invoke<void>(0xC13AA2AD9E8B21B2ull, p0, p1, p2, p3, p4); }
 	// inferred-descriptive, not checked in game
@@ -7464,6 +7495,7 @@ namespace STREAMING {
 	static inline BOOL _HAS_SCENARIO_TYPE_LOADED(Hash p0, BOOL p1) { return vh::invoke<BOOL>(0xD1BF6B5B6BD836B2ull, p0, p1); }
 	// guide, not checked in game
 	static inline BOOL _IS_MODEL_AN_OBJECT(Hash p0) { return vh::invoke<BOOL>(0xF3059961D8B11E46ull, p0); }
+	template <typename K0, vh::Keys<K0> = 0> inline BOOL _IS_MODEL_AN_OBJECT(K0 p0) { return vh::invoke<BOOL>(0xF3059961D8B11E46ull, vh::keyCell(p0)); }
 	// guide, not checked in game
 	static inline BOOL _REMOVE_SCENARIO_ASSET(Hash p0) { return vh::invoke<BOOL>(0x35A5067AB1222616ull, p0); }
 }
@@ -8417,12 +8449,16 @@ namespace TASK {
 namespace TXD {
 	// corroborated, not checked in game
 	static inline BOOL DOES_STREAMED_TXD_EXIST(Hash p0) { return vh::invoke<BOOL>(0x883D2D2F45FE9C4Dull, p0); }
+	template <typename K0, vh::Keys<K0> = 0> inline BOOL DOES_STREAMED_TXD_EXIST(K0 p0) { return vh::invoke<BOOL>(0x883D2D2F45FE9C4Dull, vh::keyCell(p0)); }
 	// corroborated, not checked in game
 	static inline BOOL HAS_STREAMED_TXD_LOADED(Hash p0) { return vh::invoke<BOOL>(0xEAF6001B418DA6E2ull, p0); }
+	template <typename K0, vh::Keys<K0> = 0> inline BOOL HAS_STREAMED_TXD_LOADED(K0 p0) { return vh::invoke<BOOL>(0xEAF6001B418DA6E2ull, vh::keyCell(p0)); }
 	// corroborated, not checked in game
 	static inline void REQUEST_STREAMED_TXD(Hash p0, BOOL p1) { vh::invoke<void>(0x4B9BA7B224E42F80ull, p0, p1); }
+	template <typename K0, vh::Keys<K0> = 0> inline void REQUEST_STREAMED_TXD(K0 p0, BOOL p1) { vh::invoke<void>(0x4B9BA7B224E42F80ull, vh::keyCell(p0), p1); }
 	// guide-order-conflict, not checked in game
 	static inline void SET_STREAMED_TXD_AS_NO_LONGER_NEEDED(Hash p0) { vh::invoke<void>(0x089D534D7DCD0C82ull, p0); }
+	template <typename K0, vh::Keys<K0> = 0> inline void SET_STREAMED_TXD_AS_NO_LONGER_NEEDED(K0 p0) { vh::invoke<void>(0x089D534D7DCD0C82ull, vh::keyCell(p0)); }
 }
 
 namespace UIAPPS {
@@ -8484,6 +8520,7 @@ namespace VEHICLE {
 	static inline void EXPLODE_VEHICLE(Entity p0, BOOL p1, BOOL p2, Entity p3) { vh::invoke<void>(0x13A896288A231261ull, p0, p1, p2, p3); }
 	// corroborated, not checked in game
 	static inline Entity GET_CLOSEST_VEHICLE(Vector3 p0, float p1, Hash p2, int p3) { return vh::invoke<Entity>(0xC9BAE7E4AD0BA2FCull, p0, p1, p2, p3); }
+	template <typename K2, vh::Keys<K2> = 0> inline Entity GET_CLOSEST_VEHICLE(Vector3 p0, float p1, K2 p2, int p3) { return vh::invoke<Entity>(0xC9BAE7E4AD0BA2FCull, p0, p1, vh::keyCell(p2), p3); }
 	// corroborated, not checked in game
 	static inline Entity GET_DRIVER_OF_VEHICLE(Entity p0) { return vh::invoke<Entity>(0x9C8175D8D69C4A3Eull, p0); }
 	// inferred-medium, not checked in game
@@ -8540,6 +8577,7 @@ namespace VEHICLE {
 	static inline int GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS(Entity p0) { return vh::invoke<int>(0xEA19D1F9563AA0E3ull, p0); }
 	// corroborated, not checked in game
 	static inline int GET_VEHICLE_MODEL_NUMBER_OF_SEATS(Hash p0) { return vh::invoke<int>(0x00C5E83C65A878C9ull, p0); }
+	template <typename K0, vh::Keys<K0> = 0> inline int GET_VEHICLE_MODEL_NUMBER_OF_SEATS(K0 p0) { return vh::invoke<int>(0x00C5E83C65A878C9ull, vh::keyCell(p0)); }
 	// corroborated, not checked in game
 	static inline int GET_VEHICLE_NUMBER_OF_PASSENGERS(Entity p0) { return vh::invoke<int>(0x8832864DA60C0E9Aull, p0); }
 	// inferred-medium, not checked in game
@@ -8570,6 +8608,7 @@ namespace VEHICLE {
 	static inline BOOL IS_HELI_PART_BROKEN(Entity p0, BOOL p1, BOOL p2, BOOL p3) { return vh::invoke<BOOL>(0x573F05454566636Aull, p0, p1, p2, p3); }
 	// corroborated, not checked in game
 	static inline BOOL IS_THIS_MODEL_A_BOAT(Hash p0) { return vh::invoke<BOOL>(0xA48BC4EA86630383ull, p0); }
+	template <typename K0, vh::Keys<K0> = 0> inline BOOL IS_THIS_MODEL_A_BOAT(K0 p0) { return vh::invoke<BOOL>(0xA48BC4EA86630383ull, vh::keyCell(p0)); }
 	// inferred-medium, not checked in game
 	static inline BOOL IS_THIS_MODEL_A_CAR(Any p0) { return vh::invoke<BOOL>(0x53852E42645E00E9ull, p0); }
 	// inferred-medium, not checked in game
@@ -8582,6 +8621,7 @@ namespace VEHICLE {
 	static inline BOOL IS_THIS_MODEL_A_QUADBIKE(Any p0) { return vh::invoke<BOOL>(0xEAFCEB0E8164EABFull, p0); }
 	// corroborated, not checked in game
 	static inline BOOL IS_THIS_MODEL_A_TRAIN(Hash p0) { return vh::invoke<BOOL>(0x3E120E8B03F73707ull, p0); }
+	template <typename K0, vh::Keys<K0> = 0> inline BOOL IS_THIS_MODEL_A_TRAIN(K0 p0) { return vh::invoke<BOOL>(0x3E120E8B03F73707ull, vh::keyCell(p0)); }
 	// inferred-medium, not checked in game
 	static inline BOOL IS_TURRET_SEAT(Entity p0, int p1) { return vh::invoke<BOOL>(0x8E42F445123DFA25ull, p0, p1); }
 	// inferred-medium, not checked in game
@@ -8602,6 +8642,7 @@ namespace VEHICLE {
 	static inline BOOL IS_VEHICLE_IN_BURNOUT(Entity p0) { return vh::invoke<BOOL>(0x03F9F3B7C0AFD657ull, p0); }
 	// corroborated, not checked in game
 	static inline BOOL IS_VEHICLE_MODEL(Entity p0, Hash p1) { return vh::invoke<BOOL>(0x385DDBAAFFBA5AB1ull, p0, p1); }
+	template <typename K1, vh::Keys<K1> = 0> inline BOOL IS_VEHICLE_MODEL(Entity p0, K1 p1) { return vh::invoke<BOOL>(0x385DDBAAFFBA5AB1ull, p0, vh::keyCell(p1)); }
 	// corroborated, not checked in game
 	static inline BOOL IS_VEHICLE_ON_ALL_WHEELS(Entity p0) { return vh::invoke<BOOL>(0xD69AB11FF2A2EE6Aull, p0); }
 	// inferred-medium, not checked in game
@@ -8648,6 +8689,7 @@ namespace VEHICLE {
 	static inline void REMOVE_VEHICLE_WINDOW(Entity p0, int p1) { vh::invoke<void>(0xEA0D220E8BA0EA5Dull, p0, p1); }
 	// corroborated, not checked in game
 	static inline void REQUEST_VEHICLE_ASSET(Hash p0, int p1) { vh::invoke<void>(0xB9F054C57E5EA7EEull, p0, p1); }
+	template <typename K0, vh::Keys<K0> = 0> inline void REQUEST_VEHICLE_ASSET(K0 p0, int p1) { vh::invoke<void>(0xB9F054C57E5EA7EEull, vh::keyCell(p0), p1); }
 	// corroborated, not checked in game
 	static inline void REQUEST_VEHICLE_HIGH_DETAIL_MODEL(Entity p0) { vh::invoke<void>(0x742DDCA87B47E108ull, p0); }
 	// corroborated, not checked in game
@@ -8858,6 +8900,7 @@ namespace VEHICLE {
 	static inline void SET_VEHICLE_MAX_SPEED(Entity p0, float p1) { vh::invoke<void>(0xD264EE6C33562751ull, p0, p1); }
 	// inferred-medium, not checked in game
 	static inline void SET_VEHICLE_MODEL_IS_SUPPRESSED(Hash p0, BOOL p1) { vh::invoke<void>(0x7991D342A806DA20ull, p0, p1); }
+	template <typename K0, vh::Keys<K0> = 0> inline void SET_VEHICLE_MODEL_IS_SUPPRESSED(K0 p0, BOOL p1) { vh::invoke<void>(0x7991D342A806DA20ull, vh::keyCell(p0), p1); }
 	// inferred-medium, not checked in game
 	static inline void SET_VEHICLE_MOD_KIT(Entity p0, int p1) { vh::invoke<void>(0x3A33F4F946FA55EEull, p0, p1); }
 	// inferred-medium, not checked in game

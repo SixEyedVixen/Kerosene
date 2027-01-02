@@ -76,7 +76,6 @@ void savePrefs() {
 }
 
 bool has(const std::string& s, const char* w) { return s.find(w) != std::string::npos; }
-float toRad(float v) { return game::rotIsDegrees() ? v * 0.01745329252f : v; }
 constexpr WORD kPadA = 0x1000, kPadB = 0x2000, kPadX = 0x4000, kPadLeftThumb = 0x0040;  // XINPUT_GAMEPAD_* bits
 
 // What the ped you control is, read again when it changes.
@@ -206,12 +205,12 @@ void flyStep(const Ped& me, double now) {
             return;
         }
         const Vector3 cam = CAM::GET_GAMEPLAY_CAM_ROT(2);
-        const float yaw = toRad(cam.z);
+        const float yaw = cam.z;
         TASK::TASK_FLY_TO_COORD(me, 1.f, game::vec(at.x - std::sin(yaw) * 4.f, at.y + std::cos(yaw) * 4.f, gz), TRUE, FALSE);
         return;
     }
     const Vector3 cam = CAM::GET_GAMEPLAY_CAM_ROT(2);
-    const float yaw = toRad(cam.z), pitch = toRad(cam.x);
+    const float yaw = cam.z, pitch = cam.x;
     const float ahead = fwd > 0.05f ? 30.f * fwd : 3.f;  // no stick: hold position, a little ahead
     Vector3 to = game::vec(at.x - std::sin(yaw) * std::cos(pitch) * ahead, at.y + std::cos(yaw) * std::cos(pitch) * ahead,
                            at.z + (fwd > 0.05f ? std::sin(pitch) * ahead : 0.f) + up * 10.f);

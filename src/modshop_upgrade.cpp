@@ -69,6 +69,9 @@ void find() {
     upgradeFile::Car car;
     for (const std::string& line : util::readLines(filePath())) {
         if (!upgradeFile::carFrom(line, &car) || car.model != model || missing(car.plans[car.goal - 1])) continue;
+        std::vector<uint32_t> grips;
+        if (vshop::ownGrips(g_car, &grips) && upgradeFile::dropGrips(&car, 0x40665BB5, grips))
+            util::log("%s", "extras: its tire grip isn't made for this vehicle: choose the upgrade again and its own goes back");
         std::move(std::begin(car.plans), std::end(car.plans), std::begin(g_plan));
         g_before = std::move(car.before);
         g_goal = g_goalOn = car.goal;

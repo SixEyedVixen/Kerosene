@@ -41,7 +41,7 @@ float roomBefore(Ped me, float heading, float reach, bool low) {
 }
 // Close before a wall the camera stood behind it and the menu showed the void: you turn to where there is room first
 void turnToRoom(Ped me, float reach) {
-    const float unit = camRad() ? 57.2957795f : 1.f, was = game::heading(me) * unit;  // the game's angles are radians here: the looks below are in degrees
+    const float was = game::heading(me) * kToDeg;  // the looks below are in degrees
     float best = was, room = roomBefore(me, was, reach);
     const float before = room;
     for (const float turn : {30.f, -30.f, 45.f, -45.f, 60.f, -60.f, 90.f, -90.f, 120.f, -120.f, 135.f, -135.f, 150.f, -150.f, 180.f}) {
@@ -50,7 +50,7 @@ void turnToRoom(Ped me, float reach) {
         if (r > room + 0.1f) { room = r; best = was + turn; }
     }
     if (best == was) return;
-    ENTITY::SET_ENTITY_HEADING(me, best / unit);
+    ENTITY::SET_ENTITY_HEADING(me, best * kToRad);
     util::log("Here: %.1f m of room before you, turned by %.0f degrees to %.1f m", before, best - was, room);
 }
 namespace {

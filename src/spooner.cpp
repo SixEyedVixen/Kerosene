@@ -7,7 +7,7 @@
 // Spooner Mode can be changed (Spooner > Controls). Pages: spawn objects (objects.txt), vehicles and peds (Kerosene's
 // own lists), edit the selected one exactly, attach it to a vehicle, and the list of everything the Spooner touched.
 //
-// Rotations: the camera's units are settled when Spooner Mode starts (g_camDeg); entity rotations are learnt from the first entity read
+// Rotations: the camera's angles are radians; the unit of entity rotations is learnt from the first entity read
 // (radians on build 1.0.2.1). The pages show degrees.
 //
 // The mouse (tested in game on larp, 2026-12-11): the left and right buttons are polled each frame with win32u's
@@ -114,6 +114,7 @@ const wchar_t kProp[] = L"Kerosene.Spooner.WndProcForwarder.1";
 // of the window's client area instead, so every left click looked like the one that takes the mouse back, and Spooner's
 // left-click select and drag never worked there (X did). On Vodka exactly that rectangle counts as held too. An
 // unclipped fullscreen desktop is the client area with no inset, so it still lets the first click after Alt+Tab through.
+// 0.15.7: EngineHook clips it to that same rectangle, and takes it back with a left click too (read in its source, 2027-01-01).
 bool vodkaClip(const RECT& clip, POINT tl, POINT br) {
     return br.x - tl.x > 4 && br.y - tl.y > 4 &&
            clip.left == tl.x + 1 && clip.top == tl.y + 1 &&
@@ -121,11 +122,12 @@ bool vodkaClip(const RECT& clip, POINT tl, POINT br) {
 }
 
 bool larpHasMouse(HWND h) {
-    if (ui::layer() != ui::Layer::Larp && ui::layer() != ui::Layer::Vodka && ui::layer() != ui::Layer::Shadder) return true;
+    if (ui::layer() != ui::Layer::Larp && ui::layer() != ui::Layer::Vodka && ui::layer() != ui::Layer::Shadder &&
+        ui::layer() != ui::Layer::EngineHook) return true;
     RECT r;
     if (!GetClipCursor(&r)) return true;
     if (r.right - r.left <= 4 && r.bottom - r.top <= 4) return true;
-    if (ui::layer() != ui::Layer::Vodka && !ui::underShadderNative()) return false;  // SHADDER Native: Tequila's engine (0.15.5)
+    if (ui::layer() != ui::Layer::Vodka && ui::layer() != ui::Layer::EngineHook && !ui::underShadderNative()) return false;  // SHADDER Native: Tequila's engine (0.15.5)
     RECT client;
     if (!GetClientRect(h, &client)) return false;
     POINT tl{client.left, client.top}, br{client.right, client.bottom};
@@ -175,7 +177,7 @@ bool turn(HWND h, bool on, bool rawOk, float game, float* dx, float* dy) {
         return false;
     }
     const ui::Layer l = ui::layer();
-    const bool known = l == ui::Layer::Larp || l == ui::Layer::Vodka || l == ui::Layer::Shadder;
+    const bool known = l == ui::Layer::Larp || l == ui::Layer::Vodka || l == ui::Layer::Shadder || l == ui::Layer::EngineHook;
     const bool box = clip.right - clip.left <= 4 && clip.bottom - clip.top <= 4;  // larp's: the cursor can't move
     if (larpHasMouse(h)) {
         g_ours = false;  // the layer's own clip is in place by now
@@ -840,12 +842,6 @@ cammotion::Rig g_rig;  // 0.15.0: even steps, the look let out smoothly, the spe
 void browserOpen(bool on);  // the object browser (below)
 const wchar_t* kStateFile = L"state.ini";
 
-// The camera's units, settled when Spooner Mode starts: Kerosene's if it has learnt them, else from the gameplay camera's
-// angles (radians never pass +-3.2). Guessing degrees in a radians game leaves the view right but flying flat and
-// off the mouse, as the movement uses the angles 57 times too small.
-bool g_camDeg = false;
-float camRad(float v) { return g_camDeg ? v * 0.0174532925f : v; }
-float camGame(float rad) { return g_camDeg ? rad * 57.2957795f : rad; }
 Vector3 camDir() {
     return vec(-std::sin(g_cam.yaw) * std::cos(g_cam.pitch), std::cos(g_cam.yaw) * std::cos(g_cam.pitch), std::sin(g_cam.pitch));
 }
@@ -895,7 +891,7 @@ void saveState(bool on) {
 void applyCam() {
     if (g_cam.h < 0) return;
     CAM::SET_CAM_COORD(g_cam.h, g_cam.pos, FALSE);
-    CAM::SET_CAM_ROT(g_cam.h, vec(camGame(g_cam.pitch), 0.f, camGame(g_cam.yaw)), 2, FALSE);
+    CAM::SET_CAM_ROT(g_cam.h, vec(g_cam.pitch, 0.f, g_cam.yaw), 2, FALSE);
     CAM::SET_CAM_FOV(g_cam.h, g_fov);
 }
 
@@ -1040,10 +1036,9 @@ bool enter() {
     if (!exists(p)) { util::notify("Spooner: no player yet"); return false; }
     g_hudOff = false;  // each Spooner Mode starts with its HUD shown
     const Vector3 gp = CAM::GET_GAMEPLAY_CAM_COORD(), gr = CAM::GET_GAMEPLAY_CAM_ROT(2);
-    g_camDeg = game::rotUnitsKnown() ? game::rotIsDegrees() : (std::fabs(gr.x) > 3.2f || std::fabs(gr.z) > 6.4f);
     g_cam.pos = gp;
-    g_cam.yaw = camRad(gr.z);
-    g_cam.pitch = camRad(gr.x);
+    g_cam.yaw = gr.z;
+    g_cam.pitch = gr.x;
     g_cam.h = CAM::CREATE_CAMERA(cameraType(), FALSE);
     if (g_cam.h < 0) {
         util::notify("Spooner: the game made no camera. Use Creator & Freecam > Detached Freecam once, then try again.");
@@ -1798,10 +1793,10 @@ void look(bool menuOpen, float dt) {
     const Vector3 gr = CAM::GET_GAMEPLAY_CAM_ROT(2);
     float gy = 0.f, gp = 0.f;  // how far the game's camera turned: the mouse, where its own counts don't get here
     if (g_cam.haveGp && !menuOpen) {
-        gy = camRad(gr.z) - camRad(g_cam.lastGp.z);
+        gy = gr.z - g_cam.lastGp.z;
         while (gy > 3.14159265f) gy -= 6.2831853f;
         while (gy < -3.14159265f) gy += 6.2831853f;
-        gp = camRad(gr.x) - camRad(g_cam.lastGp.x);
+        gp = gr.x - g_cam.lastGp.x;
     }
     g_cam.lastGp = gr;
     g_cam.haveGp = true;

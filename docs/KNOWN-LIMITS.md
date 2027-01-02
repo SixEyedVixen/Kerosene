@@ -9,7 +9,8 @@ marked **N/A**, and say what to use instead.
   Fuel Tank is a switch on the car, not a part, so it isn't kept in the save (set it again after a load or on a new
   car), and Remove Armour leaves the bulletproof glass, the car's windows part (Back to Stock puts it back). Mod Shop (0.11.1, build 1.0.2.1 only):
   Full Upgrade picks the highest "Stage" / "Level" by name, else the last part listed, which may not be the strongest
-  in a slot with many parts. Back to Stock (0.14.2) knows a car from Kerosene's first change to it in the session:
+  in a slot with many parts. Tire grip (0.15.7, #665) is chosen only among the ones the game lists for the vehicle, so a car
+  can get a lower grip number than before; with none listed it keeps its own. Back to Stock (0.14.2) knows a car from Kerosene's first change to it in the session:
   parts put on before that count as its own. Parts for This Vehicle, Every Part in the Game and Show Every Slot use the game's add
   routine without the shop's kit check: a part made for another model may not show, or sit in the wrong place. Wheel
   and tire steps other than wheel size and rim offset are numbered (Width 1, 2...) in the game's order: their values
@@ -89,7 +90,8 @@ marked **N/A**, and say what to use instead.
 - Add All to Wardrobe (0.14.2, EXP, #223): about 3,000 pieces through the game's own transaction, 25 to a commit,
   600 ms apart (about a minute, while Kerosene's other jobs wait); what it adds stays in the save. Hairstyles, hair
   colours, facial hair and brow colours are left out: the game offers them only slots with no room (`fits = 0`), where
-  a booked change never shows in the wardrobe. The simulator has no transaction code: the row says so there.
+  a booked change never shows in the wardrobe. Some story missions have you buy clothes and can't go on when you own
+  everything in the shop already (#667, #655): the page says so since 0.15.7, so keep a save from before. The simulator has no transaction code: the row says so there.
 - NPC gear in Extra Pieces (0.12.0, EXP): the pieces come from the NPCs' kits and are made for their bodies. One marked
   "big body" is cut for a larger model and may not show, or show oddly, on Jason or Lucia; the game decides. A piece
   that still shows nothing after its other keys are tried says so ("nothing changed on screen"). Some show nothing on
@@ -251,7 +253,7 @@ marked **N/A**, and say what to use instead.
   the landing's protected second can still hurt you).
 - Heat (0.11.0, build 1.0.2.1 only; Player > Wanted Level > Heat): since 0.15.0 (#394, for #225 and #368) Clear Heat, Clear
   Wanted Level and the clothing, appearance and vehicle icons go through ViceHook's own police fields (ViceHook 0.29 or
-  newer; the zips have 0.38.1), with no memory search. With an older ViceHook, or when a field call fails, Kerosene looks
+  newer; the zips have 0.40.1), with no memory search. With an older ViceHook, or when a field call fails, Kerosene looks
   for the police records in the game's memory, as before: writable memory below 8 GB that the game is using, on a thread of
   its own, so the menu never waits for it (0.14.2, #368). That search can find nothing (seen on Vodka). ViceHook.log's
   `heat: path = ...` line says which way ran and why. After Clear Identification the clothing icon can stay while your
@@ -378,7 +380,7 @@ marked **N/A**, and say what to use instead.
   traffic ignore that siren, so Kerosene waits until the car's own siren is off. That wait isn't checked in game yet.
 - A car's handling from addons (0.15.0, addon API 1.4): at most 32 cars at once for all addons together (16 for one), siren traffic included, as ViceHook can hold
   the weight of no more. Kerosene's own Engine Power, Top Speed Boost, Grip above 100% and Surface Grip come on top. When the Handling Tuner and an addon change the same thing on a car, the last one wins. Changed gears together with
-  Drivetrain & Sound haven't been tried. How the brakes are split front to back needs ViceHook 0.30.0 or later (the zips have 0.38.1).
+  Drivetrain & Sound haven't been tried. How the brakes are split front to back needs ViceHook 0.30.0 or later (the zips have 0.40.1).
 - Map markers from addons (0.15.0, addon API 1.4): the game's own icons only, and it doesn't say when it has none of a name. Once a marker's icon
   is changed, its first one can't come back: the addon has to make a new marker. A size can be set, but it isn't known to change what you see.
   How many markers the game itself has room for isn't known; all addons together stop at 128.
@@ -457,7 +459,7 @@ marked **N/A**, and say what to use instead.
   game may shut the door again.
 - Weight Tier and Update Body Now (0.15.0, #311): game build 1.0.2.1 only. Update Body Now only works for the character you're playing, on foot and outside missions.
 - Handling Tuner (0.15.0): road vehicles only, in the driver's seat. It's in percent of what the car had when you got in: parts you fit afterwards count
-  from the next time it's switched off and on. Gears together with Drivetrain & Sound haven't been tried. Handling needs ViceHook 0.29.2 or later (the zips have 0.38.1).
+  from the next time it's switched off and on. Gears together with Drivetrain & Sound haven't been tried. Handling needs ViceHook 0.29.2 or later (the zips have 0.40.1).
 - My License Plate (0.15.0): only on a vehicle that Kerosene spawns, as the game draws a plate within a second of making the vehicle and never again. Some have no plate, and a saved
   police car gets a police number, the one painted on it (seen on a Buffalo).
   The plate's logo covers characters 4 and 5.
@@ -540,7 +542,8 @@ marked **N/A**, and say what to use instead.
 - larp only: larp itself can stop with "GPU device removed" after a while (its own GPU work fails). The fix is
   the NVIDIA driver setting 0x001abc0f (GIMZZY's play.cmd offers to set it; for plain larp the CNF announcement has the NVIDIA Profile Inspector steps). See `research\larp\NOTES.md`.
 - BBC mods and Kerosene's larp zip start through the same file, `bin\xinput1_4.dll`, so only the one installed last
-  loads (#247). `install.bat` asks before it replaces the file and keeps the old one in `Kerosene-backup`. The
+  loads (#247). A first install asks before it replaces the file; an update, or an install where ViceHook.dll is in
+  `mods` already, replaces it without asking. Either way the old one is kept in `Kerosene-backup`. The
   community's way to run both, described in #247, isn't part of Kerosene and hasn't been checked for it.
 - Nerr (0.10.1): Kerosene runs there as under larp (it is larp's program, `runtime\bin\larp.exe`). Since 0.10.2 it has
   keys of its own (menu F5, clean recording F8, Ghost Observer Home), since Nerr keeps F1 to F4, F6, F7, F9 and F10; Nerr's larp
@@ -563,6 +566,18 @@ marked **N/A**, and say what to use instead.
 - Leila (0.15.5, read in 2.4.1's source, played on 2026-12-29): it loads mods from `engines\mods` in its folder, the running engine's own `mods` and
   `%LOCALAPPDATA%\Leila\mods`, in that order, and a file name only once. Kerosene goes in the last one; a copy in an earlier one is updated
   where it is. With every mod switched off in Leila's launcher none loads. It keeps F1, F4 to F9, [ and ].
+- CNF 2.0 (0.15.7; played on 2027-01-01 with build ee424ca0e9: the menu and Noclip work): `cnf.exe` loads no mods itself, so the loader goes beside it and `mods` beside `bin`. Each CNF build is a new folder, so
+  install again after a new one. Its keys are F10 and F11, and RB + Up opens its options on a pad: you can change them in CNF, and Kerosene only knows them as they come. Its saves are in
+  another layout: ViceHook makes no copies of them, so copy them yourself. ViceHook can't read or change the game's weather and time offsets there.
+- Kestrel Next 0.40 (0.15.7; read in its source): its normal start keeps every mod off. Start it with `start-kestrel-classic.cmd`; the two keep separate saves.
+- Not supported: the ReVIve by Jrjy3 (another launcher with the same name) and VIctory Bogdy's NVIDIA edition.
+- EngineHook (0.15.7; read in its source, and started in game on 3.5.1, where Kerosene took F4 by itself; the other hotkeys not pressed there yet): it loads the `.dll` and `.asi` files of the `mods` folder beside `enginehook.exe` itself, so there is no
+  loader. Kerosene isn't loaded from `data\mods`. It needs ViceHook 0.40.1 or newer, which the zips have: with an older one the game closes at the start.
+  After a game that crashed or was force-closed it keeps every mod off until you turn them on again on its Mods page; `install.bat` says so when that is the
+  case, and leaves it to you. `Kerosene.asi did not load (error 126)` in its log is normal: ViceHook loads Kerosene after that. Kerosene knows EngineHook's keys
+  as they come (F6 to F12, [ and ]): one you changed in EngineHook can clash with a hotkey. A folder with another launcher's program in it too is taken for
+  that one; drop `enginehook.exe` itself on `install.bat`. ViceHook copies your saves there but can't put a copy back, and textures can't be swapped while the
+  game runs, so KERO Radio's station most likely has no picture.
 - SHADDER Native (0.15.5, the release of 2026-12-29, played the same day; its game runs in `engine\native\tequila.exe`): Kerosene goes in `engine\mods` and `engine\mods-optional`, as on
   SHADDER 12, with `shadder-native.ini` as its settings. It comes with Kerosene 0.15.0; `install.bat` replaces that. F1 is its own trainer.
 - clancy-larp, Mandy, vcrr, Kestrel Next and ReVIve (0.15.5, read in their source on 2026-12-29, not played yet): each loads mods from the folder above its
@@ -813,7 +828,7 @@ marked **N/A**, and say what to use instead.
   car's own grip back on all wheels when the addon stops; still to check in game. Removing an addon's radio station while you listen to it can leave the radio silent: pick another one.
   Adding a radio station, or tuning the radio to one, stops the game for 1 to 1.5 seconds each time (measured with ViceHook
   0.29.2). The time goes in ViceHook's search of the game's stations, which asks Windows about the memory before each read.
-  ViceHook 0.31.0 made those reads fast (the zips have 0.38.1): the freeze is gone there (timed in game, Vodka).
+  ViceHook 0.31.0 made those reads fast (the zips have 0.40.1): the freeze is gone there (timed in game, Vodka).
   Removing a station isn't slow. ViceHook.log names any change that takes over 50 ms: "undo: setting a radio station held the
   game up for 1466 ms".
 - World: Clear Area clears with Kerosene's own deletion and works; its **Spare Story Missions** check (by the game's
@@ -904,7 +919,7 @@ marked **N/A**, and say what to use instead.
   Spawn by Model Name takes any other name or 64-bit key. The mouse wheel reaches Kerosene only through a forwarder in
   front of the game window's procedure (it's put in when Spooner Mode starts and taken out when Kerosene unloads);
   under larp and Vodka the first click after Alt+Tab goes to the layer, which takes the mouse back, and isn't a Spooner
-  click. On Vodka the cursor's steps turn the camera (0.15.0), so Windows' pointer speed and acceleration count too. Until Kerosene has learned the game's rotation units, the Spooner guesses them from the numbers it reads. A thing
+  click. On Vodka the cursor's steps turn the camera (0.15.0), so Windows' pointer speed and acceleration count too. A thing
   attached Solid is moved with the vehicle every frame, so at high speed it can trail by a frame; the game's own attach
   (Solid off) is smooth but other vehicles pass through it. The object browser's search needs the keyboard (on a pad,
   browse by category); its letters type in the search, so WASD don't fly while it's open (the sticks do). The pad's

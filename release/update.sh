@@ -200,14 +200,31 @@ ask_yn() {
 
 # ---- The game must be closed: its files can't be replaced while it runs ------------------------------------------
 closed() {
-  local procs="victory.exe foxhound.exe OceanDrive.exe darner.exe larp.exe vodka.exe vodka-continued.exe tequila.exe MiniXS.exe bandaid.exe"
+  local procs="victory.exe foxhound.exe OceanDrive.exe darner.exe larp.exe cnf.exe vodka.exe vodka-continued.exe tequila.exe MiniXS.exe bandaid.exe"
   [ -n "${KEROSENE_UPDATE_PROCS:-}" ] && procs="$KEROSENE_UPDATE_PROCS"
   local running
-  while running="$(running_of $procs)" && [ -n "$running" ]; do
+  while running="$(running_of $procs)"; [ -n "$running" ] || running="$(eh_game)"; [ -n "$running" ]; do
     say " $running is running. Close the game first: Kerosene's files can't be replaced while it runs."
     [ -n "$YES" ] && return 1
     IFS= read -r -p " Close it, then press Enter here to go on (or Ctrl+C to stop). " _ || return 1
     say ""
+  done
+  return 0
+}
+# EngineHook's launcher and its game are both enginehook.exe (0.15.7): only "enginehook.exe play" is the game.
+eh_game() {
+  if [ -n "${KEROSENE_TEST_RUNNING:-}" ]; then
+    [[ " $(lower "$KEROSENE_TEST_RUNNING") " == *" enginehook-play "* ]] && printf "EngineHook's game"
+    return 0
+  fi
+  local c arg seen
+  for c in /proc/[0-9]*/cmdline; do
+    seen=""
+    while IFS= read -r -d '' arg; do
+      if [ -n "$seen" ]; then [ "$(lower "$arg")" = "play" ] && { printf "EngineHook's game"; return 0; }; break; fi
+      arg="${arg//\\//}"
+      [ "$(lower "${arg##*/}")" = "enginehook.exe" ] && seen=1
+    done < "$c" 2>/dev/null
   done
   return 0
 }
@@ -531,6 +548,8 @@ menu_key() {
     "VIctory / foxhound / Ocean Drive") printf 'F7' ;;
     darner) printf 'F6' ;;
     Nerr) printf 'F5' ;;
+    "Nerr 7") printf 'F11' ;;
+    CNF) printf 'F7' ;;
     "mods folder") printf 'F7, F6 under darner' ;;
     *) printf 'F4' ;;
   esac

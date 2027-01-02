@@ -508,6 +508,10 @@ std::string wornIn(int cat) {
 // Outfits: lists of worn item ids per character, in Kerosene\outfits.ini.
 std::wstring outfitsPath() { return util::dataDir() + L"outfits.ini"; }
 bool saveOutfits(const util::Ini& ini) {
+    if (ini.unread) {  // 0.15.7: read while another program held the file: what's in INI isn't the saved outfits, and would replace them all
+        util::log("%s", "wardrobe: outfits.ini couldn't be read, so it isn't written");
+        return false;
+    }
     util::Ini clean;  // only jason_* / lucia_* / model.* keys (an early 0.4.0 build wrote its header without a newline)
     for (const auto& kv : ini.kv) {
         const std::string& k = kv.first;
@@ -6446,6 +6450,8 @@ void addAllRows(ui::Menu& m) {
         int used = 0, most = 0;
         return wallet::clothingRoom(&used, &most) ? util::fmt("%d / %d", used, most) : std::string("-");
     });
+    m.info("Story Missions", "Some story missions have you buy clothes, and can't go on when everything in the shop is owned already. "
+           "Keep a save from before you add them all.", [] { return std::string("Save first"); });
     m.action("Yes, Add Them Now", "Every piece the character doesn't own yet goes into their wardrobe, without a price. It can't "
              "be undone: save first. The whole catalog takes about a minute. Nothing is put on and nothing is taken off.",
              [cat] { addAllToWardrobe(cat); })

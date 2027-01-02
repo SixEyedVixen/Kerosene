@@ -76,20 +76,19 @@ float glideOn(double now, float whole) {  // a hitch of the game (the menu loads
     return g_glide;
 }
 }  // namespace
-bool camRad() { return !game::rotUnitsKnown() || !game::rotIsDegrees(); }
 namespace {
 CamAt gameCam() {
     const Vector3 c = CAM::GET_GAMEPLAY_CAM_COORD(), rot = CAM::GET_GAMEPLAY_CAM_ROT(2);
-    const float u = camRad() ? 57.2957795f : 1.f, fov = CAM::GET_GAMEPLAY_CAM_FOV();
+    const float fov = CAM::GET_GAMEPLAY_CAM_FOV();
     const float d = game::dist(c, game::coords(game::me()));
-    return {c, rot.x * u, rot.z * u, fov, d < 12.f && fov > 5.f && fov < 120.f};
+    return {c, rot.x * kToDeg, rot.z * kToDeg, fov, d < 12.f && fov > 5.f && fov < 120.f};
 }
 }  // namespace
 // What is on the screen: after a while of standing still the game shows you from a camera of its own, metres from the usual one
 CamAt seenCam() {
     const Vector3 c = CAM::GET_FINAL_RENDERED_CAM_COORD(), rot = CAM::GET_FINAL_RENDERED_CAM_ROT(2);
-    const float u = camRad() ? 57.2957795f : 1.f, fov = CAM::GET_FINAL_RENDERED_CAM_FOV();
-    if (game::dist(c, game::coords(game::me())) < 15.f && fov > 5.f && fov < 120.f) return {c, rot.x * u, rot.z * u, fov, true};
+    const float fov = CAM::GET_FINAL_RENDERED_CAM_FOV();
+    if (game::dist(c, game::coords(game::me())) < 15.f && fov > 5.f && fov < 120.f) return {c, rot.x * kToDeg, rot.z * kToDeg, fov, true};
     return gameCam();
 }
 namespace {
@@ -147,9 +146,8 @@ CamAt camBetween(const CamAt& a, const CamAt& b, float s) {
     return o;
 }
 void camPut(const CamAt& c) {
-    const float u = camRad() ? 0.01745329252f : 1.f;
     CAM::SET_CAM_COORD(g_cam, c.p, FALSE);
-    CAM::SET_CAM_ROT(g_cam, game::vec(c.pitch * u, 0.f, c.yaw * u), 2, FALSE);
+    CAM::SET_CAM_ROT(g_cam, game::vec(c.pitch * kToRad, 0.f, c.yaw * kToRad), 2, FALSE);
 }
 }  // namespace
 void camStart() {

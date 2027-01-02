@@ -16,6 +16,14 @@ int main() {
     CHECK(back.model == car.model && back.goal == 2 && back.before == car.before, "model, goal and what was there before");
     CHECK(back.plans[0] == car.plans[0] && back.plans[1] == car.plans[1] && back.plans[2].empty(), "the parts of each goal");
     CHECK(back.before.at(0x03BC4FB4u) == 0, "an empty slot stays known as empty");
+    Car grips = car;  // #665: Grip 27 is a bicycle's, Grip 10 this car's
+    for (Parts& plan : grips.plans) plan.erase(0x40665BB5u);
+    grips.before[0x40665BB5u] = 0x5AA7D621u;
+    grips.plans[0][0x40665BB5u] = 0x39F64F9Cu;
+    grips.plans[1][0x40665BB5u] = 0x5AA7D621u;
+    const Parts others = grips.plans[1];
+    CHECK(dropGrips(&grips, 0x40665BB5u, {0x151AA2D5u, 0x5AA7D621u}) && !grips.plans[0].count(0x40665BB5u) && grips.plans[1] == others, "a grip that isn't the car's leaves its plans, the car's own stays");
+    CHECK(grips.before.at(0x40665BB5u) == 0x5AA7D621u && !dropGrips(&grips, 0x40665BB5u, {0x5AA7D621u}), "what it had before stays known, and it happens once");
     for (const char* bad : {"", "4A107770FE63D53A", "4A107770FE63D53A|2|||", "4A107770FE63D53A|0||1:2|1:2|1:2", "4A107770FE63D53A|4||1:2|1:2|1:2",
                             "4A107770FE63D53A|2||1:2||1:2", "nothing|1||1:2|1:2|1:2", "4A107770FE63D53A|1||xyz|1:2|1:2"})
         CHECK(!carFrom(bad, &back), bad);

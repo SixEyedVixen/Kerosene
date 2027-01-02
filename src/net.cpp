@@ -11,9 +11,11 @@
 #include "workshop.h"
 #include "version.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <vector>
 
 #if defined(_WIN32) && defined(_MSC_VER)
@@ -57,9 +59,47 @@ struct Sink {
 };
 }  // namespace
 
+void Stop::now() {
+    std::lock_guard<std::mutex> lk(m);
+    stopped = true;
 #if defined(_WIN32) && defined(_MSC_VER)
+    // A call waiting on it comes back with an error. Not WinHTTP's asynchronous way: that calls back into this module, maybe
+    // while it unloads. Only while a call waits: a handle closed between two calls may be somebody else's request by the next.
+    if (request && busy) {
+        WinHttpCloseHandle(static_cast<HINTERNET>(request));
+        request = nullptr;
+    }
+#endif
+}
+
+#if defined(_WIN32) && defined(_MSC_VER)
+namespace {
+void CALLBACK tooLong(PTP_CALLBACK_INSTANCE, void* stop, PTP_TIMER) { static_cast<Stop*>(stop)->now(); }
+// The request's whole time (Request::totalMs). Each WinHTTP timeout is for one step, so a server that sends a byte now and
+// then would never run into one.
+struct Limit {
+    PTP_TIMER timer = nullptr;
+    Limit(Stop* s, int ms) {
+        if (!s || ms <= 0 || !(timer = CreateThreadpoolTimer(&tooLong, s, nullptr))) return;
+        ULARGE_INTEGER due;
+        due.QuadPart = ULONGLONG(-(LONGLONG(ms) * 10000));
+        FILETIME t{due.LowPart, due.HighPart};
+        SetThreadpoolTimer(timer, &t, 0, 0);
+    }
+    ~Limit() {
+        if (!timer) return;
+        SetThreadpoolTimer(timer, nullptr, 0, 0);
+        WaitForThreadpoolTimerCallbacks(timer, TRUE);
+        CloseThreadpoolTimer(timer);
+    }
+};
+}  // namespace
+
 bool fetch(const Request& r, Answer* a) {
     *a = Answer{};
+    Stop own;
+    Stop* const stop = r.stop ? r.stop : r.totalMs > 0 ? &own : nullptr;
+    const Limit limit(stop, r.totalMs);
     const std::wstring agent = userAgent(r.purpose);
     HINTERNET s = WinHttpOpen(agent.c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!s) s = WinHttpOpen(agent.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);  // before Windows 8.1
@@ -67,19 +107,50 @@ bool fetch(const Request& r, Answer* a) {
         a->error = util::fmt("WinHTTP couldn't start (error %lu)", GetLastError());
         return false;
     }
-    WinHttpSetTimeouts(s, 4000, 4000, 4000, r.readTimeoutMs > 0 ? r.readTimeoutMs : 15000);
+    const int read = r.readTimeoutMs > 0 ? r.readTimeoutMs : 15000, step = stop ? std::min(4000, read) : 4000;
+    WinHttpSetTimeouts(s, step, step, step, read);
     bool ok = false;
+    // Around each call that waits. False: stopped already.
+    auto enter = [stop] {
+        if (!stop) return true;
+        std::lock_guard<std::mutex> lk(stop->m);
+        return stop->busy = !stop->stopped;
+    };
+    auto leave = [stop](BOOL done) {
+        if (!stop) return done != FALSE;
+        const DWORD error = GetLastError();
+        {
+            std::lock_guard<std::mutex> lk(stop->m);
+            stop->busy = false;
+        }
+        SetLastError(error);
+        return done != FALSE;
+    };
     Sink sink;
     wcrypto::Sha256 sha;
     HINTERNET c = WinHttpConnect(s, r.host.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0);
     HINTERNET q = c ? WinHttpOpenRequest(c, L"GET", r.path.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE) : nullptr;
     if (!q) a->error = util::fmt("couldn't open the request (error %lu)", GetLastError());
+    if (q && stop) {
+        std::lock_guard<std::mutex> lk(stop->m);
+        if (stop->stopped) {
+            WinHttpCloseHandle(q);
+            q = nullptr;
+            a->error = "stopped";
+        } else {
+            stop->request = q;
+        }
+    }
     if (q) {
-        DWORD noRedirect = WINHTTP_DISABLE_REDIRECTS;
+        DWORD noRedirect = WINHTTP_DISABLE_REDIRECTS | (r.plain ? WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION : 0);
         WinHttpSetOption(q, WINHTTP_OPTION_DISABLE_FEATURE, &noRedirect, sizeof noRedirect);
+        if (stop) {  // the first answer has a limit of its own, a minute and a half if nobody sets it
+            DWORD first = DWORD(read);
+            WinHttpSetOption(q, WINHTTP_OPTION_RECEIVE_RESPONSE_TIMEOUT, &first, sizeof first);
+        }
         std::wstring headers = L"Accept: " + util::toWide(r.accept ? r.accept : "*/*") + L"\r\n";
         if (!r.etag.empty()) headers += L"If-None-Match: " + util::toWide(r.etag) + L"\r\n";
-        if (!WinHttpSendRequest(q, headers.c_str(), DWORD(-1L), WINHTTP_NO_REQUEST_DATA, 0, 0, 0) || !WinHttpReceiveResponse(q, nullptr)) {
+        if (!enter() || !leave(WinHttpSendRequest(q, headers.c_str(), DWORD(-1L), WINHTTP_NO_REQUEST_DATA, 0, 0, 0)) || !enter() || !leave(WinHttpReceiveResponse(q, nullptr))) {
             a->error = util::fmt("no answer (error %lu)", GetLastError());
         } else {
             DWORD code = 0, size = sizeof code;
@@ -113,8 +184,19 @@ bool fetch(const Request& r, Answer* a) {
                         ok = false;
                         break;
                     }
-                    DWORD got = 0;
-                    if (!WinHttpReadData(q, buf, DWORD(chunk.size()), &got)) {
+                    DWORD got = 0, most = DWORD(chunk.size());
+                    if (stop) {  // only what is there: under Wine closing the handle doesn't end a read that waits for more
+                        if (!enter()) break;
+                        if (!leave(WinHttpQueryDataAvailable(q, &most))) {
+                            a->error = util::fmt("the answer was cut off (error %lu)", GetLastError());
+                            ok = false;
+                            break;
+                        }
+                        if (!most) break;
+                        most = std::min(most, DWORD(chunk.size()));
+                    }
+                    if (!enter()) break;
+                    if (!leave(WinHttpReadData(q, buf, most, &got))) {
                         a->error = util::fmt("the answer was cut off (error %lu)", GetLastError());
                         ok = false;
                         break;
@@ -144,6 +226,15 @@ bool fetch(const Request& r, Answer* a) {
                 }
             }
         }
+    }
+    if (q && stop) {
+        std::lock_guard<std::mutex> lk(stop->m);
+        if (!stop->request) q = nullptr;  // closed by Stop::now
+        if (stop->stopped) {              // what came may be cut off anywhere
+            ok = false;
+            a->error = "stopped, or it took too long";
+        }
+        stop->request = nullptr;
     }
     if (q) WinHttpCloseHandle(q);
     if (c) WinHttpCloseHandle(c);

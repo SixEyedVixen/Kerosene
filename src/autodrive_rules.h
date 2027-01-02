@@ -143,8 +143,11 @@ inline float nextSpeed(float given, float want, float user, float rise) {
     return up >= want ? want : up;
 }
 
-// A hit: this much of the speed gone from one check to the next (0.25 s); the hardest braking takes about 3 m/s.
-inline bool crashed(float before, float now) { return before - now >= 5.f; }
+// A hit: the speed gone from one check to the next (SECONDS, about 0.25) faster than brakes can take it. The game's driver brakes
+// at up to 26 m/s2 (#686: 41 of 43 "hits" were that, and each one braked the car again), a real hit there was at 65 and more.
+inline bool crashed(float before, float now, double seconds) {
+    return before - now >= 5.f && before - now >= 30.f * float(seconds < 0.1 ? 0.1 : seconds);
+}
 
 // Pointing away from the route limits the speed so that the car can turn round. Where it can't (a one-way street, a motorway) it
 // mustn't creep on for long: after 8 s of driving that way the route's bends don't count for 15 s.

@@ -2,8 +2,8 @@ KEROSENE {VERSION}  -  install guide for larp (CNF)
 =================================================
 
 A story-mode mod menu for GTA VI (Xbox Series 1.0.2.1). This zip is for larp, the layer listed as
-CNF, and forks of it such as GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid and SHADDER.
-It works for Coroq, Suspect, Leila, DarlingLucia, VIctory Bogdy, clancy-larp, Mandy, vcrr, Kestrel Next and ReVIve too. For VIctory, foxhound or darner, download Kerosene-{VERSION}-victory-darner.zip instead.
+CNF, and for CNF 2.0 (its new program, cnf.exe: see CNF 2.0 below). It's also for forks of larp such as GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid and SHADDER.
+It works for Coroq, Suspect, Leila, EngineHook, DarlingLucia, VIctory Bogdy, clancy-larp, Mandy, vcrr, Kestrel Next and ReVIve too. For VIctory, foxhound or darner, download Kerosene-{VERSION}-victory-darner.zip instead.
 Offline only. It never touches online play.
 On Linux (Wine, Proton, Steam Deck)? This zip is for you too: run  bash install.sh  (see LINUX below).
 
@@ -15,18 +15,19 @@ Close larp, then double-click install.bat (in the folder you extracted this zip 
 you want to install:
 
    [1] Find my game for me (recommended): it finds larp's folder (the one with bin\larp.exe:
-       GIMZZY's build and larp-amd too), larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid, SHADDER,
-       Coroq, DarlingLucia, Suspect, Leila, clancy-larp, Mandy, vcrr, Kestrel Next and ReVIve by itself, shows you what it found
+       GIMZZY's build and larp-amd too), CNF 2.0, larp-more-better, Nerr, Vodka, vodka-rdna, MiniXS, bandaid, SHADDER,
+       Coroq, DarlingLucia, Suspect, Leila, EngineHook, clancy-larp, Mandy, vcrr, Kestrel Next and ReVIve by itself, shows you what it found
        and asks before installing. If it finds more than one it asks which.
    [2] I'll show you where my game is: drag the file you start the game with onto the window and
        press Enter: its launcher (vodka-launcher.exe, larp-dilih's larp-launcher.exe, Nerr.exe,
-       Shadder.exe, Coroq.exe), larp.exe, vodka.exe, MiniXS.exe, or series-x.cmd / play.cmd. Or paste the
+       Shadder.exe, Coroq.exe), larp.exe, vodka.exe, MiniXS.exe, or series-x.cmd / play.cmd / launch.cmd. Or paste the
        folder it is in. To copy a folder's path: open it in File Explorer, click the address bar,
        press Ctrl+C, then Ctrl+V in the installer's window.
    Not found by [1]? Open your emulator's launcher or start the game, then run install.bat again
    and press 1: a running emulator is found by itself (close the game when it asks). Or drop that
    launcher or .exe straight onto install.bat.
 
+On CNF 2.0 it makes the mods folder and puts the loader beside cnf.exe (see CNF 2.0 below).
 On Nerr it installs into its runtime folder, and on Nerr 7 into runtime\kerosene (see NERR below).
 On Vodka it finds the folder with vodka.exe and puts the loader beside vodka.exe (see VODKA below).
 On MiniXS it installs into %LOCALAPPDATA%\larp\mods, with no loader (see MINIXS below).
@@ -74,6 +75,29 @@ INSTALL BY HAND (1 minute)
 
    Other languages: Settings > Language (简体中文, 한국어, Français, Deutsch, Italiano, Polski,
    Español (Latinoamérica), Português (Brasil), Русский, Türkçe), then restart the game (English is the default).
+
+
+CNF 2.0
+-------
+
+CNF 2.0 (new in 0.15.7) is the folder with launch.cmd, configure.cmd and bin\cnf.exe. It has no
+mods folder of its own: install.bat makes one and puts the loader beside cnf.exe. Each build of CNF is a new folder, so run
+install.bat again when you change to another one. Your settings are in the old folder's mods\Kerosene: copy that folder into
+the new mods folder if you want to keep them.
+
+By hand, with the game closed: copy this zip's "bin" and "mods" folders onto CNF's folder, so you end up with
+
+      bin\xinput1_4.dll         the loader, beside cnf.exe
+      mods\ViceHook.dll         the script hook Kerosene runs on
+      mods\Kerosene.asi         the menu
+      mods\Kerosene\           its data folder (keep the name)
+
+Start the game with launch.cmd as usual. The menu is on F7. CNF keeps two keys for itself: F10 (its performance overlay) and
+F11 (its options; RB + Up on a controller). Leave CNF's own bin\SDL3.dll as it is.
+On Linux: bash install.sh ~/Games/cnf (the folder with launch.sh), then start with launch.sh. Kerosene doesn't start? Use
+     WINEDLLOVERRIDES="xinput1_4=n,b" ./launch.sh
+To uninstall: delete bin\xinput1_4.dll and the mods folder.
+CNF's older program, with bin\larp.exe, goes the way of larp above.
 
 
 NERR
@@ -272,8 +296,8 @@ To uninstall from SHADDER: delete ViceHook.dll, Kerosene.asi and the Kerosene fo
 engine\mods (not worldsmith.dll). On SHADDER 12, pick another Mod Menu in its Launcher > Mods too.
 
 
-COROQ, SUSPECT, LEILA, DARLINGLUCIA AND BOGDY
----------------------------------------------
+COROQ, SUSPECT, LEILA, ENGINEHOOK, DARLINGLUCIA AND BOGDY
+---------------------------------------------------------
 
 Either Kerosene zip works for all of these. Close the launcher first, then run install.bat and press 1, or drag
 its .exe onto install.bat. Do it with a launcher that was started at least once: for Coroq and DarlingLucia
@@ -284,6 +308,7 @@ get one line under scriptHooks: ViceHook.dll there. If Coroq already starts a Vi
 beside that one. By hand: copy everything in this zip's "mods" folder into that folder, then pick its ViceHook.dll with
 Add a mod... on the game's Mods tab in Coroq.
 "Play once without mods" in Coroq starts the game without Kerosene, once.
+A portable Coroq (with a folder "portable" beside Coroq.exe) keeps its settings in there: drop its Coroq.exe on install.bat.
 
 Suspect (menu F6 with Suspect Native, F4 with Suspect Classic): Kerosene goes into the
 mods folder of Suspect's data folder, %LOCALAPPDATA%\Suspect\mods unless you moved it. Both engines load it from there.
@@ -294,15 +319,29 @@ By hand: Mods in Suspect opens that folder; copy everything in this zip's "mods"
 Leila (menu F3): Kerosene goes into %LOCALAPPDATA%\Leila\mods, which Leila reads wherever
 it is installed. By hand: copy everything in this zip's "mods" folder there. Leila's own mod menu is on F4.
 
+EngineHook (menu F4; new in 0.15.7): Kerosene goes into the mods folder beside enginehook.exe. install.bat makes that
+folder; give it EngineHook's folder if it isn't found by itself (press 2, or drop enginehook.exe on install.bat). Close the
+game first; EngineHook's own window can stay open. By hand: make a folder named mods beside enginehook.exe and copy
+everything in this zip's "mods" folder there. Not the mods folder inside its data folder: that one is for other mods.
+EngineHook keeps F6 to F12, [ and ] for itself (its settings can change them), so Kerosene's keys there are F4 menu,
+Scroll Lock clean recording, F2 Ghost Observer, Home Noclip, End First Person and Pause Spooner Mode.
+Kerosene gone after a crash? EngineHook keeps all mods off after a game that crashed or was force-closed: open its
+Mods page and turn them on again. Its log may say "Kerosene.asi did not load (error 126)": that's normal there, ViceHook
+starts Kerosene right after.
+
 clancy-larp, Mandy, vcrr, Kestrel Next and ReVIve (not played with Kerosene from this zip yet): each reads a mods folder of
 its own, wherever it is installed. install.bat finds them, or give it their name:
    install.bat clancy     %LOCALAPPDATA%\clancy\mods         menu F4 (F6 in its native version)
    install.bat mandy      %LOCALAPPDATA%\leonida\mods        menu F2 (its own trainer is on F4)
-   install.bat vcrr       %LOCALAPPDATA%\vcrr\mods           menu F4
-   install.bat kestrel    %LOCALAPPDATA%\kestrel-next\mods   menu F4
-   install.bat revive     %LOCALAPPDATA%\VictoryX\mods       menu F4
+   install.bat vcrr       %LOCALAPPDATA%\vcrr\mods           menu F4   (its Native version: see below)
+   install.bat kestrel    %LOCALAPPDATA%\kestrel-next\mods   menu F4   (start start-kestrel-classic.cmd)
+   install.bat revive     %LOCALAPPDATA%\ReVIve\mods         menu F4   (before 2026-12-31: VictoryX\mods)
 By hand: copy everything in this zip's "mods" folder there. Have Kerosene in a mods folder beside the launcher already?
 Give install.bat the launcher's folder, and that copy is updated too: the launcher loads that one first.
+vcrr 0.7 and newer have a Native version that only reads "mods" in vcrr's own folder. Drop vcrr-launcher.exe on install.bat:
+Kerosene goes there then, and both versions load it.
+Kestrel Next 0.40 starts its Native version, which keeps all mods off. For Kerosene, start the game with
+start-kestrel-classic.cmd. That version has its own saves.
 
 ANY OTHER LAUNCHER (new in 0.15.5): drop its folder on install.bat, or paste the folder when it asks. If the program in
 it runs the Xbox version and loads xinput1_4.dll, Kerosene goes in: "mods" and xinput1_4.dll, as for larp. If not, it
@@ -346,6 +385,8 @@ It does what install.bat does, with the same [1] and [2]: it finds larp's, Nerr'
 the game that is running now) and MiniXS's mods folder in its Wine prefix, shows what it found and asks before
 installing. Or name the folder:
    bash install.sh ~/Games/larp           (the folder with bin/larp.exe)
+   bash install.sh ~/Games/EngineHook     (EngineHook: the folder with enginehook.exe)
+   bash install.sh ~/Games/cnf            (CNF 2.0: the folder with launch.sh and bin/cnf.exe)
    bash install.sh minixs                 (MiniXS: AppData/Local/larp/mods in its prefix)
 To update later: bash update.sh (in the zip, and in the Kerosene folder of every install). Both need only bash and
 the tools every desktop Linux and SteamOS has (curl, unzip, sha256sum, python3). No root, nothing outside your
@@ -384,14 +425,14 @@ CONTROLS
                       on; Shift+Up / Down moves one on Favorites
    In a text box      hold Backspace to keep deleting; Left / Right / Home / End move the caret,
                       Ctrl+Backspace takes a word, Ctrl+A / C / X / V
-   Ghost Observer     F1             (Nerr and MiniXS: Home; Vodka, SHADDER, Tequila and Leila: F2)
-   Noclip             F11            (SHADDER: End; Tequila: Home). While you fly: the . key is faster, the , key is slower
+   Ghost Observer     F1             (Nerr and MiniXS: Home; Vodka, SHADDER, Tequila, Leila and EngineHook: F2)
+   Noclip             F11            (SHADDER: End; Tequila and EngineHook: Home). While you fly: the . key is faster, the , key is slower
    Take Screenshot    no key until you pick one in Settings > Hotkeys
-   First Person       F12            (MiniXS, larp-more-better and Tequila: End)
-   Clean recording    F3: hides everything Kerosene draws, for OBS (Nerr: F8; MiniXS: F2; Tequila and Leila: Scroll Lock;
-                      SHADDER Native: Delete)
-   Spooner Mode       Home           (Nerr: End; MiniXS: F9; Vodka and SHADDER: F1; Tequila and Suspect: Pause;
-                      SHADDER Native: Scroll Lock): place objects, vehicles and
+   First Person       F12            (MiniXS, larp-more-better, Tequila and EngineHook: End)
+   Clean recording    F3: hides everything Kerosene draws, for OBS (Nerr: F8; MiniXS: F2; Tequila, Leila and EngineHook:
+                      Scroll Lock; SHADDER Native: Delete)
+   Spooner Mode       Home           (Nerr: End; MiniXS: F9; Vodka and SHADDER: F1; Tequila, Suspect and
+                      EngineHook: Pause; SHADDER Native: Scroll Lock): place objects, vehicles and
                       peds from a free camera. WASD fly, mouse look, left click selects (hold to
                       drag), the wheel nearer / farther; G ground, F freeze, R level, C copy, V spawn
                       again, T attach, Delete (Spooner > Controls)

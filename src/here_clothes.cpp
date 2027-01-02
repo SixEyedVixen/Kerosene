@@ -142,11 +142,10 @@ void wardCam(double now) {
     room = (std::max)(room, 0.8f);
     g_wCam = CAM::CREATE_CAMERA(util::joaat("DEFAULT_SCRIPTED_CAMERA"), FALSE);
     if (g_wCam < 0) return;
-    const float u = camRad() ? 0.01745329252f : 1.f;
     s_ours = game::vec(at.x - f.x * room, at.y - f.y * room, at.z - f.z * room);
     s_shown = 0;
     CAM::SET_CAM_COORD(g_wCam, s_ours, FALSE);
-    CAM::SET_CAM_ROT(g_wCam, game::vec(view.pitch * u, 0.f, view.yaw * u), 2, FALSE);
+    CAM::SET_CAM_ROT(g_wCam, game::vec(view.pitch * kToRad, 0.f, view.yaw * kToRad), 2, FALSE);
     CAM::SET_CAM_FOV(g_wCam, roomFov(view.fov, whole, room));
     CAM::SET_CAM_ACTIVE(g_wCam, TRUE);
     CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
@@ -155,7 +154,7 @@ void wardCam(double now) {
 // The wardrobe's camera stands 3.2 m before you: you turn to where it has room, and in a narrow place step back for the rest
 void wardSpot(Ped me) {
     constexpr float need = 3.4f;
-    const float unit = camRad() ? 57.2957795f : 1.f, was = game::heading(me) * unit;
+    const float was = game::heading(me) * kToDeg;
     float best = 0.f, bestRoom = -1.f, bestStep = 0.f;
     for (const float turn : {0.f, 30.f, -30.f, 60.f, -60.f, 90.f, -90.f, 120.f, -120.f, 150.f, -150.f, 180.f}) {
         const float front = roomBefore(me, was + turn, need);
@@ -168,7 +167,7 @@ void wardSpot(Ped me) {
     if (best == 0.f && bestStep == 0.f) return;
     const float a = (was + best) * 0.01745329252f;
     const Vector3 c = game::coords(me), to = game::vec(c.x + std::sin(a) * bestStep, c.y - std::cos(a) * bestStep, c.z);
-    ENTITY::SET_ENTITY_HEADING(me, (was + best) / unit);
+    ENTITY::SET_ENTITY_HEADING(me, (was + best) * kToRad);
     if (bestStep > 0.f) {  // only onto the same floor
         const float down = floorUnder(to, me);
         if (down >= 0.f && std::fabs(down - floorBelow(me)) < 0.12f) ENTITY::SET_ENTITY_COORDS_NO_OFFSET(me, to, FALSE, FALSE, FALSE, -1.0f);

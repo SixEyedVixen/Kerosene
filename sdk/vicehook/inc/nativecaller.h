@@ -1,5 +1,6 @@
 // ViceHook SDK: typed native invocation on top of nativeInit/Push/Call.
 #pragma once
+#include <cstdint>
 #include <cstring>
 #include <type_traits>
 #include "main.h"
@@ -36,6 +37,26 @@ inline R invoke(uint64_t id, A... args) {
             std::memcpy(&out, ret, sizeof(R));
         }
         return out;
+    }
+}
+
+// A model's key has 64 bits, a Hash has 32. natives.h has the natives that take such a key twice: with Hash, and as a
+// template that only a 64-bit number picks, so the key goes in whole.
+template <typename K>
+inline constexpr bool isKey = sizeof(K) == 8 && (std::is_integral_v<K> || std::is_enum_v<K>);
+
+template <typename... K>
+using Keys = std::enable_if_t<(isKey<K> || ...) && (std::is_convertible_v<K, Hash> && ...), int>;
+
+// The cell of such an argument. A 32-bit hash goes in as a Hash does, also one that was made negative on its way into
+// a 64-bit number.
+template <typename K>
+inline uint64_t keyCell(const K& v) {
+    if constexpr (isKey<K>) {
+        const int64_t n = static_cast<int64_t>(v);
+        return n >= INT32_MIN && n <= INT64_C(0xFFFFFFFF) ? static_cast<uint32_t>(n) : static_cast<uint64_t>(n);
+    } else {
+        return static_cast<Hash>(v);
     }
 }
 

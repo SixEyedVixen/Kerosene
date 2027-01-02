@@ -149,11 +149,8 @@ std::vector<Vehicle> nearbyVehicles(float radius, int max);
 std::vector<Ped> pedsNear(const Ped& who, int max);           // that ped's own nearby list (not you, no players)
 std::vector<Vehicle> vehiclesNear(const Ped& who, int max);   // the vehicles in that ped's nearby list (not yours)
 
-// Camera maths. Rotation units of the camera natives are found out in game (see game.cpp).
+// Camera maths. The camera natives' rotations are radians.
 bool worldToScreen(Vector3 w, float* sx, float* sy);
-bool rotIsDegrees();                           // best current knowledge
-bool rotUnitsKnown();                          // learnRotationUnits has decided (until then rotIsDegrees guesses degrees)
-void learnRotationUnits();                     // call each frame while the gameplay camera renders
 Vector3 rotToDir(Vector3 rot);                 // forward vector of a camera rotation (order 2)
 
 bool nativeOk(uint64_t id);                    // nativeExists, cached
@@ -348,6 +345,7 @@ int64_t readSlot(const Vehicle& v, uint32_t slot);         // the item in a slot
 // routine first (no kit check), as a part the car's kit doesn't list needs. Fits between beginBatch and endBatch are
 // counted together ("Full Upgrade: 9 of 9 parts on").
 void fit(const Vehicle& v, uint32_t slot, uint32_t item, bool anyPart);
+bool ownGrips(const Vehicle& v, std::vector<uint32_t>* out);  // the tire grips the game lists for V (the vehicle you're in); false: can't tell
 bool upgradePlan(const Vehicle& v, int goal, std::map<uint32_t, uint32_t>* out);  // a full upgrade's parts by slot, for a vperf::Goal
 std::map<uint32_t, uint32_t> stockParts(const Vehicle& v, bool upgrades);  // what the slots Kerosene changed held before; upgrades: only a full upgrade's slots
 size_t partsSignature(const Vehicle& v);  // changes whenever a part goes on or off
@@ -1360,6 +1358,7 @@ struct Loaded {
 };
 std::vector<Loaded> loaded();
 void switchOff(const std::string& id, const std::string& why);  // a version taken off the Workshop: off, and saved as off
+bool switchOffModule(uint64_t base, const std::string& why);    // (0.15.7) the same, by its module: false, it's no addon
 void forgetSwitch(const std::string& id);                       // a fresh Workshop install starts switched on
 void stopForRemoval(const std::string& id);                     // its shutdown runs and it stops (not saved as off)
 void updateReady(const std::string& id, const std::string& version);  // KEROSENE_EVENT_ADDON_UPDATE_READY

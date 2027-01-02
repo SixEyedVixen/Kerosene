@@ -37,9 +37,11 @@
 #  Options (any of them skips that first question):
 #    bash install.sh victory, darner or both     which layer (foxhound and Ocean Drive use VIctory's folder)
 #    bash install.sh ~/Games/larp                which larp folder (larp zip): the one with bin/larp.exe
+#    bash install.sh ~/Games/cnf                 CNF 2.0's folder, with launch.sh and bin/cnf.exe (larp zip)
 #    bash install.sh ~/Games/Nerr-Linux-x64      Nerr's folder works too: Kerosene goes into its runtime folder
 #    bash install.sh ~/Games/vodka               Vodka's or vodka-rdna's folder (the one with vodka.exe; larp zip)
 #    bash install.sh ~/src/bandaid               bandaid (a larp fork built from source; larp zip)
+#    bash install.sh ~/Games/EngineHook          EngineHook's folder, with enginehook.exe (either zip): its mods folder
 #    bash install.sh minixs                      MiniXS: %LOCALAPPDATA%\larp\mods in its Wine prefix
 #    bash install.sh "<a Wine prefix>"           VIctory / darner zip: the layers' folders in that prefix
 #    bash install.sh "<a mods folder>"           installs into that mods folder as it is
@@ -77,6 +79,7 @@ NDONE=0
 NMOVED=0
 NOTE_SRC=""
 FIRST_T=""
+MORE=""
 REC=""
 STAMP=""
 BK=""
@@ -84,6 +87,8 @@ BKROOT=""
 SAID_FOR=""
 MODE="auto"
 OTHERPADS=""
+ENGINEHOOK=""
+CNF=""
 
 # ---- Small helpers ------------------------------------------------------------------------------------------
 say() { printf '%s\n' "$*"; }
@@ -238,6 +243,8 @@ running_exes() {
         p="$(win_to_unix "$pfx" "$arg")" || continue
       else
         p="$arg"
+        # A bare name (CNF's launch.sh starts "cnf.exe" from its bin folder): in the folder that program runs in.
+        [[ "$p" == */* ]] || p="$(readlink -- "/proc/$pid/cwd" 2>/dev/null)/$p"
       fi
       [ -f "$p" ] && printf '%s|%s\n' "$p" "$pfx"
       break
@@ -262,6 +269,32 @@ wait_closed() {
     say " $RUNNING is running. Close the game first: its files can't be replaced while it runs."
     if [ -n "$YES" ]; then RC=1; return 1; fi
     ask_line " Close it, then press Enter here to go on (or Ctrl+C to stop). " || { RC=1; return 1; }
+  done
+  return 0
+}
+
+# EngineHook's launcher and its game are both enginehook.exe (0.15.7): only "enginehook.exe play" is the game.
+eh_playing() {
+  [ -n "${KEROSENE_TEST_RUNNING:-}" ] && { [[ " $(lower "$KEROSENE_TEST_RUNNING") " == *" enginehook-play "* ]]; return; }
+  [ -n "${KEROSENE_LARP_SEARCH:-}${KEROSENE_PREFIX_SEARCH:-}" ] && return 1
+  local c arg seen
+  for c in /proc/[0-9]*/cmdline; do
+    seen=""
+    while IFS= read -r -d '' arg; do
+      if [ -n "$seen" ]; then [ "$(lower "$arg")" = "play" ] && return 0; break; fi
+      arg="${arg//\\//}"
+      [ "$(lower "${arg##*/}")" = "enginehook.exe" ] && seen=1
+    done < "$c" 2>/dev/null
+  done
+  return 1
+}
+eh_closed() {
+  while eh_playing; do
+    say ""
+    say " EngineHook's game is running. Close the game first: its files can't be replaced while it runs."
+    say " EngineHook's own window can stay open."
+    if [ -n "$YES" ]; then RC=1; return 1; fi
+    ask_line " Close the game, then press Enter here to go on (or Ctrl+C to stop). " || { RC=1; return 1; }
   done
   return 0
 }
@@ -470,6 +503,51 @@ install_larp() {
   return 0
 }
 
+# ---- Install into Nerr 7 ($1: its runtime folder) -----------------------------------------------------------------
+# It has a place of its own for Kerosene: runtime/kerosene, on with "trainer = kerosene" in runtime/options.ini. No loader,
+# and it won't start with a second copy in runtime/mods. As :install_nerr7 in install.bat, which says why.
+install_nerr7() {
+  local R f o new ld="" was=""
+  R="$(full "$1")"; o="$R/options.ini"
+  REC="Nerr 7|larp|$R"
+  wait_closed Nerr.exe "Nerr Launcher.exe" larp.exe hustler.exe || return 1
+  our_loader "$R/bin/xinput1_4.dll" && ld=1
+  [ -f "$R/mods/ViceHookLoader.log" ] && [ -f "$R/bin/xinput1_4.dll" ] && ld=1
+  if [ ! -d "$R/kerosene/Kerosene" ] && [ -d "$R/mods/Kerosene" ]; then
+    { mkdir -p -- "$R/kerosene" && cp -r -- "$R/mods/Kerosene" "$R/kerosene/Kerosene"; } || { rm -rf -- "$R/kerosene/Kerosene"; say "   Couldn't copy the settings from \"$R/mods\"."; RC=1; return 1; }
+    [ -f "$R/mods/ViceHook.ini" ] && [ ! -e "$R/kerosene/ViceHook.ini" ] && cp -- "$R/mods/ViceHook.ini" "$R/kerosene/ViceHook.ini"
+    say ""
+    say "   Your settings from runtime/mods are kept (Nerr 7 has a folder of its own for Kerosene)."
+  fi
+  install_mods "$R/kerosene" "Nerr 7" "$R" "F11 (Nerr 7 sets Kerosene's keys itself; see its Mods page)" || return 1
+  for f in "$R/mods/Kerosene.asi" "$R/mods/ViceHook.dll"; do [ -f "$f" ] && { to_backup "$f" "the older copy in runtime/mods" || return 1; }; done
+  [ -n "$ld" ] && { to_backup "$R/bin/xinput1_4.dll" "the larp loader in runtime/bin (Nerr 7 doesn't need it)" || return 1; }
+  # Last, with the files in place: Nerr turns it off again when they are missing.
+  was="$(tr -d '\r' 2>/dev/null < "$o" | sed -n 's/^[[:space:]]*trainer[[:space:]]*=[[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' | sort -u)"
+  if [ "$was" = "kerosene" ]; then
+    say "   Kerosene is on in Nerr's settings."
+  else
+    new="$o.kerosene-new"
+    if { [ ! -f "$o" ] || save_file "$o"; } && {
+      if [ -n "$was" ]; then sed 's/^\([[:space:]]*trainer[[:space:]]*=[[:space:]]*\)[^[:space:]]*/\1kerosene/' -- "$o" > "$new"
+      else
+        { [ -f "$o" ] && cat -- "$o"
+          [ -s "$o" ] && [ -n "$(tail -c 1 -- "$o")" ] && printf '\n'
+          if grep -q "$(printf '\r')" "$o" 2>/dev/null; then printf 'trainer = kerosene\r\n'; else printf 'trainer = kerosene\n'; fi; } > "$new"
+      fi; } && mv -f -- "$new" "$o"; then
+      say "   Switched on in Nerr: trainer = kerosene in runtime/options.ini (Nerr's Mods page has the same switch)."
+    else
+      rm -f -- "$new"
+      MORE=1
+      say "   Couldn't switch Kerosene on in \"$o\"."
+      say "   ONE MORE STEP: open Nerr's Mods page and turn Kerosene on there."
+    fi
+  fi
+  proton_note
+  remember_folder installer-larp-folder.txt "$R"
+  return 0
+}
+
 # ---- Nerr only: notes, and Kerosene copied by hand into Nerr's own folder (nothing loads it there) ------------
 nerr_extras() {
   local R="$1" NROOT="$2" f t
@@ -553,6 +631,67 @@ install_lmb() {
   return 0
 }
 
+# ---- Install into EngineHook ($1: the folder with enginehook.exe) -----------------------------------------------
+# It loads the .dll and .asi files in the mods folder beside it itself, with no loader. As :install_enginehook in
+# install.bat, which says more.
+# Switched off in the launcher: the file is there as <name>.disabled. This install switches it on again.
+switched_off() {
+  local f
+  for f in "$1/Kerosene.asi.disabled" "$1/ViceHook.dll.disabled"; do
+    [ -f "$f" ] && { to_backup "$f" "a switched-off copy" || return 1; }
+  done
+  return 0
+}
+install_enginehook() {
+  local R f
+  R="$(full "$1")"
+  REC="EngineHook|any|$R"
+  eh_closed || return 1
+  install_mods "$R/mods" "EngineHook" "$R" "F4 (EngineHook keeps F6 to F12, [ and ] for its own keys)" || return 1
+  switched_off "$R/mods" || return 1
+  if our_loader "$R/xinput1_4.dll"; then
+    to_backup "$R/xinput1_4.dll" "the larp loader beside enginehook.exe (EngineHook loads mods itself)" || return 1
+  fi
+  for f in "$R/data/mods/Kerosene.asi" "$R/data/mods/ViceHook.dll"; do
+    [ -f "$f" ] && { to_backup "$f" "a copy in data/mods, where EngineHook doesn't load it," || return 1; }
+  done
+  if [ -e "$R/data/mods/.enginehook/held-off" ]; then
+    MORE=1
+    say ""
+    say "   ONE MORE STEP: EngineHook keeps all mods off now, because the last game crashed or was force-closed. Open"
+    say "   EngineHook, go to its Mods page and turn mods on again."
+  else
+    say "   After a game that crashed or was force-closed, EngineHook keeps all mods off, Kerosene too. Its Mods page"
+    say "   turns them on again."
+  fi
+  return 0
+}
+
+# ---- Install into CNF 2.0 ($1: its folder, as is_cnf set it) ------------------------------------------------------
+# bin/cnf.exe loads no mods itself but does load xinput1_4.dll: laid out like larp, with the zip's loader in bin. As
+# :install_cnf in install.bat, which says more.
+install_cnf() {
+  local R B f rc
+  R="$(full "$1")"
+  cnf_paths "$R"
+  B=""; [ "$CNF_BIN" != "$R" ] && B="bin/"
+  LD="$CNF_BIN/xinput1_4.dll"
+  REC="CNF|larp|$R"
+  wait_closed cnf.exe || return 1
+  loader_check "${CNF_MODS%/*}"; rc=$?
+  [ "$rc" -eq 2 ] && return 0
+  install_mods "$CNF_MODS" "CNF 2.0" "$R" "F7 (CNF keeps F10 and F11 for its own keys)" || return 1
+  loader_copy || return 1
+  say "   Installed: ${B}xinput1_4.dll (the loader that starts ViceHook when CNF starts)."
+  sdl3_into "$CNF_BIN" "$B"
+  for f in "$R/bin/Kerosene.asi" "$R/Kerosene.asi"; do [ -f "$f" ] && { to_backup "$f" "a Kerosene.asi in the wrong folder" || return 1; }; done
+  for f in "$R/bin/ViceHook.dll" "$R/ViceHook.dll"; do [ -f "$f" ] && { to_backup "$f" "a ViceHook.dll in the wrong folder" || return 1; }; done
+  say "   Kerosene doesn't start? Start CNF like this, so that Proton takes the loader in bin:"
+  say "     WINEDLLOVERRIDES=\"xinput1_4=n,b\" ./launch.sh"
+  say "   ViceHookLoader.log in the mods folder shows whether it ran."
+  return 0
+}
+
 # ---- Install into one Vodka folder: $1 the one with vodka.exe -----------------------------------------------
 install_vodka() {
   local R UP f rc VNAME VEXE VMEMO tqn
@@ -578,6 +717,7 @@ install_vodka() {
     { mkdir -p -- "$R/mods/Kerosene" && cp -r -- "$R/native/mods/Kerosene/." "$R/mods/Kerosene/"; } || { say "   Couldn't copy the settings from \"$R/native/mods\"."; RC=1; return 1; }
   fi
   install_mods "$R/mods" "$VNAME" "$R" "" || return 1
+  switched_off "$R/mods" || return 1
   if [ -n "$tqn" ]; then
     for f in "$R/native/mods/Kerosene.asi" "$R/native/mods/ViceHook.dll"; do [ -f "$f" ] && { to_backup "$f" "a copy in Tequila's native folder" || return 1; }; done
     if [ -f "$R/native/xinput1_4.dll" ] && [ -f "$R/native/mods/ViceHookLoader.log" ]; then to_backup "$R/native/xinput1_4.dll" "a loader in Tequila's native folder" || return 1; fi
@@ -598,7 +738,7 @@ install_vodka() {
     say "   The loader starts that one, not this install, so Kerosene may be an older copy or not start."
     say "   Move Vodka's folder out of \"$UP\", or take that mods folder out of it. Nothing was changed there."
   fi
-  say "   In game, open the menu with F4 ($VNAME keeps $([ "$VNAME" = "Tequila" ] && printf "F1, F3 and F5 to F12" || printf "F5 to F10") for its own keys)."
+  say "   In game, open the menu with F4 ($VNAME keeps $(case "$VNAME" in Tequila) printf "F1, F3 and F5 to F12" ;; "Vodka Continued") printf "F5 to F11" ;; *) printf "F5 to F10" ;; esac) for its own keys)."
   proton_note
   remember_folder "$VMEMO" "$R"
   return 0
@@ -756,6 +896,8 @@ is_larp() {
   local P
   P="$(full "$1")"
   if has "$P/bin" "larp*.exe" || is_lmb9 "$P"; then LARP="$P"; return 0; fi
+  if is_nerr7 "$P"; then LARP="$P"; return 0; fi
+  if is_nerr7 "$P/runtime"; then LARP="$P/runtime"; return 0; fi
   # Nerr: its folder has runtime/bin/larp.exe; Kerosene goes into runtime (laid out like larp's folder).
   if has "$P/runtime/bin" "larp*.exe"; then LARP="$P/runtime"; return 0; fi
   has "$P" "larp*.exe" || return 1
@@ -763,6 +905,8 @@ is_larp() {
   LARP="$(full "$P/..")"
   return 0
 }
+# Is $1 the runtime folder of Nerr 7 (or 6)? As :kind in install.bat.
+is_nerr7() { [ -e "$1/bin/hustler_game.dll" ] && { has "$1/.." "Nerr.exe" || has "$1/.." "Nerr" || has "$1/.." "Nerr?Launcher*"; }; }
 # Is $1 larp-more-better 0.9 or newer? Its larp.exe is beside larp-launcher.exe, not in bin, and only there once Native
 # Setup made it (issue #570). As :is_lmb9 in install.bat.
 is_lmb9() {
@@ -813,6 +957,74 @@ is_vodka() {
   if has "$VP" "larp.exe" && has "$VP" "vodka-launcher.exe"; then VODKA="$VP"; return 0; fi
   if has "$VP/bin" "vodka.exe"; then VODKA="$VP/bin"; return 0; fi
   return 1
+}
+# Is $1 EngineHook: enginehook.exe, its folder, or mods, data or data/mods in that? Sets ENGINEHOOK to its folder. A
+# folder with another layer's program too is that one's: name enginehook.exe to mean this one. As :is_enginehook.
+is_enginehook() {
+  [ -n "$1" ] && [ -e "$1" ] || return 1
+  local EP n x
+  EP="$(full "$1")"
+  if [ ! -d "$EP" ]; then
+    [ "$(lower "${EP##*/}")" = "enginehook.exe" ] || return 1
+    ENGINEHOOK="$(dirname -- "$EP")"; return 0
+  fi
+  if has "$EP" "enginehook.exe"; then
+    for x in "darner*.exe" "victory*.exe" "foxhound*.exe" "oceandrive*.exe" "MiniXS.exe"; do has "$EP" "$x" && return 1; done
+  else
+    n="$(lower "${EP##*/}")"
+    case "$n" in mods|data) ;; *) return 1 ;; esac
+    EP="$(full "$EP/..")"
+    if [ "$n" = "mods" ] && [ "$(lower "${EP##*/}")" = "data" ] && ! has "$EP" "enginehook.exe"; then EP="$(full "$EP/..")"; fi
+    has "$EP" "enginehook.exe" || return 1
+  fi
+  eh_alone "$EP" || return 1
+  ENGINEHOOK="$EP"
+}
+# No program in $1 that uses the mods folder beside it too?
+eh_alone() {
+  local x
+  for x in "vodka*.exe" "tequila*.exe" "larp*.exe" "bandaid*.exe" "Nerr*.exe" "cnf.exe"; do has "$1" "$x" && return 1; done
+  ! has "$1/bin" "larp*.exe" && ! has "$1/bin" "cnf.exe"
+}
+# Is $1 CNF 2.0: cnf.exe, its folder or its bin, a file in one of those (launch.sh), or the mods folder there? Sets CNF
+# to the folder above bin (or cnf.exe's own, when that isn't called bin). A folder with another layer's program too is that
+# one's: name cnf.exe to mean this one. As :is_cnf.
+is_cnf() {
+  [ -n "$1" ] && [ -e "$1" ] || return 1
+  local CP named=""
+  CP="$(full "$1")"
+  if [ ! -d "$CP" ]; then
+    case "$(lower "${CP##*/}")" in cnf.exe) named=1 ;; *.exe) return 1 ;; esac
+    CP="$(dirname -- "$CP")"
+  elif [ "$(lower "${CP##*/}")" = "mods" ]; then CP="$(dirname -- "$CP")"
+  fi
+  if [ "$(lower "${CP##*/}")" = "bin" ] && has "$CP" "cnf.exe"; then CP="$(dirname -- "$CP")"; fi
+  # An older launcher (Oryx89/cnf) has bin/cnf.exe too, with series-x.cmd beside bin: it loads mods by itself.
+  has "$CP" "series-x.cmd" && return 1
+  [ -n "$named" ] || cnf_here "$CP" || return 1
+  CNF="$CP"
+}
+# CNF in folder $1, and no other layer's program?
+cnf_here() {
+  local x
+  has "$1/bin" "cnf.exe" || has "$1" "cnf.exe" || return 1
+  has "$1/bin" "larp*.exe" && return 1
+  has "$1" "series-x.cmd" && return 1
+  for x in "darner*.exe" "victory*.exe" "foxhound*.exe" "oceandrive*.exe" "vodka*.exe" "tequila*.exe" "larp*.exe" "MiniXS.exe" "bandaid*.exe" "Nerr*.exe"; do has "$1" "$x" && return 1; done
+  return 0
+}
+# Where CNF $1 has its program (CNF_BIN) and its mods (CNF_MODS). The loader takes the mods folder above its own folder when
+# ViceHook.dll is in it, else the one beside it.
+cnf_paths() {
+  CNF_BIN="$1"; CNF_MODS="$1/mods"
+  if ! has "$1/bin" "cnf.exe"; then
+    [ -e "${1%/*}/mods/ViceHook.dll" ] && CNF_MODS="${1%/*}/mods"
+    return 0
+  fi
+  CNF_BIN="$1/bin"
+  [ -e "$CNF_MODS/ViceHook.dll" ] && return 0
+  if [ -e "$CNF_BIN/mods/ViceHook.dll" ] || { [ ! -d "$CNF_MODS" ] && [ -d "$CNF_BIN/mods" ]; }; then CNF_MODS="$CNF_BIN/mods"; fi
+  return 0
 }
 # MiniXS: its mods folder is %LOCALAPPDATA%\larp\mods in the prefix it runs in. Is $1 MiniXS (the word minixs,
 # MiniXS.exe or its folder, or a prefix's AppData/Local/larp or larp/mods)? Sets MINIXS_MODS when it can tell
@@ -874,12 +1086,16 @@ minixs_found_list() {
 }
 minixs_list_add() { local q; for q in "${MINIXS_LIST[@]}"; do [ "$q" = "$1" ] && return 0; done; MINIXS_LIST+=("$1"); }
 
-# Which one is folder $1? Sets KIND: larp, larp-more-better, Nerr, Vodka, bandaid, larp (built from source) or MiniXS.
+# Which one is folder $1? Sets KIND: larp, CNF, larp-more-better, Nerr, Vodka, bandaid, larp (built from source) or MiniXS.
 kind() {
   KIND="larp"
   local p
   p="$(full "$1")"
   case "$(lower "$p")" in */appdata/local/larp/mods) KIND="MiniXS"; return 0 ;; esac
+  if [ -n "$ENGINEHOOK" ] && [ "$p" = "$ENGINEHOOK" ]; then KIND="EngineHook"; return 0; fi
+  if has "$p" "enginehook.exe" && eh_alone "$p"; then KIND="EngineHook"; return 0; fi
+  if [ -n "$CNF" ] && [ "$p" = "$CNF" ]; then KIND="CNF"; return 0; fi
+  if cnf_here "$p"; then KIND="CNF"; return 0; fi
   # Before Vodka: Vodka Continued is unpacked over a Vodka folder, where vodka.exe can stay behind.
   if has "$p" "vodka-continued.exe"; then KIND="Vodka Continued"; return 0; fi
   if has "$p" "tequila.exe"; then KIND="Tequila"; return 0; fi
@@ -888,6 +1104,7 @@ kind() {
     KIND="Vodka"; [ -f "$p/README.md" ] && head -n 1 "$p/README.md" | grep -q '^# vodka-rdna' && KIND="vodka-rdna"
     return 0
   fi
+  if is_nerr7 "$p"; then KIND="Nerr 7"; return 0; fi
   if is_lmb "$p"; then KIND="larp-more-better"; return 0; fi
   if has "$p" "bandaid*.exe"; then KIND="bandaid"; return 0; fi
   if has "$p" "larp*.exe" && [ -e "$p/../../.larp-root" ]; then KIND="larp (built from source)"; return 0; fi
@@ -905,6 +1122,38 @@ add_cand() {
   for q in "${CAND[@]}"; do [ "$q" = "$n" ] && return 0; done
   CAND+=("$n")
 }
+# EngineHook on this computer? The folders Kerosene was installed into before, and one that is running now.
+enginehook_found() {
+  local line a
+  if [ -f "$KS_DATA/installs.txt" ]; then
+    while IFS= read -r line; do
+      IFS='|' read -r -a a <<< "${line%$'\r'}"
+      [ "${a[0]:-}" = "EngineHook" ] && [ -n "${a[2]:-}" ] && enginehook_one "${a[2]}"
+    done < "$KS_DATA/installs.txt"
+  fi
+  while IFS= read -r line; do
+    line="${line%%|*}"
+    [ "$(lower "${line##*/}")" = "enginehook.exe" ] && enginehook_one "$(dirname -- "$line")"
+  done < <(running_exes)
+  return 0
+}
+enginehook_one() { if has "$1" "enginehook.exe" && eh_alone "$1"; then add_cand "$1"; fi; return 0; }
+# CNF on this computer? The folders Kerosene was installed into before, and one that is running now.
+cnf_found() {
+  local line a
+  if [ -f "$KS_DATA/installs.txt" ]; then
+    while IFS= read -r line; do
+      IFS='|' read -r -a a <<< "${line%$'\r'}"
+      [ "$(lower "${a[0]:-}")" = "cnf" ] && [ -n "${a[2]:-}" ] && cnf_one "${a[2]}"
+    done < "$KS_DATA/installs.txt"
+  fi
+  while IFS= read -r line; do
+    line="${line%%|*}"
+    [ "$(lower "${line##*/}")" = "cnf.exe" ] && cnf_one "$(dirname -- "$line")"
+  done < <(running_exes)
+  return 0
+}
+cnf_one() { is_cnf "$1" && add_cand "$CNF"; return 0; }
 larp_running() {
   local line exe dir
   while IFS= read -r line; do
@@ -956,15 +1205,23 @@ vodka_launcher_config() {
 }
 # Look for bin/larp.exe, Nerr's runtime/bin/larp.exe, Vodka's vodka.exe and bandaid's target/release/bandaid.exe:
 # Desktop, Downloads, Documents, Games, your home folder, your other drives, and the prefixes' drive_c.
+ONLY_EH=""
 scan() {
-  local d="$1" depth="$2" s
+  local d="$1" depth="$2"
   [ -d "$d" ] || return 0
+  enginehook_one "$d"
+  if [ -n "$ONLY_EH" ]; then scan_below "$d" "$depth"; return 0; fi
   if has "$d/bin" "larp*.exe" || is_lmb9 "$d"; then add_cand "$d"; fi
   if has "$d/target/release" "bandaid*.exe"; then add_cand "$d/target/release"; fi
   if [ -e "$d/.larp-root" ] && has "$d/target/release" "larp*.exe"; then add_cand "$d/target/release"; fi
   if has "$d" "bandaid*.exe"; then add_cand "$d"; fi
   if has "$d/runtime/bin" "larp*.exe"; then add_cand "$d/runtime"; fi
   is_vodka "$d" && add_cand "$VODKA"
+  if has "$d/bin" "cnf.exe" || has "$d" "cnf.exe"; then cnf_one "$d"; fi
+  scan_below "$d" "$depth"
+}
+scan_below() {
+  local d="$1" depth="$2" s
   [ "$depth" -gt 0 ] || return 0
   for s in "$d"/*/; do
     s="${s%/}"
@@ -1001,6 +1258,8 @@ minixs_found() {
 }
 find_larp_cands() {
   minixs_found
+  enginehook_found
+  cnf_found
   larp_running
   larp_remembered installer-larp-folder.txt
   larp_remembered installer-vodka-folder.txt
@@ -1048,10 +1307,19 @@ find_vd_homes() {
   done < <(running_exes)
   return 0
 }
-vd_name() { case "$1" in V) printf 'VIctory, foxhound or Ocean Drive' ;; *) printf 'darner' ;; esac; }
+# The VIctory / darner zip goes into EngineHook too: VDC entries "E|<its folder>".
+find_vd_enginehook() {
+  local P
+  CAND=()
+  enginehook_found
+  ONLY_EH=1; larp_scan; ONLY_EH=""
+  for P in "${CAND[@]}"; do vdc_add "E|$P"; done
+  CAND=()
+}
+vd_name() { case "$1" in E) printf 'EngineHook' ;; V) printf 'VIctory, foxhound or Ocean Drive' ;; *) printf 'darner' ;; esac; }
 
 # ---- A folder for the VIctory / darner zip (pasted, dragged in, or install.sh "<folder>"): where Kerosene goes.
-#      VDF: ok (TARGETS set: "V|<home>", "D|<home>" or "M|<mods folder>"; DSRC for darner's script folder),
+#      VDF: ok (TARGETS set: "V|<home>", "D|<home>", "E|<EngineHook's folder>" or "M|<mods folder>"; DSRC for darner's script folder),
 #      minixs, stop (a larp-style folder: the other zip) or again (said why) ----------------------------------------
 TARGETS=()
 DSRC=""
@@ -1062,6 +1330,7 @@ vd_folder() {
   # A layer's mods folder that isn't there yet: it's made.
   if [ -z "$LISTMODE" ] && [ ! -e "$F" ] && [ "$(lower "${F##*/}")" = "mods" ] && [ -d "${F%/*}" ]; then mkdir -p -- "$F" 2>/dev/null; fi
   if [ ! -e "$F" ]; then say " \"$F\" doesn't exist. Check the path and try again."; return 0; fi
+  if is_enginehook "$F"; then TARGETS+=("E|$ENGINEHOOK"); VDF="ok"; return 0; fi
   [ -d "$F" ] || F="$(dirname -- "$F")"
   if is_minixs "$F"; then VDF="minixs"; return 0; fi
   # darner: the folder with darner.exe (it loads mods from its home, not from there), or its source / script folder.
@@ -1100,8 +1369,8 @@ vd_folder() {
   fi
   # Any other mods folder: installed there as it is.
   if [ "$FN" = "mods" ]; then TARGETS+=("M|$F"); VDF="ok"; return 0; fi
-  if is_larp "$F" || is_vodka "$F" || is_bandaid "$F"; then
-    say " \"$F\" is larp's, Nerr's, Vodka's or bandaid's folder. Those need the other download,"
+  if is_larp "$F" || is_vodka "$F" || is_bandaid "$F" || is_cnf "$F"; then
+    say " \"$F\" is larp's, CNF's, Nerr's, Vodka's or bandaid's folder. Those need the other download,"
     say " Kerosene-$VER-larp.zip: extract it and run its install.sh."
     VDF="stop"; return 0
   fi
@@ -1143,8 +1412,8 @@ vd_home_for() {
 #  The flows
 # =================================================================================================================
 start_menu() {
-  local zipfor="VIctory, foxhound, Ocean Drive and darner"
-  [ -f "$SRC/bin/xinput1_4.dll" ] && zipfor="larp (CNF), GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, Vodka Continued, Tequila, vodka-rdna, MiniXS and bandaid"
+  local zipfor="VIctory, foxhound, Ocean Drive, darner and EngineHook"
+  [ -f "$SRC/bin/xinput1_4.dll" ] && zipfor="larp (CNF), CNF 2.0, GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, Vodka Continued, Tequila, vodka-rdna, MiniXS, bandaid and EngineHook"
   SAID_FOR=1
   say " This zip is for $zipfor."
   say " Close the game first. Nothing is changed until you say yes."
@@ -1176,7 +1445,7 @@ paste_help() {
 # ---- VIctory / darner zip -----------------------------------------------------------------------------------------
 vd_flow() {
   local i e k n pick
-  if [ -z "$SAID_FOR" ]; then say " This zip is for VIctory, foxhound, Ocean Drive and darner."; say ""; fi
+  if [ -z "$SAID_FOR" ]; then say " This zip is for VIctory, foxhound, Ocean Drive, darner and EngineHook."; say ""; fi
   if [ "$MODE" = "paste" ]; then vd_paste; return; fi
   if [ -n "$WANT" ]; then
     case "$(lower "$WANT")" in
@@ -1193,14 +1462,17 @@ vd_flow() {
     say " Options: victory, darner, both, minixs, a Wine prefix, or a folder (the one you start the game from)."
     RC=1; return
   fi
-  say " Looking for VIctory, foxhound, Ocean Drive and darner (in your Wine prefixes)..."
+  say " Looking for VIctory, foxhound, Ocean Drive and darner (in your Wine prefixes), and EngineHook..."
   find_vd_homes
+  # -y keeps to VIctory's and darner's folders when they are there, as install.bat does.
+  if [ -z "$YES" ] || [ "${#VDC[@]}" -eq 0 ]; then find_vd_enginehook; fi
   say ""
   n="${#VDC[@]}"
   if [ "$n" -eq 0 ]; then
     say " Couldn't find VIctory's or darner's folder in a Wine prefix yet (a layer makes it the first time it runs)."
-    say " Playing under larp (CNF), GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, Vodka Continued, Tequila, vodka-rdna or bandaid? Download the larp zip instead."
+    say " Playing under larp (CNF), CNF 2.0, GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, Vodka Continued, Tequila, vodka-rdna or bandaid? Download the larp zip instead."
     say " Playing under MiniXS? Run:  bash install.sh minixs"
+    say " Playing under EngineHook? Name its folder:  bash install.sh \"<the folder with enginehook.exe>\""
     if [ -n "$YES" ]; then RC=1; return; fi
     say " Easiest: start the game, then run install.sh again (a layer that is running is found by itself). Or:"
     vd_paste; return
@@ -1264,6 +1536,7 @@ vd_paste() {
     paste_help
     say "   darner                          the folder with darner.exe in it"
     say "   VIctory, foxhound, Ocean Drive  the folder with victory.exe, foxhound.exe or OceanDrive.exe in it"
+    say "   EngineHook                      the folder with enginehook.exe in it"
     say "   a Wine prefix                   the folder with drive_c in it (the layers' folders in it)"
     say "   a mods folder                   for example: .../drive_c/users/steamuser/AppData/Local/darner/mods"
     say ""
@@ -1282,10 +1555,15 @@ vd_paste() {
 }
 vd_go() {
   local e k h
-  wait_closed victory.exe foxhound.exe OceanDrive.exe darner.exe || return
+  for e in "${TARGETS[@]}"; do
+    [ "${e%%|*}" = "E" ] && continue
+    wait_closed victory.exe foxhound.exe OceanDrive.exe darner.exe || return
+    break
+  done
   for e in "${TARGETS[@]}"; do
     k="${e%%|*}"; h="${e#*|}"
     case "$k" in
+      E) install_enginehook "$h" || return ;;
       V) REC="VIctory / foxhound / Ocean Drive|vd|$h"
          install_mods "$h/mods" "VIctory / foxhound / Ocean Drive" "$h" "F7" || return ;;
       D) REC="darner|vd|$h"
@@ -1320,28 +1598,31 @@ minixs_given() {
 # ---- larp zip ---------------------------------------------------------------------------------------------------------
 larp_flow() {
   local i n k pick P
-  if [ -z "$SAID_FOR" ]; then say " This zip is for larp (CNF), GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, Vodka Continued, Tequila, vodka-rdna, MiniXS and bandaid."; say ""; fi
+  if [ -z "$SAID_FOR" ]; then say " This zip is for larp (CNF), CNF 2.0, GIMZZY's larp build, larp-amd, larp-more-better, Nerr, Vodka, Vodka Continued, Tequila, vodka-rdna, MiniXS, bandaid and EngineHook."; say ""; fi
   if [ "$MODE" = "paste" ]; then larp_ask; return; fi
   if [ -n "$WANT" ]; then
     P="$(clean_path "$WANT")"
+    if is_enginehook "$P"; then install_any "$ENGINEHOOK"; return; fi
+    if is_cnf "$P"; then install_any "$CNF"; return; fi
     [ -f "$P" ] && P="$(dirname -- "$P")"
     if is_larp "$P"; then install_any "$LARP"; return; fi
     if is_vodka "$P"; then install_any "$VODKA"; return; fi
     if is_bandaid "$P"; then install_any "$BANDAID"; return; fi
-    say " \"$P\" isn't larp's, Vodka's or bandaid's folder: there's no bin/larp.exe (runtime/bin/larp.exe"
-    say " for Nerr), vodka.exe or target/release/bandaid.exe in it. For MiniXS, run:  bash install.sh minixs"
+    say " \"$P\" isn't larp's, CNF's, Vodka's or bandaid's folder: there's no bin/larp.exe (runtime/bin/larp.exe"
+    say " for Nerr), bin/cnf.exe, vodka.exe or target/release/bandaid.exe in it. For MiniXS, run:  bash install.sh minixs"
     say " larp-more-better: its folder is the one with larp-launcher.exe."
     RC=1; return
   fi
   # Extracted into larp's or Vodka's folder, or into a folder inside it?
   if is_larp "$SRC" || is_larp "$SRC/.."; then larp_confirm "$LARP" "This zip was extracted into"; return; fi
   if is_vodka "$SRC" || is_vodka "$SRC/.."; then larp_confirm "$VODKA" "This zip was extracted into"; return; fi
-  say " Looking for larp, Nerr, Vodka, Vodka Continued, Tequila, vodka-rdna, MiniXS and bandaid..."
+  if is_cnf "$SRC" || is_cnf "$SRC/.."; then larp_confirm "$CNF" "This zip was extracted into"; return; fi
+  say " Looking for larp, CNF 2.0, Nerr, Vodka, Vodka Continued, Tequila, vodka-rdna, MiniXS, bandaid and EngineHook..."
   find_larp_cands
   say ""
   n="${#CAND[@]}"
   if [ "$n" -eq 0 ]; then
-    say " Couldn't find larp's, Nerr's, Vodka's, MiniXS's or bandaid's folder by itself."
+    say " Couldn't find larp's, CNF's, Nerr's, Vodka's, MiniXS's, bandaid's or EngineHook's folder by itself."
     if [ -n "$YES" ]; then RC=1; return; fi
     say " Easiest: start the game, then run install.sh again and press 1 (a layer that is running is found"
     say " by itself). Or show it where your game is:"
@@ -1387,16 +1668,20 @@ larp_ask() {
     say "   larp, GIMZZY's build, larp-amd   the folder with a \"bin\" folder and series-x.cmd (play.cmd in"
     say "                                    GIMZZY's build), or larp's Linux package folder"
     say "   larp-more-better                 the folder with larp-launcher.exe"
+    say "   CNF 2.0                          its folder (with launch.sh, and cnf.exe in its bin folder)"
     say "   Nerr                             the Nerr folder (with Nerr Launcher.exe)"
     say "   Vodka                            the folder with vodka.exe and vodka-launcher.exe"
     say "   MiniXS                           the folder with MiniXS.exe, or just type: minixs"
     say "   bandaid                          its folder (the one with series-x.cmd and target)"
+    say "   EngineHook                       the folder with enginehook.exe"
     say ""
     ask_line " File or folder: "
     P="$(clean_path "$REPLY")"
     [ -n "$P" ] || { cancelled; return; }
     say ""
     if is_minixs "$P"; then minixs_given; return; fi
+    if is_enginehook "$P"; then install_any "$ENGINEHOOK"; return; fi
+    if is_cnf "$P"; then install_any "$CNF"; return; fi
     [ -f "$P" ] && P="$(dirname -- "$P")"
     if is_larp "$P"; then install_any "$LARP"; return; fi
     if is_vodka "$P"; then install_any "$VODKA"; return; fi
@@ -1407,7 +1692,7 @@ larp_ask() {
       say " Kerosene-$VER-victory-darner.zip: extract it and run its install.sh."
       RC=1; return
     fi
-    say " There's no bin/larp.exe (runtime/bin/larp.exe for Nerr), vodka.exe, MiniXS.exe or"
+    say " There's no bin/larp.exe (runtime/bin/larp.exe for Nerr), bin/cnf.exe, vodka.exe, MiniXS.exe or"
     say " target/release/bandaid.exe in \"$P\", and it isn't larp-more-better's folder (with larp-launcher.exe)."
     say " Paste the folder you start the game from."
   done
@@ -1433,8 +1718,13 @@ install_any() {
   case "$KIND" in
     Vodka|vodka-rdna|"Vodka Continued"|Tequila) install_vodka "$1" ;;
     MiniXS) MINIXS_EXE_DIR=""; install_minixs "$1" ;;
-    bandaid|"larp (built from source)") install_bandaid "$1" ;;
+    "Nerr 7") install_nerr7 "$1" ;;
+    bandaid|"larp (built from source)")
+      # bandaid's own zip (0.0.4) is laid out like larp: bin/larp.exe beside Bandaid.exe.
+      if [ "$KIND" = "bandaid" ] && has "$1/bin" "larp*.exe"; then install_larp "$1"; else install_bandaid "$1"; fi ;;
     larp-more-better) install_lmb "$1" ;;
+    EngineHook) install_enginehook "$1" ;;
+    CNF) install_cnf "$1" ;;
     *) install_larp "$1" ;;
   esac
 }
@@ -1499,9 +1789,12 @@ do_list() {
       [ -n "$MINIXS_MODS" ] && list_add MiniXS any "$MINIXS_MODS" "$MINIXS_MODS"
       list_print which; return 0
     fi
+    if is_enginehook "$P"; then list_add EngineHook any "$ENGINEHOOK" "$ENGINEHOOK/mods"; list_print which; return 0; fi
+    if is_cnf "$P"; then cnf_paths "$CNF"; list_add CNF larp "$CNF" "$CNF_MODS"; list_print which; return 0; fi
     m="$P"
     [ "$(lower "${m##*/}")" = "mods" ] && m="$(dirname -- "$m")"
-    if is_larp "$m" || is_larp "$P"; then kind "$LARP"; list_add "$KIND" larp "$LARP" "$LARP/mods"; list_print which; return 0; fi
+    [ "$(lower "${m##*/}")" = "kerosene" ] && is_nerr7 "${m%/*}" && m="${m%/*}"
+    if is_larp "$m" || is_larp "$P"; then kind "$LARP"; list_add "$KIND" larp "$LARP" "$LARP/$([ "$KIND" = "Nerr 7" ] && printf kerosene || printf mods)"; list_print which; return 0; fi
     if is_vodka "$m" || is_vodka "$P"; then kind "$VODKA"; list_add "$KIND" larp "$VODKA" "$VODKA/mods"; list_print which; return 0; fi
     if is_bandaid "$m" || is_bandaid "$P"; then kind "$BANDAID"; list_add "$KIND" larp "$BANDAID" "$BANDAID/mods"; list_print which; return 0; fi
     TARGETS=()
@@ -1526,7 +1819,11 @@ do_list() {
   done
   for P in "${CAND[@]}"; do
     kind "$P"
-    if [ "$KIND" = "MiniXS" ]; then list_add MiniXS any "$P" "$P"; else list_add "$KIND" larp "$P" "$P/mods"; fi
+    if [ "$KIND" = "MiniXS" ]; then list_add MiniXS any "$P" "$P"
+    elif [ "$KIND" = "EngineHook" ]; then list_add EngineHook any "$P" "$P/mods"
+    elif [ "$KIND" = "CNF" ]; then cnf_paths "$P"; list_add CNF larp "$P" "$CNF_MODS"
+    elif [ "$KIND" = "Nerr 7" ]; then list_add "Nerr 7" larp "$P" "$P/kerosene"
+    else list_add "$KIND" larp "$P" "$P/mods"; fi
   done
   list_print ""
   return 0
@@ -1583,7 +1880,7 @@ if [ -n "$WANT" ] && is_minixs "$WANT"; then
   minixs_given
 elif [ ! -f "$SRC/bin/xinput1_4.dll" ] && [ -d "$SRC/sdl3" ]; then
   # 0.15.0 (#408): the larp zip without its loader said it was for VIctory and darner. Only the larp zip has sdl3/.
-  say " This zip is for larp (CNF), Vodka and the other larp builds, but a file is missing from it:"
+  say " This zip is for larp (CNF), CNF 2.0, Vodka and the other larp builds, but a file is missing from it:"
   say "   bin/xinput1_4.dll   (it starts Kerosene with the game)"
   say ""
   say " Nothing was installed. The file may have been moved, or removed by an antivirus. Extract the whole zip"
@@ -1616,6 +1913,11 @@ fi
 say " Done: Kerosene $VER is installed."
 [ "$NMOVED" -gt 0 ] && say " Extra copies moved out so nothing runs twice: $NMOVED (they're in the Kerosene-backup folder)."
 [ -n "$NOTE_SRC" ] && say " You extracted the zip into the mods folder. Nothing loads from it there: you can delete \"$SRC\" now."
+if [ -n "$MORE" ]; then
+  say ""
+  say " Not finished yet: do what it says above at ONE MORE STEP. Until then Kerosene doesn't start there."
+  exit 0
+fi
 say " Start the game: a message says \"Kerosene ... ready\". Controls and help: INSTALL.txt, https://kerosene.gg"
 say " Menu black or not showing on Linux? INSTALL.txt's Linux section has the fixes (borderless, Gamescope)."
 [ -n "$FIRST_T" ] && [ -f "$FIRST_T/Kerosene/update.sh" ] && say " To update later, run:  bash \"$FIRST_T/Kerosene/update.sh\""
